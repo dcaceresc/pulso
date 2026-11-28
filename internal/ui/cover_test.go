@@ -833,6 +833,35 @@ func TestCoverSixelReplacesTheImageOnAChange(t *testing.T) {
 
 // TestCoverSixelForgetsAHiddenScreen fija que una pantalla que tapa la caja olvida
 // la imagen: al volver, el cuadro la escribe otra vez.
+func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	cell := coverCell{width: 8, height: 16}
+	m.sixel.windowCell = func(columns, rows int) coverCell {
+		if columns != 120 || rows != 34 {
+			t.Fatalf("probe got %dx%d, want 120x34", columns, rows)
+		}
+		return cell
+	}
+	if view := m.View(); !strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("missing startup raster")
+	}
+	size := tea.WindowSizeMsg{Width: 120, Height: 34}
+	m.Update(size)
+	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("resize did not replace the old raster with the measured pixel size")
+	}
+	cell = coverCell{}
+	m.Update(size)
+	if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
+		t.Fatal("unmeasured resize must fall back to blocks")
+	}
+	cell = coverCell{width: 8, height: 16}
+	m.Update(size)
+	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, coverUpperHalf) {
+		t.Fatal("verified cell dimensions must restore Sixel without block art")
+	}
+}
+
 func TestCoverSixelForgetsAHiddenScreen(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 40)
 	if coverSixelImages(m.View()) != 1 {
