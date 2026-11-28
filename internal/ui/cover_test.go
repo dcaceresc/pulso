@@ -833,6 +833,21 @@ func TestCoverSixelReplacesTheImageOnAChange(t *testing.T) {
 
 // TestCoverSixelForgetsAHiddenScreen fija que una pantalla que tapa la caja olvida
 // la imagen: al volver, el cuadro la escribe otra vez.
+func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	m.width, m.height = 0, 0
+	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
+	size := tea.WindowSizeMsg{Width: 120, Height: 34}
+	m.Update(size)
+	if view := m.View(); !strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("initial size must preserve the measured startup raster")
+	}
+	m.Update(size)
+	if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
+		t.Fatal("a later unmeasured resize must fall back to blocks")
+	}
+}
+
 func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
 	cell := coverCell{width: 8, height: 16}
