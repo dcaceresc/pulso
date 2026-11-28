@@ -65,7 +65,7 @@ type coverSlotCase struct {
 }
 
 // TestCoverSlotMetrics fija la ranura de cada banda y que un solo dibujo sirva
-// para las dos: siete filas de catorce medios bloques en amplia y media
+// para las dos: seis filas de doce medios bloques en amplia y media
 // y cuatro filas de siete en compacta, con color de 24 bits, nada dibujado
 // fuera de la ranura, cada fila del ancho exacto de la ventana y una única
 // descarga para todas las vistas.
@@ -170,8 +170,13 @@ func TestCoverProgressBelowActualArtwork(t *testing.T) {
 						t.Fatalf("image column = %d, want 4", col)
 					}
 				}
-				if first != top+1 || progress != last+1 || first < 0 {
-					t.Fatalf("box top %d, actual artwork %d..%d, progress %d; want artwork immediately inside border and progress after it", top, first, last, progress)
+				if first != top+1 || progress != size[1]-2 || progress <= last || first < 0 {
+					t.Fatalf("box top %d, actual artwork %d..%d, progress %d; want artwork inside border and progress on final interior row", top, first, last, progress)
+				}
+				for _, row := range rows[last+1 : progress] {
+					if row != "│"+strings.Repeat(" ", size[0]-2)+"│" {
+						t.Fatalf("gap before progress must stay blank: %q", row)
+					}
 				}
 				if !strings.Contains(rows[progress], "━") || !strings.HasPrefix(rows[progress], "│  2:14") {
 					t.Fatalf("progress did not reclaim the artwork margin: %q", rows[progress])

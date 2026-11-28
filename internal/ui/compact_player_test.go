@@ -20,8 +20,8 @@ func compactPlayerTop(row string) bool {
 
 func TestCompactPlayerGeometry(t *testing.T) {
 	for _, size := range []struct{ w, h, cols, rows, total, start int }{
-		{120, 34, 14, 7, 10, 2}, {80, 24, 7, 4, 7, 0},
-		{100, 25, 7, 4, 7, 0}, {180, 50, 14, 7, 10, 2},
+		{120, 34, 12, 6, 10, 1}, {80, 24, 7, 4, 7, 0},
+		{100, 25, 7, 4, 7, 0}, {180, 50, 12, 6, 10, 1},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m := coverSixelPlayer(t, size.w, size.h)
@@ -43,7 +43,7 @@ func TestCompactPlayerGeometry(t *testing.T) {
 					t.Fatalf("metadata %q not centered at row %d", text, size.start+i)
 				}
 			}
-			progress := rows[top+1+size.rows]
+			progress := rows[size.h-2]
 			if !strings.HasPrefix(progress, "│  2:14 / 6:21 (-4:07)  ") || !strings.HasSuffix(progress, "─│") {
 				t.Fatalf("lower full-width progress: %q", progress)
 			}
@@ -82,7 +82,7 @@ func TestCompactPlayerPreservesLongValues(t *testing.T) {
 			m, _ := playerViewModel(t, size[0], size[1], playerState{
 				Connected: true, Status: "playing", Volume: 37, PositionMS: 3723000,
 				Device: strings.Repeat("Remote", 40),
-				Track: playerTrack{Title: strings.Repeat("界", 100), Artist: "Artist", Album: "Album", DurationMS: 7200000},
+				Track:  playerTrack{Title: strings.Repeat("界", 100), Artist: "Artist", Album: "Album", DurationMS: 7200000},
 			})
 			m.(*playerModel).preferences.Language = language
 			rows := playerViewRows(t, m, size[0], size[1])
@@ -171,9 +171,11 @@ func TestCompactWholeFrameFocus(t *testing.T) {
 		if rows[33] != styles.muted.Render("└")+styles.muted.Render(strings.Repeat("─", 118))+styles.muted.Render("┘") {
 			t.Fatal("player bottom is not muted")
 		}
-		plain := ansi.Strip(rows[top])
-		if rows[top] != styles.muted.Render("┌")+styles.muted.Render(string([]rune(plain)[1:119]))+styles.muted.Render("┐") {
-			t.Fatalf("player status frame is not neutral: %q", rows[top])
+		header := rows[top]
+		run := strings.Repeat("─", 118-lipgloss.Width("─ "+m.playerBoxState(114)+" "))
+		if !strings.HasPrefix(header, styles.muted.Render("┌")+styles.muted.Render("─ ")) ||
+			!strings.HasSuffix(header, styles.muted.Render(run)+styles.muted.Render("┐")) {
+			t.Fatalf("player status frame is not neutral: %q", header)
 		}
 	}
 }

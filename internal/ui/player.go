@@ -85,13 +85,13 @@ const (
 // depende del ancho, para que la tabla sea siempre la que cede filas.
 const (
 	// Las bandas con carátula reservan su altura y una fila inferior de progreso.
-	playerBoxWide    = 8  // Filas interiores desde 100 columnas.
-	playerBoxCompact = 5  // Filas interiores desde 80 columnas.
-	playerBoxMinimum = 6  // Filas interiores por debajo de 80 columnas.
+	playerBoxWide    = 8 // Filas interiores desde 100 columnas.
+	playerBoxCompact = 5 // Filas interiores desde 80 columnas.
+	playerBoxMinimum = 6 // Filas interiores por debajo de 80 columnas.
 	// Las ranuras de interfaz no cambian la resolución de origen de Spotify.
 	playerArtFirstRow       = 0 // Primera fila interior compartida por todos los modos.
-	playerArtWideColumns    = 14
-	playerArtWideRows       = 7
+	playerArtWideColumns    = 12
+	playerArtWideRows       = 6
 	playerArtCompactColumns = 7
 	playerArtCompactRows    = 4
 	// playerBarMinCells es el ancho mínimo de la línea de la barra: por debajo
@@ -2155,7 +2155,7 @@ func playerArtSlot(width, height int) artSlot {
 
 // playerBoxLayout reparte las filas interiores de la caja: el título la
 // encabeza, le siguen el artista y el álbum. Sin carátula, el tiempo y la barra
-// usan filas separadas; con ella, comparten la primera fila bajo la ranura.
+// usan filas separadas; con ella, comparten la última fila interior de la caja.
 // Las filas que no caben quedan en -1: primero cede la barra, después el
 // tiempo y los metadatos secundarios, conservando siempre el título.
 type playerBoxLayout struct {
@@ -2270,6 +2270,39 @@ func (m *playerModel) playerBoxState(width int) string {
 	return playerEllipsis(options[len(options)-1], width)
 }
 
+// playerBoxStateStyled conserva el texto y sus espacios; solo estado y volumen
+// usan el primer plano normal del terminal. El dispositivo y los modos siguen
+// atenuados, incluso cuando el encabezado usa su forma abreviada.
+func playerBoxStateStyled(state string, styles playerStyles) string {
+	primary := lipgloss.NewStyle().Bold(true)
+	emphasize := func(text string) string {
+		value := strings.TrimSpace(text)
+		if value == "" {
+			return text
+		}
+		start := strings.Index(text, value)
+		return text[:start] + primary.Render(value) + text[start+len(value):]
+	}
+	parts := strings.SplitN(state, "▸", 4)
+	glyph, word, found := strings.Cut(parts[0], " ")
+	parts[0] = primary.Render(glyph)
+	if found {
+		parts[0] += " " + emphasize(word)
+	}
+	for i := 1; i < len(parts); i++ {
+		if i == 3 {
+			volume, remote, hasRemote := strings.Cut(parts[i], " · ")
+			parts[i] = emphasize(volume)
+			if hasRemote {
+				parts[i] += styles.muted.Render(" · " + remote)
+			}
+		} else {
+			parts[i] = styles.muted.Render(parts[i])
+		}
+	}
+	return strings.Join(parts, styles.muted.Render("▸"))
+}
+
 // playerBoxArtLines devuelve las filas de la ranura: la imagen ya decodificada a
 // la medida de esa ranura cuando llegó y, mientras no esté, el bloque de
 // iniciales. El segundo valor dice si las filas ya traen su color, porque la
@@ -2351,9 +2384,10 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	rows := make([]string, 0, interior+2)
 
 	state := m.playerBoxState(max(1, inner-4))
-	border := "─ " + state + " "
-	border += strings.Repeat("─", max(0, inner-lipgloss.Width(border)))
-	rows = append(rows, edge.Render("┌")+edge.Render(playerFit(border, inner))+edge.Render("┐"))
+	// El marco conserva su gris sin envolver ni recolorear los valores primarios.
+	border := edge.Render("─ ") + playerBoxStateStyled(state, styles) + edge.Render(" ")
+	border += edge.Render(strings.Repeat("─", max(0, inner-lipgloss.Width(border))))
+	rows = append(rows, edge.Render("┌")+playerFit(border, inner)+edge.Render("┐"))
 
 	slot := playerArtSlot(width, m.height)
 	hasArt := slot.ok() && m.playerBoxCondition() == playerBoxLive
@@ -2384,7 +2418,7 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	if hasArt {
 		layout.title = playerArtFirstRow + (slot.rows-3)/2
 		layout.artist, layout.album = layout.title+1, layout.title+2
-		layout.time, layout.bar = playerArtFirstRow+slot.rows, -1
+		layout.time, layout.bar = interior-1, -1
 	}
 	// Una caja que no está viva no afirma nada de la sesión, y el tiempo es
 	// parte de esa afirmación: el total en cero y la posición en cero, para que
@@ -2393,11 +2427,11 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	if m.playerBoxCondition() == playerBoxLive {
 		position, duration = m.playhead(), m.state.Track.DurationMS
 	}
-	progress := playerTime(position, duration)
+	progress := lipgloss.NewStyle().Bold(true).Render(playerTime(position, duration))
 	bar := playerBar(position, duration, barWidth)
 
 	if hasArt {
-		progress += "  " + playerBar(position, duration, inner-2-lipgloss.Width(progress)-2)
+		progress += "  " + styles.muted.Render(playerBar(position, duration, inner-2-lipgloss.Width(progress)-2))
 	}
 
 	// Los metadatos se centran en la imagen; el progreso recupera su margen.
@@ -2411,7 +2445,7 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 		case layout.album:
 			text, style = album, styles.muted
 		case layout.time:
-			text, style = progress, styles.muted
+			text = progress
 		case layout.bar:
 			text, style = bar, styles.muted
 		}

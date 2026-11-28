@@ -502,13 +502,13 @@ func TestCoverImageChoice(t *testing.T) {
 }
 
 // Las ranuras reducidas comparten un decodificado sin cambiar la selección de
-// origen del catálogo: 14×7 celdas y 7×4, con dos píxeles por medio bloque.
+// origen del catálogo: 12×6 celdas y 7×4, con dos píxeles por medio bloque.
 func TestCoverSlotSizes(t *testing.T) {
 	if spotify.CoverWidth != 20 {
 		t.Fatalf("spotify.CoverWidth = %d, want the unchanged catalog selection constant", spotify.CoverWidth)
 	}
-	if playerArtWide != (artSlot{columns: 14, rows: 7}) {
-		t.Fatalf("the wide slot is %+v, want 14x7 cells", playerArtWide)
+	if playerArtWide != (artSlot{columns: 12, rows: 6}) {
+		t.Fatalf("the wide slot is %+v, want 12x6 cells", playerArtWide)
 	}
 	if playerArtCompact != (artSlot{columns: 7, rows: 4}) {
 		t.Fatalf("the compact slot is %+v, want 7x4 cells", playerArtCompact)
@@ -536,8 +536,8 @@ func TestCoverSlotSizes(t *testing.T) {
 			t.Fatalf("the %+v slot holds %d pixels", slot, pixels)
 		}
 	}
-	if pixels := playerArtWide.pixelWidth() * playerArtWide.pixelHeight(); pixels != 196 {
-		t.Fatalf("the wide slot holds %d pixels, want the 196 of a 14x14 reduction", pixels)
+	if pixels := playerArtWide.pixelWidth() * playerArtWide.pixelHeight(); pixels != 144 {
+		t.Fatalf("the wide slot holds %d pixels, want the 144 of a 12x12 reduction", pixels)
 	}
 	if pixels := playerArtCompact.pixelWidth() * playerArtCompact.pixelHeight(); pixels != 56 {
 		t.Fatalf("the compact slot holds %d pixels, want the 56 of a 7x8 reduction", pixels)
@@ -725,15 +725,15 @@ func TestCoverCellSizeUsesOnlyValidMeasurements(t *testing.T) {
 
 // TestCoverSixelScalesToTheSlotInPixels fija la medida de la imagen: la ranura
 // en píxeles, columnas por ancho de celda y filas por alto de celda. Con una
-// celda de diez por veinte píxeles, la ranura de 14×7 celdas de 120×34 pide
-// 140×140 píxeles y la de 7×4 de 80×24 pide 70×80, y lo codificado declara
+// celda de diez por veinte píxeles, la ranura de 12×6 celdas de 120×34 pide
+// 120×120 píxeles y la de 7×4 de 80×24 pide 70×80, y lo codificado declara
 // ese tamaño y no el número de celdas.
 func TestCoverSixelScalesToTheSlotInPixels(t *testing.T) {
 	for _, tt := range []struct {
 		width, height       int
 		pixels, pixelHeight int
 	}{
-		{120, 34, 140, 140},
+		{120, 34, 120, 120},
 		{80, 24, 70, 80},
 	} {
 		m := coverSixelPlayer(t, tt.width, tt.height)

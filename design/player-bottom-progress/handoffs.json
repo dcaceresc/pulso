@@ -7,9 +7,9 @@
       "queued": false,
       "sentAt": "2026-11-28T17:21:10.441Z",
       "startedAt": "2026-11-28T17:21:24.016Z",
-      "implementedAt": "2026-11-28T17:51:44.697Z",
+      "implementedAt": "2026-11-28T22:49:17.123Z",
       "feature": "odd/tasks/compact-player-focus.md",
-      "note": "Reproductor y carátula reducidos, datos centrados, sin Lista ni separador adicional; bordes completos y color de foco aplicado a marco y título. Tiempos/barra debajo. Capturas de fixtures y pruebas completas/race/independientes/diferenciales aprobadas. Pendientes: apariencia en el terminal real y revisión nativa por falta de configuración de modelo."
+      "note": "Tiempos y barra en la última fila interior: una fila más abajo en amplio/medio, con espacio respecto a la carátula; compacto sin cambios por falta de fila libre. Altura, contraste, carátula y foco intactos. Capturas de fixtures inspeccionadas; suite, race y whitespace pasan. Sin commit."
     }
   }
 }
