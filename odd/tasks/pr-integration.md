@@ -11,9 +11,9 @@ Target: `github.com/dcaceresc/pulso`, verified default/base `master`. The user a
 
 - T1 [S1] done — Save pending artwork/contrast/lower-progress refinement with its tests/docs. Route: parent. Commit: 6a7229926b0eded9de58b47b6d996240c23111bf.
 - T2 [S1, S2] done — Verify existing PR/branch boundaries and make one honest cohesive slicing pass; record the integration topology and source ranges. Route: parent + read-only explorer. Commit: pending.
-- T3 [S1, S2] in_progress — Prepare a tracker branch from verified master, bootstrap its draft PR with this real delivery plan, and prepare child branch integration without source/history loss. Route: parent. Commit: pending.
+- T3 [S1, S2] done — Create the tracker branch from verified master and publish its plan-only draft PR #15. No child source branches changed. Route: parent. Commit: 5a49283d6a49b55f40ce1cc1fc663d7a3b621bd7.
 - T4 [S1, S2] blocked — Source-range publication awaits assessment and any due native review. Previous high-risk correction review is unavailable because review-resilience has no configured model; do not retry captures without that prerequisite changing. Route: user configuration + parent. Commit: pending.
-- T5 [S1, S2] pending — Create/update the authorized chain PRs when their delivery prerequisites allow it, observe available CI and report URLs, order and remaining blockers. No merge. Route: parent. Commit: not applicable.
+- T5 [S1, S2] blocked — Child code PR creation/update awaits source review prerequisites; tracker #15 is open/draft toward master and currently reports no CI checks. Do not call an empty check list a passing CI result. No merge. Route: user configuration + parent. Commit: not applicable.
 
 ## Log
 
@@ -47,3 +47,5 @@ Target: `github.com/dcaceresc/pulso`, verified default/base `master`. The user a
 | 15 | 365209e | 6a72299 | 333 | Moderate artwork, contrast and lower progress |
 
 - L9 — Chosen topology: master ← draft tracker feat/tui-integration-chain ← child01 ← child02 … ← child15. Child heads must carry the tracker bootstrap and previous child ancestry without deleting original source or rewriting published history. No child merge or master merge is authorized. Existing PR9–14 remain untouched until their replacements/retargeting can be safely reviewed and published.
+- L10 — Tracker branch created in registered same-clone worktree `/tmp/pulso-pr-integration-1Dt1qA`, based on origin/master1d5c3281e53d905b6de376fca3f67390b31f3799. Bootstrap5a49283 contains only this49-line plan; structural assertions and whitespace checks passed. Native assessment: passive/non_executable_only, reviewDue=false/passive. Explicit branch push succeeded without source code or force.
+- L11 — Created https://github.com/dcaceresc/pulso/pull/15 as an OPEN draft from feat/tui-integration-chain to master;49additions/0deletions. Fresh metadata confirms expected head/base/draft and statusCheckRollup=[] (no observed CI checks, not a green claim). Main source worktree remains clean at6a72299. PR9–14 and all source remote heads unchanged. Child publication remains incomplete, pending model routing and required source reviews.
