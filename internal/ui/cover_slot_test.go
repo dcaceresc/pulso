@@ -125,6 +125,62 @@ func TestCoverSlotMetrics(t *testing.T) {
 	}
 }
 
+// El progreso queda después de la última fila real en los tres modos.
+func TestCoverProgressBelowActualArtwork(t *testing.T) {
+	for _, size := range [][2]int{{120, 34}, {100, 30}, {80, 24}, {180, 50}} {
+		for _, mode := range []string{"blocks", "initials", "sixel"} {
+			t.Run(fmt.Sprintf("%dx%d/%s", size[0], size[1], mode), func(t *testing.T) {
+				m := coverSixelPlayer(t, size[0], size[1])
+				m.state.PositionMS = 134000
+				if mode != "sixel" {
+					m.sixel.renderer = coverBlocks
+				}
+				if mode == "initials" {
+					m.covers.urls = map[string]string{}
+				}
+				view := m.View()
+				rows := strings.Split(ansi.Strip(view), "\n")
+				top, progress, first, last := -1, -1, -1, -1
+				for i, row := range rows {
+					if strings.HasPrefix(row, "├") {
+						top = i
+					}
+					if strings.Contains(row, "2:14 / 6:21 (-4:07)") {
+						progress = i
+					}
+					isArt := mode == "blocks" && strings.Contains(row, coverUpperHalf)
+					if mode == "initials" {
+						isArt = strings.HasPrefix(row, "│  ┌") || strings.HasPrefix(row, "│  │") || strings.HasPrefix(row, "│  └")
+					}
+					if isArt {
+						if first < 0 {
+							first = i
+						}
+						last = i
+					}
+				}
+				if mode == "sixel" {
+					var row, col int
+					if _, err := fmt.Sscanf(coverSixelLastLine(view), "\x1b[%d;%dH", &row, &col); err != nil {
+						t.Fatal(err)
+					}
+					first = row - 1
+					last = first + playerArtSlot(size[0], size[1]).rows - 1
+					if col != 4 {
+						t.Fatalf("image column = %d, want 4", col)
+					}
+				}
+				if first != top+1 || progress != last+1 || first < 0 {
+					t.Fatalf("box top %d, actual artwork %d..%d, progress %d; want artwork immediately inside border and progress after it", top, first, last, progress)
+				}
+				if !strings.Contains(rows[progress], "━") || !strings.HasPrefix(rows[progress], "│  2:14") {
+					t.Fatalf("progress did not reclaim the artwork margin: %q", rows[progress])
+				}
+			})
+		}
+	}
+}
+
 func containsInt(values []int, value int) bool {
 	for _, candidate := range values {
 		if candidate == value {

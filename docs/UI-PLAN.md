@@ -9,7 +9,7 @@ The screen is two header rows, one rule, the zones, one rule and the player box.
 - **Banner:** `Pulso` on the left and the session word — playing, paused, connected, disconnected or loading — on the right.
 - **Search row:** the `Search:` field with its cursor or its placeholder, and the Spotify account label (`@name`) on the right until it does not fit.
 - **Zones:** each one is a box with its title on the top border and an accented border while it has the focus. The library box lists playlists with the owner when the name leaves room; the table box names what it shows — the open playlist and its total, the submitted query and its total, or `Playback` with the queue length — and carries the number, title, artist and duration columns; the queue box lists what comes next, each track with its artist below it, and ends with the `CONTEXT` block: the playlist that plays — or the open one when nothing is playing — and the shuffle and repeat modes.
-- **Player box:** the top border carries the status line; inside are the cover — or the initials block when there is no image — the title, the artist, the album, the time line `elapsed / total (remaining)` right under the album, the bar on the next row, which fills every cell up to the box's right edge, and a context line naming the playlist, which names the device too only when playback runs on another one. The session notice stays as one row under the box.
+- **Player box:** the top border carries the status line; inside are the cover — or the initials block when there is no image — the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together immediately below the cover, filling the row to the box's right edge without the artwork indentation, and a final context line naming the playlist, which names the device too only when playback runs on another one. The session notice stays as one row under the box.
 
 In the bands that have zones — wide and medium — a session sentence that does not fit inside its zone — a long authorization or confirmation notice — is promoted to the full width above the player box, wrapped rather than truncated, and the zone keeps only its state mark. The compact and minimum bands have no boxes: there the notice is an ordinary full-width row, and one wider than the window is clipped.
 
@@ -41,18 +41,18 @@ Search: type to search                                                          
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                                                                                                                         
 ├─ ▶ Playing  ▸  ⇄ on  ▸  ↻ all  ▸  Volume 37% ────────────────────────────────────────────────────────────────────────┤
-│                        Estrechez de Corazón                                                                          │
-│  ┌──────────────────┐  Los Prisioneros                                                                               │
+│  ┌──────────────────┐  Estrechez de Corazón                                                                          │
+│  │                  │  Los Prisioneros                                                                               │
 │  │                  │  La Cultura de la Basura                                                                       │
-│  │                  │  2:14 / 6:21 (-4:07)                                                                           │
-│  │                  │  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸────────────────────────────────────────────────────────────│
+│  │                  │                                                                                                │
 │  │                  │                                                                                                │
 │  │        EC        │                                                                                                │
 │  │                  │                                                                                                │
 │  │                  │                                                                                                │
 │  │                  │                                                                                                │
 │  └──────────────────┘                                                                                                │
-│                        Playlist: Rock Chileno                                                                        │
+│  2:14 / 6:21 (-4:07)  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸─────────────────────────────────────────────────────────────│
+│  Playlist: Rock Chileno                                                                                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -80,14 +80,14 @@ Rock Chileno · 42 tracks
 ────────────────────────────────────────────────────────────────────────────────
                                                                                 
 ├─ ▶ Playing  ▸  ⇄ on  ▸  ↻ all  ▸  Volume 37% ────────────────────────────────┤
-│              Estrechez de Corazón                                            │
-│  ┌────────┐  Los Prisioneros                                                 │
-│  │        │  La Cultura de la Basura                                         │
-│  │   EC   │  2:14 / 6:21 (-4:07)                                             │
-│  │        │  ━━━━━━━━━━━━━━━━━━━━━━╸─────────────────────────────────────────│
+│  ┌────────┐  Estrechez de Corazón                                            │
+│  │        │  Los Prisioneros                                                 │
+│  │   EC   │  La Cultura de la Basura                                         │
+│  │        │                                                                  │
 │  └────────┘                                                                  │
+│  2:14 / 6:21 (-4:07)  ━━━━━━━━━━━━━━━━━━━╸───────────────────────────────────│
 │                                                                              │
-│              Playlist: Rock Chileno                                          │
+│  Playlist: Rock Chileno                                                      │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -126,7 +126,7 @@ The width conditions are floors and the height decides, so the first band in the
 | Minimum | width ≥ 40 and height ≥ 12 | library switcher and the player box, and the table when the height leaves rows for its header | 6 rows | no | 40×12, 79×23 |
 | Insufficient | width < 40 or height < 12 | size message, no frame | — | — | 39×11 |
 
-Rules that do not change with the band: the status line always lives on the player box's top border; inside, the title comes first, then the artist, the album, the time line and the bar, and the context line closes the box; the bar is drawn only when its row keeps at least four cells, and below that it is not drawn and the row stays empty while the time line still carries the three values; the box never grows past its band height and, when the window is short, is cropped below it so the bottom border is never lost — in the minimum band it declares six rows and at 40×12 draws three: title, artist and album, with no time; the table cedes its rows first; no row overflows the width.
+The status line stays on the top border. Artwork starts at interior row 0 alongside title, artist and album on rows 0–2. Combined time and progress sit on row 10 in wide/medium and row 5 in compact, after the last artwork row; context stays on the last interior row. These lower rows reclaim the artwork indentation. Without artwork, readable separate time/bar rows remain; a bar with fewer than four available cells is omitted. Band heights remain unchanged; in the minimum band the box declares six rows and at 40×12 draws three: title, artist and album, with no time. The table cedes rows first; no row overflows the width.
 
 ## Controls (one key, one action)
 
@@ -164,8 +164,8 @@ The cover is drawn in two sizes: the wide and medium bands fill a slot of 20 col
 - The slot rule is one and shared by drawing and requesting, and the resolved band decides it: the wide and medium bands get the 20-column slot, the compact band the one of 10 columns, and the minimum band gets none — a short window never borrows another band's cover, however many rows its cropped box keeps. A window without a slot neither draws nor downloads one, and a window that grows into a band with a slot asks for the image then.
 - **Terminal graphics.** When the terminal speaks Sixel the real image is drawn over the slot, scaled to it **in pixels** — columns × cell width, rows × cell height, first measured at start with `sixel.CellSize()` — not to the number of cells, which is what made the cover look pixelated. If the terminal reports cells of 10×20 pixels, the wide 20×10 slot of 120×34 is a 200×200-pixel image and the compact 10×5 slot of 80×24 is 100×100. `github.com/mattn/go-sixel` is the single new dependency: it encodes the image and measures the cell, the same two things `ratatui-image` gives Spotatui. After a resize, Pulso reads the current grid and pixel dimensions from the Linux kernel without reading terminal input. If unavailable or inconsistent with the resize event, it uses half blocks rather than reusing the startup scale. Without a valid startup measurement it also uses blocks until pixel dimensions are known.
 - **Detection and override.** The mode is decided once at start: `PULSO_COVER=sixel` or `PULSO_COVER=blocks` imposes it without asking the terminal anything, and without the variable Sixel requires the output to be a terminal that declares the protocol in its DA1 reply (`ESC [ c`, attribute 4). Detection is a heuristic and the user has to be able to force it, which is why the variable exists.
-- **Emission.** The image travels inside the frame: the cursor-positioned sequence is prepended to the view's **last line**, so the renderer writes it after every row it covers and none of them paints over it; the sequence then returns the cursor to that line for its own text, which sits below the slot area. The escape is zero-width, so no row changes width and the view still fills the window. Every eligible view carries the sequence: the slot exists, the box is live and encoding succeeds. The key (track, image, window, slot pixels) caches encoded bytes, never delivery, so discarded views cannot consume the image. The slot is blank only after successful encoding; failures preserve half blocks or initials and are not retried for that key. When a graphical view changes, Update requests Bubble Tea's public clear-screen command so its line-diff renderer repaints the whole frame, including the image after changed text, time or bar rows. Help and resize transitions follow the same path. This costs more terminal output than partial-row updates but avoids text overwriting an unchanged graphical sequence. Visual behavior still depends on the terminal's Sixel support. Decoded covers remain in memory without a bound until exit, one entry per cover and size drawn.
-- **Fallback intact.** Without Sixel the view is byte-identical to the half-block rendering: the initials block while there is no image, the 24-bit half blocks once it arrives, and the same box at every supported size. Nothing in the fallback path changed.
+- **Emission.** The image travels inside the frame: the cursor-positioned sequence is prepended to the view's **last line**, so the renderer writes it after every row it covers and none of them paints over it; the sequence then returns the cursor to that line for its own text, which sits below the slot area. The escape is zero-width, so no row changes width and the view still fills the window. Every eligible view carries the sequence: the slot exists, the box is live and encoding succeeds. The key (track, image, window, slot pixels) caches encoded bytes, never delivery, so discarded views cannot consume the image. The slot is blank only after successful encoding; failures preserve half blocks or initials and are not retried for that key. Update compares a damage signature of the image key, absolute placement and exact whole rendered rows intersecting the image. A change requests Bubble Tea's public clear-screen command, repairing the graphic after those text rows; visibility transitions (help, missing slot, disconnect, exit) also invalidate it. Time/bar-only changes below the artwork do not clear the screen or repaint artwork rows. Every View remains self-contained; the signature records frame content, never delivery, and discarded views or rapid image changes cannot consume the image. Deterministic Go fixture visualizations and tea.Program byte tests are not real-terminal visual proof; behavior still depends on the terminal's Sixel support. Decoded covers remain in memory without a bound until exit, one entry per cover and size drawn.
+- **Fallback intact.** Without Sixel the view is byte-identical to the half-block rendering: the initials block while there is no image, the 24-bit half blocks once it arrives, and the same box at every supported size. The fallback uses the same below-artwork geometry and retains its band sizes and minimum-size behavior.
 
 ## Data
 

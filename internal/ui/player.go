@@ -80,12 +80,12 @@ const (
 
 // La caja del reproductor ocupa el borde inferior: su línea superior lleva el
 // estado y dentro van la carátula —o sus iniciales cuando no hay imagen—, el
-// título, el artista, el álbum, el tiempo con lo que queda debajo del álbum y la
-// barra en la fila siguiente, que llega hasta el borde. La altura interior
+// título, el artista y el álbum a su lado, y el tiempo con la barra debajo de
+// la carátula, hasta el borde. La altura interior
 // depende del ancho, para que la tabla sea siempre la que cede filas.
 const (
-	// Las bandas amplia y media dibujan doce filas interiores: las de la carátula
-	// grande más el título por encima y la línea de contexto por debajo.
+	// Las bandas amplia y media reservan diez filas de carátula, una de progreso
+	// y la línea final de contexto.
 	playerBoxWide    = 12 // Filas interiores desde 100 columnas.
 	playerBoxCompact = 8  // Filas interiores desde 80 columnas.
 	playerBoxMinimum = 6  // Filas interiores por debajo de 80 columnas.
@@ -93,6 +93,7 @@ const (
 	// veinte celdas por diez filas, y la pequeña de la compacta, diez celdas por
 	// cinco filas. El ancho de la grande es el que el catálogo usa para elegir la
 	// imagen (spotify.CoverWidth), así no hay dos números.
+	playerArtFirstRow       = 0 // Primera fila interior compartida por todos los modos.
 	playerArtWideColumns    = spotify.CoverWidth
 	playerArtWideRows       = 10
 	playerArtCompactColumns = 10
@@ -508,17 +509,19 @@ func (m *playerModel) awaitState() tea.Cmd {
 }
 
 func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	_, hadGraphic := m.coverSixelArt()
 	before := ""
-	if hadGraphic {
-		before = m.View()
+	if _, ok := m.coverSixelArt(); ok {
+		m.View()
+		before = m.sixel.damage
 	}
 	model, cmd := m.update(msg)
-	_, hasGraphic := m.coverSixelArt()
-	if (hadGraphic || hasGraphic) && before != m.View() {
-		// El renderizador omite líneas idénticas. Invalidar el marco evita que
-		// repinte una fila de texto sobre Sixel sin reponer también la imagen.
-		cmd = playerCommands(tea.ClearScreen, cmd)
+	if before != "" || m.sixel.active() {
+		m.View()
+		if before != m.sixel.damage {
+			// Solo las filas completas cubiertas pueden borrar píxeles gráficos.
+			// El progreso situado debajo no invalida la carátula.
+			cmd = playerCommands(tea.ClearScreen, cmd)
+		}
 	}
 	return model, cmd
 }
@@ -1938,6 +1941,7 @@ func (m *playerModel) playerSizeMessage(width int) string {
 }
 
 func (m *playerModel) View() string {
+	m.sixel.damage = ""
 	if m.quit || m.width < 1 || m.height < 1 {
 		return ""
 	}
@@ -2040,7 +2044,7 @@ func (m *playerModel) View() string {
 	if boxTop >= len(rows) {
 		boxTop = -1
 	}
-	rows[len(rows)-1] = m.coverSixelFrame(rows[len(rows)-1], len(rows), boxTop)
+	rows[len(rows)-1] = m.coverSixelFrame(rows, boxTop)
 	return strings.Join(rows, "\n")
 }
 
@@ -2151,9 +2155,9 @@ func playerArtSlot(width, height int) artSlot {
 }
 
 // playerBoxLayout reparte las filas interiores de la caja: el título la
-// encabeza, le siguen el artista, el álbum, el tiempo y la barra, y la línea de
-// contexto la cierra. La carátula ocupa de la fila 1 a las filas de su ranura,
-// de modo que el título queda por encima de la imagen y el contexto por debajo.
+// encabeza, le siguen el artista y el álbum. Sin carátula, el tiempo y la barra
+// usan filas separadas; con ella, comparten la primera fila bajo la ranura.
+// El contexto cierra la caja.
 // Las filas que no caben quedan en -1 y no se dibujan: con cinco filas la caja
 // pierde el contexto, con cuatro la barra, con tres el tiempo y con dos el álbum
 // y el artista, así el título es siempre lo último que cede.
@@ -2391,6 +2395,9 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 
 	title, artist, album := m.playerBoxText()
 	layout := playerBoxLayoutFor(interior)
+	if hasArt {
+		layout.time, layout.bar = playerArtFirstRow+slot.rows, -1
+	}
 	// Una caja que no está viva no afirma nada de la sesión, y el tiempo es
 	// parte de esa afirmación: el total en cero y la posición en cero, para que
 	// la línea no deje una última posición junto a un total que ya no existe.
@@ -2401,9 +2408,12 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	progress := playerTime(position, duration)
 	bar := playerBar(position, duration, barWidth)
 
-	// Cada fila recibe su línea del reparto: el título, el artista, el álbum, el
-	// tiempo, la barra y el contexto. La carátula ocupa de la fila 1 a la diez y
-	// comparte fila con las líneas de su derecha.
+	if hasArt {
+		progress += "  " + playerBar(position, duration, inner-2-lipgloss.Width(progress)-2)
+	}
+
+	// La imagen y los metadatos empiezan juntos; las filas inferiores recuperan
+	// el margen de la imagen para el progreso y el contexto.
 	for row := 0; row < interior; row++ {
 		text, style := "", lipgloss.Style{}
 		switch row {
@@ -2421,10 +2431,13 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 			text, style = m.playerBoxContext(), styles.muted
 		}
 		line := left
-		if hasArt && row-1 >= 0 && row-1 < len(art) {
+		if hasArt && row >= playerArtFirstRow+slot.rows {
+			line = "  "
+		}
+		if hasArt && row-playerArtFirstRow >= 0 && row-playerArtFirstRow < len(art) {
 			// La carátula trae su color de 24 bits por celda; las iniciales van
 			// con el color atenuado del tema.
-			cell := art[row-1]
+			cell := art[row-playerArtFirstRow]
 			if !artColored {
 				cell = styles.muted.Render(cell)
 			}
@@ -2432,6 +2445,12 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 		} // Solo la barra usa el ancho completo: las líneas de texto dejan el
 		// margen derecho que las separa del borde.
 		rowWidth := textWidth
+		if hasArt && row >= playerArtFirstRow+slot.rows {
+			rowWidth = max(1, inner-lipgloss.Width(line)-2)
+		}
+		if hasArt && row == layout.time {
+			rowWidth = max(1, inner-lipgloss.Width(line))
+		}
 		if row == layout.bar {
 			rowWidth = barWidth
 		}

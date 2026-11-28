@@ -59,8 +59,8 @@ func e6DeclaredWorkspace(t *testing.T) tea.Model {
 }
 
 // TestE6CapturesMatchTheRecord fija la verificación visual: cada captura mide el
-// ancho de su banda, las cuatro del antes y el después son idénticas a lo que la
-// vista dibuja con el estado que el registro declara, y la quinta es la carátula
+// ancho de su banda, las dos actuales del después coinciden con la vista y las
+// dos históricas del antes se conservan, y la quinta es la carátula
 // dibujada y no el bloque de iniciales.
 func TestE6CapturesMatchTheRecord(t *testing.T) {
 	blocks := e6Captures(t)
@@ -98,6 +98,11 @@ func TestE6CapturesMatchTheRecord(t *testing.T) {
 // no las iniciales: diez filas de veinte medios bloques con color de 24 bits.
 func TestE6CoverCaptureDrawsTheCover(t *testing.T) {
 	block := e6Captures(t)[4]
+	m := coverSlotPlayer(t, coverFixtureURL, coverSlotSolid(t))
+	got := strings.Join(playerViewRows(t, m, 120, 34), "\n")
+	if want := strings.Join(block, "\n"); got != want {
+		t.Fatalf("the delivered cover capture differs from the Go view:\n%s", got)
+	}
 	initials := "┌" + strings.Repeat("─", playerArtWide.columns-2) + "┐"
 	rows := 0
 	for _, line := range block {

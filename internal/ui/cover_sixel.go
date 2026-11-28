@@ -31,9 +31,8 @@ const (
 	// borde de la caja, dos espacios de margen y la primera celda de la imagen.
 	coverSixelColumn = 4
 	// coverSixelRowOffset son las filas (desde uno) que hay del borde superior de
-	// la caja a la primera fila de la imagen: el borde, la fila del título y el
-	// hueco que separa la imagen de ese título.
-	coverSixelRowOffset = 3
+	// la caja a la primera fila de la imagen: borde y conversión a base uno.
+	coverSixelRowOffset = playerArtFirstRow + 2
 )
 
 // coverRenderer es el modo con el que la caja dibuja la carátula.
@@ -76,6 +75,9 @@ type coverGraphics struct {
 	// failed es la clave cuya codificación falló: esa imagen, y solo esa, no se
 	// vuelve a intentar.
 	failed string
+	// damage describe la imagen, su posición y las filas completas que cubre
+	// esta vista. No afirma que el terminal haya recibido ningún cuadro.
+	damage string
 }
 
 // coverRendererFor decide el modo una sola vez al arrancar. Un PULSO_COVER
@@ -212,7 +214,9 @@ func (m *playerModel) coverSixelPlan(boxTop int) (coverSixelPlan, bool) {
 // cursor a esa línea para que su texto no caiga sobre la ranura. Sin ranura, la
 // codificación se olvida. Cada vista lleva la imagen: calcular una vista no
 // implica que el renderizador haya llegado a escribirla.
-func (m *playerModel) coverSixelFrame(last string, lastRow, boxTop int) string {
+func (m *playerModel) coverSixelFrame(rows []string, boxTop int) string {
+	lastRow := len(rows)
+	last := rows[lastRow-1]
 	plan, ok := m.coverSixelPlan(boxTop)
 	if !ok {
 		m.sixel.forget()
@@ -222,6 +226,13 @@ func (m *playerModel) coverSixelFrame(last string, lastRow, boxTop int) string {
 	if !ok {
 		return last
 	}
+	first := plan.row - 1
+	end := first + playerArtSlot(m.width, m.height).rows
+	if first < 0 || end > len(rows) {
+		return last
+	}
+	m.sixel.damage = fmt.Sprintf("%s|%d;%d|%s", plan.key, plan.row, plan.column,
+		strings.Join(rows[first:end], "\n"))
 	return coverSixelSequence(plan.row, plan.column, data, lastRow) + last
 }
 
