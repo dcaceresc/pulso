@@ -11,7 +11,7 @@ import (
 )
 
 // La carátula gráfica: cuando el terminal habla el protocolo Sixel, la caja deja
-// su ranura en blanco y la imagen se escribe encima, una sola vez por cambio, en
+// su ranura en blanco y cada cuadro lleva la imagen encima, en
 // lugar de reducirla a medios bloques. El medio bloque sigue siendo el respaldo
 // de todo lo que no sea Sixel y de cualquier emisión que falle.
 //
@@ -71,13 +71,13 @@ type coverSixelPlan struct {
 }
 
 // coverGraphics es el estado de la carátula gráfica: el modo decidido una vez,
-// la celda medida una vez, el escritor del terminal y las claves que dicen qué
-// se dibujó, qué se escribió y qué falló.
+// la celda medida una vez y la codificación cacheada, sin asumir su entrega.
 type coverGraphics struct {
 	renderer coverRenderer
 	cell     coverCell
-	// emitted es la clave de la imagen que ya viaja en el cuadro.
-	emitted string
+	// encodedKey identifica los bytes codificados, no una imagen ya entregada.
+	encodedKey string
+	encoded    []byte
 	// failed es la clave cuya codificación falló: esa imagen, y solo esa, no se
 	// vuelve a intentar.
 	failed string
@@ -135,11 +135,10 @@ func newCoverSixel() coverGraphics {
 // active distingue el modo gráfico del medio bloque.
 func (s *coverGraphics) active() bool { return s.renderer == coverSixel }
 
-// forget olvida la imagen que viajaba en el cuadro. Una pantalla que la tapa —la
-// ayuda, el mensaje de tamaño mínimo— o una ranura que deja de dibujarse la habrá
-// borrado, así que la misma pista y el mismo tamaño que vuelvan la escriben otra vez.
+// forget libera la codificación cuando la ranura deja de dibujarse.
 func (s *coverGraphics) forget() {
-	s.emitted = ""
+	s.encodedKey = ""
+	s.encoded = nil
 }
 
 // coverSixelArt es la imagen que la caja coloca en su ranura, con la clave que
@@ -195,23 +194,36 @@ func (m *playerModel) coverSixelPlan(boxTop int) (coverSixelPlan, bool) {
 // coverSixelFrame mete la imagen en el cuadro: la secuencia se antepone a la última
 // línea, que se escribe después de todas las filas que la imagen cubre, y vuelve el
 // cursor a esa línea para que su texto no caiga sobre la ranura. Sin ranura, la
-// imagen escrita se olvida; con la misma clave, el cuadro no la repite.
+// codificación se olvida. Cada vista lleva la imagen: calcular una vista no
+// implica que el renderizador haya llegado a escribirla.
 func (m *playerModel) coverSixelFrame(last string, lastRow, boxTop int) string {
 	plan, ok := m.coverSixelPlan(boxTop)
 	if !ok {
 		m.sixel.forget()
 		return last
 	}
-	if m.sixel.emitted == plan.key || m.sixel.failed == plan.key {
+	data, ok := m.coverSixelData(coverSixelArt{key: plan.key, image: plan.image})
+	if !ok {
 		return last
 	}
-	data, err := coverSixelEncode(plan.image)
-	if err != nil {
-		m.sixel.failed = plan.key
-		return last
-	}
-	m.sixel.emitted = plan.key
 	return coverSixelSequence(plan.row, plan.column, data, lastRow) + last
+}
+
+// Se cachea la codificación, nunca una entrega que View no puede confirmar.
+func (m *playerModel) coverSixelData(art coverSixelArt) ([]byte, bool) {
+	if m.sixel.failed == art.key {
+		return nil, false
+	}
+	if m.sixel.encodedKey == art.key {
+		return m.sixel.encoded, true
+	}
+	data, err := coverSixelEncode(art.image)
+	if err != nil {
+		m.sixel.failed = art.key
+		return nil, false
+	}
+	m.sixel.encodedKey, m.sixel.encoded = art.key, data
+	return data, true
 }
 
 // coverSixelSequence es la imagen precedida de su esquina y seguida de la vuelta a

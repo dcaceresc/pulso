@@ -508,6 +508,22 @@ func (m *playerModel) awaitState() tea.Cmd {
 }
 
 func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	_, hadGraphic := m.coverSixelArt()
+	before := ""
+	if hadGraphic {
+		before = m.View()
+	}
+	model, cmd := m.update(msg)
+	_, hasGraphic := m.coverSixelArt()
+	if (hadGraphic || hasGraphic) && before != m.View() {
+		// El renderizador omite líneas idénticas. Invalidar el marco evita que
+		// repinte una fila de texto sobre Sixel sin reponer también la imagen.
+		cmd = playerCommands(tea.ClearScreen, cmd)
+	}
+	return model, cmd
+}
+
+func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -2352,7 +2368,15 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	art := []string{}
 	artColored := false
 	if hasArt {
-		art, artColored = m.playerBoxArtLines(slot)
+		graphic, available := m.coverSixelArt()
+		if available {
+			_, available = m.coverSixelData(graphic)
+		}
+		// Solo se reserva la ranura vacía cuando la imagen puede codificarse.
+		// Si falla, se conserva el respaldo habitual de bloques o iniciales.
+		if !available {
+			art, artColored = m.playerBoxArtLines(slot)
+		}
 	}
 	left := "  "
 	if hasArt {

@@ -765,12 +765,8 @@ func TestCoverSixelScalesToTheSlotInPixels(t *testing.T) {
 	}
 }
 
-// TestCoverSixelLeavesTheSlotBlank fija la vista del modo gráfico: la ranura se
-// queda en blanco —ni medios bloques ni iniciales— y todo lo demás es la misma
-// caja, con cada fila del ancho exacto de la ventana.
-// TestCoverSixelRidesTheLastLine fija la colocación: la imagen viaja una sola vez,
-// en la última línea del cuadro, y el cuadro conserva su alto y el ancho de cada
-// fila; con la misma clave, el cuadro siguiente no la repite.
+// TestCoverSixelRidesTheLastLine fija la colocación: cada vista lleva su imagen
+// en la última línea, sin cambiar el alto ni el ancho de las filas.
 func TestCoverSixelRidesTheLastLine(t *testing.T) {
 	for _, size := range [][2]int{{120, 40}, {120, 34}, {100, 30}, {80, 24}} {
 		m := coverSixelPlayer(t, size[0], size[1])
@@ -792,20 +788,19 @@ func TestCoverSixelRidesTheLastLine(t *testing.T) {
 				t.Fatalf("%dx%d row %d measures %d cells, want %d: %q", size[0], size[1], index, lipgloss.Width(row), size[0], row)
 			}
 		}
-		// El cuadro siguiente tiene la misma clave: no repite la imagen.
-		if again := m.View(); coverSixelImages(again) != 0 {
-			t.Fatalf("%dx%d repeated the image without a change", size[0], size[1])
+		// Una vista descartada no consume la imagen del siguiente cuadro.
+		if again := m.View(); again != view {
+			t.Fatalf("%dx%d changed the graphical frame without a state change", size[0], size[1])
 		}
 	}
 }
 
-// TestCoverSixelKeepsTheSlotContent fija que la ranura sigue llevando su medio
-// bloque como contenido inmediato: la imagen se dibuja encima, en la última línea.
-func TestCoverSixelKeepsTheSlotContent(t *testing.T) {
+// La ranura gráfica no contiene bloques capaces de tapar la imagen real.
+func TestCoverSixelLeavesTheSlotBlank(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 40)
 	view := m.View()
-	if got, want := strings.Count(view, coverUpperHalf), playerArtWide.columns*playerArtWide.rows; got != want {
-		t.Fatalf("the slot draws %d half blocks, want %d", got, want)
+	if got := strings.Count(view, coverUpperHalf); got != 0 {
+		t.Fatalf("the graphical slot draws %d half blocks, want none", got)
 	}
 	if strings.Contains(view, coverInitialsTop(playerArtWide)) {
 		t.Fatal("the initials block survived the cover")
