@@ -99,6 +99,26 @@ func TestCompactPlayerPreservesLongValues(t *testing.T) {
 	}
 }
 
+func TestCompactPlayerShowsRemoteDeviceAt60Columns(t *testing.T) {
+	m, _ := playerViewModel(t, 60, 20, playerState{
+		Connected: true, Status: "playing", Volume: 37, Device: "Kitchen", OptionsKnown: true,
+		Track: playerTrack{Title: "Track", DurationMS: 180000},
+	})
+	m.(*playerModel).preferences.Language = "en"
+	for _, row := range playerViewRows(t, m, 60, 20) {
+		if !compactPlayerTop(row) {
+			continue
+		}
+		for _, want := range []string{"Playing", "⇄ off", "↻ off", "Volume 37%", "Device Kitchen"} {
+			if !strings.Contains(row, want) {
+				t.Errorf("player header lost %q: %q", want, row)
+			}
+		}
+		return
+	}
+	t.Fatal("missing player header")
+}
+
 func TestCompactWholeFrameFocus(t *testing.T) {
 	profile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)

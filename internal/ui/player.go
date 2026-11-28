@@ -2256,14 +2256,25 @@ func (m *playerModel) playerBoxState(width int) string {
 		glyph + " ▸ " + shuffle + " ▸ " + repeat + " ▸ " + volumeWord,
 		glyph + " ▸ " + shuffle + " ▸ " + repeat + fmt.Sprintf(" ▸ %d%%", volume),
 	}
+	device := playerRemoteDevice(m.state.Device)
+	if device != "" && m.playerBoxCondition() == playerBoxLive {
+		label := " · " + m.text("Device ", "Dispositivo ")
+		// Se compactan primero los espacios, sin sacrificar ninguna etiqueta.
+		tight := strings.ReplaceAll(options[1], " ▸ ", " ▸")
+		for _, line := range []string{options[0], options[1], tight} {
+			if full := line + label + device; lipgloss.Width(full) <= width {
+				return full
+			}
+		}
+		for _, line := range options[:2] {
+			room := width - lipgloss.Width(line) - lipgloss.Width(label)
+			if room >= 2 {
+				return line + label + playerEllipsis(device, room)
+			}
+		}
+	}
 	for _, line := range options {
 		if lipgloss.Width(line) <= width {
-			if device := playerRemoteDevice(m.state.Device); device != "" && m.playerBoxCondition() == playerBoxLive {
-				label := " · " + m.text("Device ", "Dispositivo ")
-				if room := width - lipgloss.Width(line) - lipgloss.Width(label); room > 0 {
-					line += label + playerEllipsis(device, room)
-				}
-			}
 			return line
 		}
 	}
