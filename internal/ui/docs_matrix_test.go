@@ -47,6 +47,24 @@ func docsText(t *testing.T, name string) string {
 	return string(data)
 }
 
+// Los ejemplos actuales usan la misma decodificación que las capturas de E6;
+// la tabla Markdown mantiene su parser separado porque no representa celdas TUI.
+func TestDocsCurrentExamplesMatchView(t *testing.T) {
+	blocks := regexp.MustCompile("(?s)```\\n(.*?)\\n```").FindAllStringSubmatch(docsText(t, docsPlan), -1)
+	sizes := [][2]int{{120, 34}, {80, 24}, {40, 12}}
+	if len(blocks) != len(sizes) {
+		t.Fatalf("current examples %d, want %d", len(blocks), len(sizes))
+	}
+	m := e6DeclaredWorkspace(t)
+	for i, size := range sizes {
+		recorded := strings.Split(blocks[i][1], "\n")
+		actual := playerViewRows(t, m, size[0], size[1])
+		if err := e6CompareRows(recorded, actual, size[0], size[1]); err != nil {
+			t.Errorf("%s example %dx%d: %v", docsPlan, size[0], size[1], err)
+		}
+	}
+}
+
 // docsTableRows devuelve las filas de la primera tabla Markdown que empieza por
 // la cabecera que contiene marker, sin la cabecera ni la regla de separación.
 func docsTableRows(t *testing.T, name, marker string) [][]string {
@@ -319,9 +337,8 @@ func TestDocsMatrixMatchesTheLayout(t *testing.T) {
 }
 
 // TestDocsCoverMatchesTheSlot fija que el plan y las dos INSTRUCTIONS declaren
-// las dos ranuras que el código dibuja —la grande de veinte columnas por diez
-// filas con su reducción de 20×20 píxeles y la pequeña de diez por cinco con la
-// de 10×10— y la regla que elige entre ellas, para que un número suelto no se
+// las dos ranuras que el código dibuja —14×7 y 7×4 celdas, con reducciones de
+// 14×14 y 7×8 píxeles— y la regla que elige entre ellas, para que un número no se
 // quede atrás.
 func TestDocsCoverMatchesTheSlot(t *testing.T) {
 	for _, want := range []string{
@@ -341,12 +358,12 @@ func TestDocsCoverMatchesTheSlot(t *testing.T) {
 		}
 	}
 	for _, doc := range []struct{ name, phrase string }{
-		{docsSpanish, "veinte columnas por diez filas"},
-		{docsSpanish, "diez columnas por cinco filas"},
+		{docsSpanish, "catorce columnas por siete filas"},
+		{docsSpanish, "siete columnas por cuatro filas"},
 		{docsSpanish, "la banda resuelta decide"},
 		{docsSpanish, "La banda mínima no gasta ninguna"},
-		{docsEnglish, "twenty columns by ten rows"},
-		{docsEnglish, "ten columns by five rows"},
+		{docsEnglish, "fourteen columns by seven rows"},
+		{docsEnglish, "seven columns by four rows"},
 		{docsEnglish, "the resolved band decides"},
 		{docsEnglish, "The minimum band spends none"},
 	} {

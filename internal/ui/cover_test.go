@@ -501,20 +501,17 @@ func TestCoverImageChoice(t *testing.T) {
 	}
 }
 
-// TestCoverSlotIsTwentyByTen garantiza la geometría de R2: la ranura mide veinte
-// celdas por diez filas, dibuja doscientos medios bloques —dos píxeles por celda,
-// 400 píxeles de imagen en total— y el catálogo pide la imagen con ese ancho. La
-// ranura pequeña de la banda compacta se queda en las diez celdas por cinco filas
-// de 10×10 píxeles, y las dos salen de un solo decodificado de la misma imagen.
+// Las ranuras reducidas comparten un decodificado sin cambiar la selección de
+// origen del catálogo: 14×7 celdas y 7×4, con dos píxeles por medio bloque.
 func TestCoverSlotSizes(t *testing.T) {
 	if spotify.CoverWidth != 20 {
-		t.Fatalf("spotify.CoverWidth = %d, want the twenty cells of the wide slot", spotify.CoverWidth)
+		t.Fatalf("spotify.CoverWidth = %d, want the unchanged catalog selection constant", spotify.CoverWidth)
 	}
-	if playerArtWide != (artSlot{columns: 20, rows: 10}) {
-		t.Fatalf("the wide slot is %+v, want 20x10 cells", playerArtWide)
+	if playerArtWide != (artSlot{columns: 14, rows: 7}) {
+		t.Fatalf("the wide slot is %+v, want 14x7 cells", playerArtWide)
 	}
-	if playerArtCompact != (artSlot{columns: 10, rows: 5}) {
-		t.Fatalf("the compact slot is %+v, want 10x5 cells", playerArtCompact)
+	if playerArtCompact != (artSlot{columns: 7, rows: 4}) {
+		t.Fatalf("the compact slot is %+v, want 7x4 cells", playerArtCompact)
 	}
 	picture, err := coverPictureFrom(coverImagePNG(t, 40, 40, color.RGBA{R: 0x30, G: 0x60, B: 0x90, A: 0xFF}))
 	if err != nil {
@@ -539,11 +536,11 @@ func TestCoverSlotSizes(t *testing.T) {
 			t.Fatalf("the %+v slot holds %d pixels", slot, pixels)
 		}
 	}
-	if pixels := playerArtWide.pixelWidth() * playerArtWide.pixelHeight(); pixels != 400 {
-		t.Fatalf("the wide slot holds %d pixels, want the 400 of a 20x20 reduction", pixels)
+	if pixels := playerArtWide.pixelWidth() * playerArtWide.pixelHeight(); pixels != 196 {
+		t.Fatalf("the wide slot holds %d pixels, want the 196 of a 14x14 reduction", pixels)
 	}
-	if pixels := playerArtCompact.pixelWidth() * playerArtCompact.pixelHeight(); pixels != 100 {
-		t.Fatalf("the compact slot holds %d pixels, want the 100 of a 10x10 reduction", pixels)
+	if pixels := playerArtCompact.pixelWidth() * playerArtCompact.pixelHeight(); pixels != 56 {
+		t.Fatalf("the compact slot holds %d pixels, want the 56 of a 7x8 reduction", pixels)
 	}
 }
 
@@ -658,7 +655,7 @@ func coverSixelLastLine(view string) string {
 func coverPlacement(t *testing.T, rows []string) (int, int) {
 	t.Helper()
 	for index, row := range rows {
-		if strings.HasPrefix(row, "├") {
+		if compactPlayerTop(row) {
 			return index + coverSixelRowOffset, coverSixelColumn
 		}
 	}
@@ -728,25 +725,25 @@ func TestCoverCellSizeUsesOnlyValidMeasurements(t *testing.T) {
 
 // TestCoverSixelScalesToTheSlotInPixels fija la medida de la imagen: la ranura
 // en píxeles, columnas por ancho de celda y filas por alto de celda. Con una
-// celda de diez por veinte píxeles, la ranura de 20×10 celdas de 120×34 pide
-// 200×200 píxeles y la de 10×5 de 80×24 pide 100×100, y lo codificado declara
+// celda de diez por veinte píxeles, la ranura de 14×7 celdas de 120×34 pide
+// 140×140 píxeles y la de 7×4 de 80×24 pide 70×80, y lo codificado declara
 // ese tamaño y no el número de celdas.
 func TestCoverSixelScalesToTheSlotInPixels(t *testing.T) {
 	for _, tt := range []struct {
-		width, height int
-		pixels        int
+		width, height       int
+		pixels, pixelHeight int
 	}{
-		{120, 34, 200},
-		{80, 24, 100},
+		{120, 34, 140, 140},
+		{80, 24, 70, 80},
 	} {
 		m := coverSixelPlayer(t, tt.width, tt.height)
 		art, ok := m.coverSixelArt()
 		if !ok {
 			t.Fatalf("%dx%d has no graphic cover", tt.width, tt.height)
 		}
-		if bounds := art.image.Bounds(); bounds.Dx() != tt.pixels || bounds.Dy() != tt.pixels {
+		if bounds := art.image.Bounds(); bounds.Dx() != tt.pixels || bounds.Dy() != tt.pixelHeight {
 			t.Fatalf("%dx%d scales the cover to %dx%d pixels, want %dx%d",
-				tt.width, tt.height, bounds.Dx(), bounds.Dy(), tt.pixels, tt.pixels)
+				tt.width, tt.height, bounds.Dx(), bounds.Dy(), tt.pixels, tt.pixelHeight)
 		}
 		data, err := coverSixelEncode(art.image)
 		if err != nil {
@@ -755,7 +752,7 @@ func TestCoverSixelScalesToTheSlotInPixels(t *testing.T) {
 		if !bytes.HasPrefix(data, []byte("\x1bP")) || !bytes.HasSuffix(data, []byte("\x1b\\")) {
 			t.Fatalf("%dx%d does not emit a sixel block", tt.width, tt.height)
 		}
-		if raster := fmt.Sprintf(`"1;1;%d;%d`, tt.pixels, tt.pixels); !bytes.Contains(data, []byte(raster)) {
+		if raster := fmt.Sprintf(`"1;1;%d;%d`, tt.pixels, tt.pixelHeight); !bytes.Contains(data, []byte(raster)) {
 			t.Fatalf("%dx%d does not declare the raster %q", tt.width, tt.height, raster)
 		}
 	}
@@ -822,8 +819,8 @@ func TestCoverSixelReplacesTheImageOnAChange(t *testing.T) {
 	m = coverState(t, m, coverTrackState(coverFixtureURI))
 	model, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = model.(*playerModel)
-	if last := coverSixelLastLine(m.View()); !strings.Contains(last, `"1;1;100;100`) {
-		t.Fatalf("the compact image is not 100x100 pixels: %q", last)
+	if last := coverSixelLastLine(m.View()); !strings.Contains(last, `"1;1;70;80`) {
+		t.Fatalf("the compact image is not 70x80 pixels: %q", last)
 	}
 }
 

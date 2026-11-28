@@ -122,7 +122,9 @@ The screen is one workspace with three zones and the player at the bottom:
 - **Library:** your playlists, with the cursor and the `l` key that brings the focus there.
 - **Table:** tracks of the selected playlist, search results, or the queue, with number, title, artist and duration.
 - **Queue:** in wide windows a third box shows what comes next and the playback context; `c` brings the queue back into the table and gives it the focus.
-- **Player:** a box at the bottom. Its top border carries the state — playing, paused, disconnected —, shuffle, repeat and volume; inside are the cover of the playing track — or a block with its initials when there is no image —, the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together below the cover, reaching the box's edge without the image indentation, and the playlist or remote device Soloist reports.
+- **Player:** a box at the bottom. Its top border carries the state — playing, paused, disconnected —, shuffle, repeat and volume; inside are the cover of the playing track — or a block with its initials when there is no image —, the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together below the cover, reaching the box's edge without the image indentation. The remote device appears in the top border when space permits, without hiding essential controls. Only the queue context names the playlist.
+
+Upper frames, including headings and horizontal runs, use the theme accent only with focus and muted gray otherwise. The player never takes focus: its entire frame and status are neutral, with `┌┐` and `└┘` corners. Upper panes and player stack directly without an extra rule or blank row; that space returns to the lists.
 
 Focus moves only with the zone keys: `l` goes to the library, `/` to search and `c` to the queue. Inside the workspace `Esc` never quits Pulso: it returns to the table or cancels what has the focus; the wizard, in turn, does quit on `Esc`. There is no focus cycle and no key hint line at the bottom either: every zone has its letter, and `?` opens help, the only key reference, which lists them by scope — global, zones, library, table and search.
 
@@ -130,13 +132,15 @@ The window size decides the shape of the screen; the width conditions are floors
 
 | Size | What you see | Player | Cover |
 | --- | --- | --- | --- |
-| width ≥ 120 and height ≥ 30 | library, table and queue with its context | 12 interior rows | yes (20×10) |
-| width ≥ 100 and height ≥ 26, also above 120 columns when the height misses the wide band | library and table; the queue opens with `c` | 12 rows | yes (20×10) |
-| width ≥ 80 and height ≥ 20 | one library row above the table | 8 rows | yes (10×5) |
+| width ≥ 120 and height ≥ 30 | library, table and queue with its context | 8 interior rows | yes (14×7) |
+| width ≥ 100 and height ≥ 26, also above 120 columns when the height misses the wide band | library and table; the queue opens with `c` | 8 rows | yes (14×7) |
+| width ≥ 80 and height ≥ 20 | one library row above the table | 5 rows | yes (7×4) |
 | width ≥ 40 and height ≥ 12 | the library row and the player, and the table when the height leaves rows for its header | 6 rows | no |
 | width < 40 or height < 12 | one message with the minimum size, no frame | — | — |
 
-The table is the zone that gives up rows and no row overflows the width. The cover is drawn in two sizes and the resolved band decides which: the wide and medium bands spend twenty columns by ten rows and the compact band ten columns by five rows. The cover starts on interior row 0, beside title, artist and album on rows 0–2. Time and bar share row 10 in wide/medium and row 5 in compact; context stays on the last row. The minimum band spends none on artwork, however many rows its cropped box keeps; time and bar stay on separate rows when they fit. In the minimum band the player box declares six interior rows and a low window crops them — at 40×12 it draws three: title, artist and album, with no time — so its bottom border is never lost. Only the bands with zones, wide and medium, promote a session sentence that does not fit inside its box — a long authorization notice, for example — to the full width; in the compact and minimum bands the notice is an ordinary row and, when it is wider than the window, it is clipped.
+Current documentation snapshots omit only trailing spaces; an empty line represents one full blank row. Tests restore that padding to the declared width, reject overwide records, independently verify exact Go View dimensions, and compare complete rows byte-for-byte without normalizing visible text, internal alignment or row counts.
+
+The table is the zone that gives up rows and no row overflows the width. The cover is drawn in two sizes and the resolved band decides which: the wide and medium bands spend fourteen columns by seven rows and the compact band seven columns by four rows. The cover starts on interior row 0, with title, artist and album vertically centered: rows 2–4 in wide/medium and 0–2 in compact. Time and bar share row 7 in wide/medium and row 4 in compact. The minimum band spends none on artwork, however many rows its cropped box keeps; time and bar stay on separate rows when they fit. In the minimum band the player box declares six interior rows and a low window crops them — at 40×12 it keeps all six, including metadata and progress — so its bottom border is never lost. Only the bands with zones, wide and medium, promote a session sentence that does not fit inside its box — a long authorization notice, for example — to the full width; in the compact and minimum bands the notice is an ordinary row and, when it is wider than the window, it is clipped.
 
 `a` opens the playlist chooser for the playing track: `↑` `↓` or `j` `k` choose the playlist, the panel title names the targeted playlist, `Enter` saves and `Esc` cancels. The success notice appears only once Spotify confirmed the playlist, and a failure shows as one row that does not interrupt playback.
 

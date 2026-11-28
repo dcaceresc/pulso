@@ -1,12 +1,12 @@
 {
-  "title": "Pulso: progreso bajo la carátula",
-  "brief": "Distribución del reproductor basada en Spotatui.png: carátula y metadatos arriba, tiempos y barra abajo; conservar los controles y las bandas actuales.",
-  "feature": "odd/tasks/player-bottom-progress.md",
+  "title": "Pulso: reproductor compacto y foco",
+  "brief": "Reducir carátula y reproductor aproximadamente un 30 %, centrar metadatos, quitar Lista y separador extra, unificar esquinas y colorear bordes según foco como el editor de sqlterm; mantener tiempo y barra debajo.",
+  "feature": "odd/tasks/compact-player-focus.md",
   "artboards": [
     {
       "file": "01-reference.html",
-      "title": "Reproductor con progreso inferior",
-      "tradeoff": "Conserva las carátulas grandes y el espacio de biblioteca actual; evita repintar las filas gráficas con el tiempo y la barra.",
+      "title": "Reproductor compacto y marcos según foco",
+      "tradeoff": "Más espacio para biblioteca, canciones y cola; redondeo a celdas en compacto y navegación sin cambios.",
       "width": 1280,
       "height": 800
     }

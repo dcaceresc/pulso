@@ -84,20 +84,16 @@ const (
 // la carátula, hasta el borde. La altura interior
 // depende del ancho, para que la tabla sea siempre la que cede filas.
 const (
-	// Las bandas amplia y media reservan diez filas de carátula, una de progreso
-	// y la línea final de contexto.
-	playerBoxWide    = 12 // Filas interiores desde 100 columnas.
-	playerBoxCompact = 8  // Filas interiores desde 80 columnas.
+	// Las bandas con carátula reservan su altura y una fila inferior de progreso.
+	playerBoxWide    = 8  // Filas interiores desde 100 columnas.
+	playerBoxCompact = 5  // Filas interiores desde 80 columnas.
 	playerBoxMinimum = 6  // Filas interiores por debajo de 80 columnas.
-	// Las dos carátulas de la caja: la grande de las bandas amplia y media,
-	// veinte celdas por diez filas, y la pequeña de la compacta, diez celdas por
-	// cinco filas. El ancho de la grande es el que el catálogo usa para elegir la
-	// imagen (spotify.CoverWidth), así no hay dos números.
+	// Las ranuras de interfaz no cambian la resolución de origen de Spotify.
 	playerArtFirstRow       = 0 // Primera fila interior compartida por todos los modos.
-	playerArtWideColumns    = spotify.CoverWidth
-	playerArtWideRows       = 10
-	playerArtCompactColumns = 10
-	playerArtCompactRows    = 5
+	playerArtWideColumns    = 14
+	playerArtWideRows       = 7
+	playerArtCompactColumns = 7
+	playerArtCompactRows    = 4
 	// playerBarMinCells es el ancho mínimo de la línea de la barra: por debajo
 	// no se dibuja y la fila queda vacía, con el tiempo igual de completo.
 	playerBarMinCells = 4
@@ -1965,7 +1961,11 @@ func (m *playerModel) View() string {
 	// El reparto cede en este orden: la caja del reproductor, la fila de
 	// contexto, las frases de estado y las filas de la tabla. Las reglas también
 	// ceden antes que el cuerpo mínimo. Sin pie, sus filas vuelven a la tabla.
-	rules := 3
+	rules := 0
+	if len(status) > 0 {
+		rules++
+	}
+	rules++ // La regla del encabezado cede después de la del aviso.
 	room := height - 2 - len(play) - len(status) - len(overflow) - rules
 	for room < playerBodyMinimum(band) && (rules > 0 || len(status) > 0) {
 		if rules > 0 {
@@ -1995,9 +1995,8 @@ func (m *playerModel) View() string {
 	rows := make([]string, 0, height)
 	rows = append(rows, playerRenderRow(playerRow{text: playerSpread("Pulso", m.statusWord(), width), style: styles.banner}, width))
 	rows = append(rows, playerRenderRow(playerRow{text: m.searchRow(width, styles)}, width))
-	// Una regla bajo el encabezado, otra antes de la caja y otra debajo: cada
-	// una solo se dibuja si su vecino existe.
-	if rules >= 3 && len(body) > 0 {
+	// Encabezado y aviso conservan sus reglas; las cajas se apilan sin divisor.
+	if rules >= 1 && len(body) > 0 {
 		rows = append(rows, rule)
 	}
 	for _, row := range body {
@@ -2007,10 +2006,6 @@ func (m *playerModel) View() string {
 	// siempre al pie de la ventana, como en la matriz de tamaños.
 	for i := len(body); i < room; i++ {
 		rows = append(rows, playerRenderRow(playerRow{}, width))
-	}
-	// Never stack the region rule on top of a table rule.
-	if rules >= 1 && len(body) > 0 && !playerLastRowIsRule(rows, width) {
-		rows = append(rows, rule)
 	}
 	// El hueco que dejó el pie retirado se dibuja en blanco sobre la caja y
 	// debajo de la frase promovida: el marco llena la ventana y el reproductor
@@ -2119,10 +2114,15 @@ func playerBoxBand(width int) int {
 }
 
 // playerBoxInterior recorta la banda cuando la ventana es baja: la caja deja
-// sitio al encabezado, una fila de cuerpo y una fila de estado antes de crecer.
+// sitio al encabezado y al cuerpo mínimo de la banda antes de crecer.
 func playerBoxInterior(width, height int) int {
 	interior := playerBoxBand(width)
-	if limit := height - 2 - 1 - playerMinBodyRoom - 1 - 2; interior > limit {
+	if playerBand(width, height) == playerBandCompact {
+		interior = playerBoxCompact
+	}
+	// La banda mínima conserva metadatos y progreso antes de añadir tabla.
+	minimum := playerBodyMinimum(playerBand(width, height))
+	if limit := height - 2 - 1 - minimum - 2; interior > limit {
 		interior = max(3, limit)
 	}
 	return interior
@@ -2139,11 +2139,10 @@ func playerBoxHeight(width, height int) int {
 // playerArtSlot es la única regla de la ranura de la carátula: dibujarla y
 // pedirla usan la misma, así una ventana estrecha no descarga una imagen que
 // nunca podría pintar. La banda resuelta decide: las bandas amplia y media
-// gastan la carátula grande —veinte celdas por diez filas, que caben en sus doce
-// filas interiores— y la compacta la pequeña —diez por cinco, que caben en sus
-// ocho—; la banda mínima y la insuficiente no gastan ninguna, por muchas filas
-// que una ventana baja deje a la caja. La ranura vacía es la de una caja sin
-// carátula.
+// gastan la carátula grande de catorce por siete celdas y la compacta la pequeña
+// de siete por cuatro; la banda mínima y la insuficiente no gastan ninguna,
+// por muchas filas que una ventana baja deje a la caja. La ranura vacía es la
+// de una caja sin carátula.
 func playerArtSlot(width, height int) artSlot {
 	switch playerBand(width, height) {
 	case playerBandWide, playerBandMedium:
@@ -2157,30 +2156,24 @@ func playerArtSlot(width, height int) artSlot {
 // playerBoxLayout reparte las filas interiores de la caja: el título la
 // encabeza, le siguen el artista y el álbum. Sin carátula, el tiempo y la barra
 // usan filas separadas; con ella, comparten la primera fila bajo la ranura.
-// El contexto cierra la caja.
-// Las filas que no caben quedan en -1 y no se dibujan: con cinco filas la caja
-// pierde el contexto, con cuatro la barra, con tres el tiempo y con dos el álbum
-// y el artista, así el título es siempre lo último que cede.
+// Las filas que no caben quedan en -1: primero cede la barra, después el
+// tiempo y los metadatos secundarios, conservando siempre el título.
 type playerBoxLayout struct {
-	title, artist, album, time, bar, context int
+	title, artist, album, time, bar int
 }
 
 func playerBoxLayoutFor(interior int) playerBoxLayout {
 	switch {
-	case interior > playerBoxMinimum:
-		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: 4, context: interior - 1}
-	case interior == playerBoxMinimum:
-		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: 4, context: 5}
-	case interior == 5:
-		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: 4, context: -1}
+	case interior >= 5:
+		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: 4}
 	case interior == 4:
-		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: -1, context: -1}
+		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: -1}
 	case interior == 3:
-		return playerBoxLayout{title: 0, artist: 1, album: 2, time: -1, bar: -1, context: -1}
+		return playerBoxLayout{title: 0, artist: 1, album: 2, time: -1, bar: -1}
 	case interior == 2:
-		return playerBoxLayout{title: 0, artist: 1, album: -1, time: -1, bar: -1, context: -1}
+		return playerBoxLayout{title: 0, artist: 1, album: -1, time: -1, bar: -1}
 	}
-	return playerBoxLayout{title: 0, artist: -1, album: -1, time: -1, bar: -1, context: -1}
+	return playerBoxLayout{title: 0, artist: -1, album: -1, time: -1, bar: -1}
 }
 
 // Lo que la caja puede afirmar de la sesión: una pista real, una carga en
@@ -2234,8 +2227,8 @@ func playerEllipsis(text string, width int) string {
 }
 
 // playerBoxState es la línea de estado del borde superior: reproducción,
-// aleatorio, repetición y volumen. No hay dispositivo porque Pulso reproduce en
-// esta misma consola; solo aparece el remoto, y va en la línea de contexto.
+// aleatorio, repetición y volumen. El dispositivo remoto usa el hueco disponible
+// del mismo borde, sin quitar espacio a los controles esenciales.
 func (m *playerModel) playerBoxState(width int) string {
 	glyph := "⏸"
 	word := m.text("Paused", "En pausa")
@@ -2265,6 +2258,12 @@ func (m *playerModel) playerBoxState(width int) string {
 	}
 	for _, line := range options {
 		if lipgloss.Width(line) <= width {
+			if device := playerRemoteDevice(m.state.Device); device != "" && m.playerBoxCondition() == playerBoxLive {
+				label := " · " + m.text("Device ", "Dispositivo ")
+				if room := width - lipgloss.Width(line) - lipgloss.Width(label); room > 0 {
+					line += label + playerEllipsis(device, room)
+				}
+			}
 			return line
 		}
 	}
@@ -2340,19 +2339,6 @@ func (m *playerModel) playerBoxArt(slot artSlot) []string {
 	return rows
 }
 
-// playerBoxContext es la última línea interior: la lista de la reproducción y,
-// solo cuando hace falta, el dispositivo remoto.
-func (m *playerModel) playerBoxContext() string {
-	parts := make([]string, 0, 2)
-	if playlist := playerText(m.state.PlaylistContext); playlist != "" && m.loaded && m.state.Connected {
-		parts = append(parts, m.text("Playlist: ", "Lista: ")+playlist)
-	}
-	if device := playerRemoteDevice(m.state.Device); device != "" {
-		parts = append(parts, m.text("Device ", "Dispositivo ")+device)
-	}
-	return strings.Join(parts, " · ")
-}
-
 // playerBoxRows dibuja la caja completa: la línea de estado en el borde
 // superior, el interior y el borde inferior. Cada fila mide exactamente width.
 func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
@@ -2367,7 +2353,7 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	state := m.playerBoxState(max(1, inner-4))
 	border := "─ " + state + " "
 	border += strings.Repeat("─", max(0, inner-lipgloss.Width(border)))
-	rows = append(rows, edge.Render("├")+styles.label.Render(playerFit(border, inner))+edge.Render("┤"))
+	rows = append(rows, edge.Render("┌")+edge.Render(playerFit(border, inner))+edge.Render("┐"))
 
 	slot := playerArtSlot(width, m.height)
 	hasArt := slot.ok() && m.playerBoxCondition() == playerBoxLive
@@ -2396,6 +2382,8 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	title, artist, album := m.playerBoxText()
 	layout := playerBoxLayoutFor(interior)
 	if hasArt {
+		layout.title = playerArtFirstRow + (slot.rows-3)/2
+		layout.artist, layout.album = layout.title+1, layout.title+2
 		layout.time, layout.bar = playerArtFirstRow+slot.rows, -1
 	}
 	// Una caja que no está viva no afirma nada de la sesión, y el tiempo es
@@ -2412,8 +2400,7 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 		progress += "  " + playerBar(position, duration, inner-2-lipgloss.Width(progress)-2)
 	}
 
-	// La imagen y los metadatos empiezan juntos; las filas inferiores recuperan
-	// el margen de la imagen para el progreso y el contexto.
+	// Los metadatos se centran en la imagen; el progreso recupera su margen.
 	for row := 0; row < interior; row++ {
 		text, style := "", lipgloss.Style{}
 		switch row {
@@ -2427,8 +2414,6 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 			text, style = progress, styles.muted
 		case layout.bar:
 			text, style = bar, styles.muted
-		case layout.context:
-			text, style = m.playerBoxContext(), styles.muted
 		}
 		line := left
 		if hasArt && row >= playerArtFirstRow+slot.rows {
@@ -2635,13 +2620,13 @@ func (m *playerModel) zoneRows(width int, styles playerStyles, room int, queue b
 	tableInterior := tableWidth - 2
 	tableContent, sentences := playerZoneState(m.tableZoneRows(tableInterior, styles, room-2), tableInterior)
 	library := playerZoneRows(libraryWidth, room, m.text("LIBRARY", "BIBLIOTECA"),
-		m.zoneEdge(playerFocusSidebar, styles), styles.label, libraryContent)
+		m.zoneEdge(playerFocusSidebar, styles), m.zoneEdge(playerFocusSidebar, styles), libraryContent)
 	table := playerZoneRows(tableWidth, room, m.mainTitle(),
-		m.zoneEdge(playerFocusTable, styles), styles.label, tableContent)
+		m.zoneEdge(playerFocusTable, styles), m.zoneEdge(playerFocusTable, styles), tableContent)
 	var upcoming []string
 	if queue {
 		upcoming = playerZoneRows(queueWidth, room, m.text("UP NEXT", "A CONTINUACIÓN"),
-			m.queueEdge(styles), styles.label, m.queueRows(queueWidth-2, styles, room-2))
+			m.queueEdge(styles), m.queueEdge(styles), m.queueRows(queueWidth-2, styles, room-2))
 	}
 	gap := strings.Repeat(" ", playerZoneGap)
 	rows := make([]playerRow, 0, room)

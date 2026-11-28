@@ -255,7 +255,7 @@ func removeListingRows(t *testing.T, m tea.Model, width, height int) string {
 		if start < 0 && strings.Contains(plain, "#") && strings.Contains(plain, "Title") {
 			start = i
 		}
-		if strings.HasPrefix(plain, "├─") {
+		if compactPlayerTop(plain) {
 			if start < 0 {
 				t.Fatalf("the player box came before the listing header:\n%s", strings.Join(rows, "\n"))
 			}
