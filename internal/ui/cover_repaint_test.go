@@ -1,0 +1,241 @@
+package ui
+
+import (
+	"bytes"
+	"fmt"
+	"image/color"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+func TestCoverBlocksPreservesUpdates(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 40)
+	m.sixel.renderer = coverBlocks
+	initial := m.View()
+	model, cmd := m.Update(struct{}{})
+	if cmd != nil || model.View() != initial {
+		t.Fatal("an unrelated message changed the block view or scheduled a command")
+	}
+	state := coverTrackState(coverFixtureURI)
+	state.Track.Album = "Updated block album"
+	state.PositionMS = 62000
+	m = coverState(t, m, state)
+	if view := m.View(); !strings.Contains(view, state.Track.Album) || !strings.Contains(view, "1:02") || !strings.Contains(view, coverUpperHalf) || coverSixelImages(view) != 0 {
+		t.Fatal("block mode lost its text, time or half-block cover after a state update")
+	}
+	for _, msg := range []tea.Msg{
+		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}},
+		tea.KeyMsg{Type: tea.KeyEsc},
+		tea.WindowSizeMsg{Width: 80, Height: 24},
+	} {
+		model, cmd = m.Update(msg)
+		m = coverSettle(t, model.(*playerModel), cmd)
+	}
+	if view := m.View(); !strings.Contains(view, coverUpperHalf) || coverSixelImages(view) != 0 {
+		t.Fatal("block cover did not survive help and resize")
+	}
+}
+
+func TestCoverSixelSurvivesDiscardedViews(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 40)
+	for i := 0; i < 3; i++ {
+		view := m.View()
+		if coverSixelImages(view) != 1 {
+			t.Fatalf("view %d lost the graphical image before rendering", i)
+		}
+		if strings.Contains(view, coverUpperHalf) {
+			t.Fatalf("view %d paints blocks underneath the graphical image", i)
+		}
+	}
+}
+
+type coverRenderBuffer struct {
+	sync.Mutex
+	buffer  bytes.Buffer
+	changed chan struct{}
+}
+
+func (b *coverRenderBuffer) Write(p []byte) (int, error) {
+	b.Lock()
+	n, err := b.buffer.Write(p)
+	b.Unlock()
+	select {
+	case b.changed <- struct{}{}:
+	default:
+	}
+	return n, err
+}
+func (b *coverRenderBuffer) snapshot() string {
+	b.Lock()
+	defer b.Unlock()
+	return b.buffer.String()
+}
+func (b *coverRenderBuffer) wait(t *testing.T, condition func(string) bool) {
+	t.Helper()
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	for {
+		if condition(b.snapshot()) {
+			return
+		}
+		select {
+		case <-b.changed:
+		case <-deadline.C:
+			t.Fatal("renderer did not repaint the current image after the changed cover row")
+		}
+	}
+}
+
+type coverRenderChange struct {
+	state   playerState
+	discard bool
+}
+type coverRenderModel struct{ player *playerModel }
+
+func (m *coverRenderModel) Init() tea.Cmd { return nil }
+func (m *coverRenderModel) View() string  { return m.player.View() }
+func (m *coverRenderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if change, ok := msg.(coverRenderChange); ok {
+		m.player.pending = true
+		_, cmd := m.player.Update(playerViewState{state: change.state, ok: true})
+		if change.discard {
+			m.player.View()
+			m.player.View()
+		}
+		return m, cmd
+	}
+	_, cmd := m.player.Update(msg)
+	return m, cmd
+}
+
+func coverRenderPayload(t *testing.T, view string) string {
+	t.Helper()
+	start := strings.Index(view, "\x1bP0;0;8q")
+	if start < 0 {
+		t.Fatal("missing Sixel payload")
+	}
+	end := strings.Index(view[start:], "\x1b\\")
+	if end < 0 {
+		t.Fatal("unterminated Sixel payload")
+	}
+	return view[start : start+end+2]
+}
+
+// La prueba observa bytes volcados por tea.Program, no solo el resultado de View.
+func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 40)
+	const alternateURI = "spotify:track:alternate"
+	const alternateURL = "https://i.scdn.co/alternate-cover.png"
+	alternate := coverBytesMsg{url: alternateURL, data: coverImagePNG(t, 40, 40, color.RGBA{R: 255, A: 255})}
+	m.covers.urls[alternateURI] = alternateURL
+	m.covers.land(alternate)
+	payloadA := coverRenderPayload(t, m.View())
+	fixtureB := coverSixelPlayer(t, 120, 40)
+	fixtureB.covers.urls[coverFixtureURI] = alternateURL
+	fixtureB.covers.land(alternate)
+	payloadB := coverRenderPayload(t, fixtureB.View())
+	if payloadA == payloadB {
+		t.Fatal("the two cover fixtures must encode different images")
+	}
+	output := &coverRenderBuffer{changed: make(chan struct{}, 1)}
+	program := tea.NewProgram(&coverRenderModel{player: m}, tea.WithInput(nil), tea.WithOutput(output), tea.WithoutSignalHandler())
+	done := make(chan error, 1)
+	go func() { _, err := program.Run(); done <- err }()
+	stopped := false
+	defer func() {
+		if stopped {
+			return
+		}
+		program.Quit()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("program: %v", err)
+			}
+		case <-time.After(3 * time.Second):
+			program.Kill()
+			t.Error("program did not stop")
+		}
+	}()
+	output.wait(t, func(s string) bool { return strings.Contains(s, payloadA) })
+	send := func(state playerState, payload string) {
+		t.Helper()
+		start := len(output.snapshot())
+		program.Send(coverRenderChange{state: state, discard: true})
+		output.wait(t, func(s string) bool {
+			s = s[start:]
+			row := strings.LastIndex(s, state.Track.Album)
+			return row >= 0 && strings.Contains(s[row:], payload)
+		})
+	}
+	state := coverTrackState(coverFixtureURI)
+	state.Track.Album = "Album updated 1"
+	send(state, payloadA)
+	state.Track.URI, state.Track.Album = alternateURI, "Album updated 2"
+	send(state, payloadB)
+	state.Track.URI, state.Track.Album = coverFixtureURI, "Album updated 3"
+	send(state, payloadA)
+	state.PositionMS = 62000
+	send(state, payloadA)
+	if !strings.Contains(output.snapshot(), "1:02") {
+		t.Fatal("renderer did not flush the updated time")
+	}
+	start := len(output.snapshot())
+	for i := 0; i < 20; i++ {
+		state.Track.URI, state.Track.Album = alternateURI, "Burst B"
+		program.Send(coverRenderChange{state: state, discard: true})
+		state.Track.URI, state.Track.Album = coverFixtureURI, fmt.Sprintf("Burst final A %02d", i)
+		program.Send(coverRenderChange{state: state, discard: true})
+	}
+	output.wait(t, func(s string) bool {
+		s = s[start:]
+		row := strings.LastIndex(s, state.Track.Album)
+		return row >= 0 && strings.Contains(s[row:], payloadA)
+	})
+	start = len(output.snapshot())
+	program.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "Pulso · Help") })
+	for _, msg := range []tea.Msg{
+		tea.KeyMsg{Type: tea.KeyEsc},
+		tea.WindowSizeMsg{Width: 80, Height: 24},
+		tea.WindowSizeMsg{Width: 120, Height: 40},
+	} {
+		start = len(output.snapshot())
+		program.Send(msg)
+		output.wait(t, func(s string) bool { return coverSixelImages(s[start:]) > 0 })
+	}
+	start = len(output.snapshot())
+	program.Send(tea.WindowSizeMsg{Width: 60, Height: 16})
+	output.wait(t, func(s string) bool { return strings.Contains(s[start:], state.Track.Album) })
+	if coverSixelImages(output.snapshot()[start:]) != 0 {
+		t.Fatal("a window without an art slot emitted a graphic")
+	}
+	start = len(output.snapshot())
+	program.Send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	output.wait(t, func(s string) bool { return strings.Contains(s[start:], payloadA) })
+	start = len(output.snapshot())
+	program.Send(coverRenderChange{state: playerState{}})
+	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "Disconnected") })
+	if coverSixelImages(output.snapshot()[start:]) != 0 {
+		t.Fatal("an unavailable slot emitted a graphic")
+	}
+	state.Track.Album = "Restored A"
+	send(state, payloadA)
+	if strings.Contains(output.snapshot(), coverUpperHalf) {
+		t.Fatal("renderer overwrote graphical rows with block art")
+	}
+	program.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	select {
+	case err := <-done:
+		stopped = true
+		if err != nil {
+			t.Fatalf("program exit: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Ctrl+C did not stop the program")
+	}
+}

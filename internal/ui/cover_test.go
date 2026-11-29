@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -623,6 +624,347 @@ func TestCoverAnsiRowsAreStripped(t *testing.T) {
 	for _, row := range rows {
 		if stripped := ansi.Strip(row); stripped != strings.Repeat(coverUpperHalf, playerArtWide.columns) {
 			t.Fatalf("cover row = %q, want %d half blocks", stripped, playerArtWide.columns)
+		}
+	}
+}
+
+// coverSixelPlayer construye el espacio de trabajo con la carátula ya
+// decodificada y el modo gráfico inyectado: el terminal es un búfer y la celda
+// la decide la prueba, así que nada toca un terminal real.
+func coverSixelPlayer(t *testing.T, width, height int) *playerModel {
+	t.Helper()
+	fetch := &coverFetchFake{serve: func(context.Context, string) ([]byte, error) {
+		return coverImagePNG(t, 40, 40, color.RGBA{R: 0x10, G: 0x80, B: 0x30, A: 0xFF}), nil
+	}}
+	m := coverPlayer(t, width, height, nil, fetch)
+	m.sixel = coverGraphics{renderer: coverSixel, cell: coverCell{width: 10, height: 20}}
+	m.covers.urls[coverFixtureURI] = coverFixtureURL
+	m = coverState(t, m, coverTrackState(coverFixtureURI))
+	return coverSettle(t, m, m.coverRequest())
+}
+
+// coverSixelImages cuenta las imágenes que viajan en el cuadro.
+func coverSixelImages(view string) int {
+	return strings.Count(view, "\x1bP0;0;8q")
+}
+
+// coverSixelLastLine es la última línea del cuadro: la única que puede llevar la imagen.
+func coverSixelLastLine(view string) string {
+	return view[strings.LastIndex(view, "\n")+1:]
+}
+
+// coverPlacement es la fila y la columna donde la vista deja la ranura: el borde
+// superior de la caja y, dos filas más abajo, la primera fila de la imagen.
+func coverPlacement(t *testing.T, rows []string) (int, int) {
+	t.Helper()
+	for index, row := range rows {
+		if strings.HasPrefix(row, "├") {
+			return index + coverSixelRowOffset, coverSixelColumn
+		}
+	}
+	t.Fatalf("the view has no player box:\n%s", strings.Join(rows, "\n"))
+	return 0, 0
+}
+
+// TestCoverRendererChoosesOnceWithOverride fija la regla de detección y la
+// salida de emergencia: PULSO_COVER impone el modo sin preguntar nada, la
+// detección exige un terminal y, si el terminal no declara Sixel, la carátula se
+// queda en el medio bloque.
+func TestCoverRendererChoosesOnceWithOverride(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		override  string
+		terminal  bool
+		supported bool
+		want      coverRenderer
+	}{
+		{"the environment forces sixel over a terminal that denies it", "sixel", false, false, coverSixel},
+		{"the environment forces blocks over a terminal that declares it", "blocks", true, true, coverBlocks},
+		{"the override ignores case and surrounding spaces", " SIXEL ", false, false, coverSixel},
+		{"detection picks sixel when the terminal declares it", "", true, true, coverSixel},
+		{"detection keeps blocks when the terminal denies it", "", true, false, coverBlocks},
+		{"an output that is not a terminal never hears about sixel", "", false, true, coverBlocks},
+		{"an unknown value leaves detection in charge", "kitty", true, true, coverSixel},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			terminal := func() bool { return tt.terminal }
+			supported := func() bool { return tt.supported }
+			if got := coverRendererFor(tt.override, terminal, supported); got != tt.want {
+				t.Fatalf("coverRendererFor(%q, terminal=%v, sixel=%v) = %v, want %v",
+					tt.override, tt.terminal, tt.supported, got, tt.want)
+			}
+		})
+	}
+
+	// Un modo impuesto no pregunta nada al terminal.
+	for _, override := range []string{"sixel", "blocks"} {
+		asked := false
+		coverRendererFor(override, func() bool { asked = true; return true }, func() bool { asked = true; return true })
+		if asked {
+			t.Fatalf("the override %q still queried the terminal", override)
+		}
+	}
+}
+
+// TestCoverCellSizeUsesOnlyValidMeasurements fija la medida válida o desconocida.
+func TestCoverCellSizeUsesOnlyValidMeasurements(t *testing.T) {
+
+	for _, tt := range []struct {
+		name    string
+		measure func() (int, int, error)
+		want    coverCell
+	}{
+		{"the terminal reports its cell", func() (int, int, error) { return 12, 24, nil }, coverCell{width: 12, height: 24}},
+		{"no answer leaves the cell unknown", func() (int, int, error) { return 0, 0, errors.New("no terminal") }, coverCell{}},
+		{"a report without pixels leaves the cell unknown", func() (int, int, error) { return 0, 20, nil }, coverCell{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := coverCellSize(tt.measure); got != tt.want {
+				t.Fatalf("coverCellSize = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCoverSixelScalesToTheSlotInPixels fija la medida de la imagen: la ranura
+// en píxeles, columnas por ancho de celda y filas por alto de celda. Con una
+// celda de diez por veinte píxeles, la ranura de 20×10 celdas de 120×34 pide
+// 200×200 píxeles y la de 10×5 de 80×24 pide 100×100, y lo codificado declara
+// ese tamaño y no el número de celdas.
+func TestCoverSixelScalesToTheSlotInPixels(t *testing.T) {
+	for _, tt := range []struct {
+		width, height int
+		pixels        int
+	}{
+		{120, 34, 200},
+		{80, 24, 100},
+	} {
+		m := coverSixelPlayer(t, tt.width, tt.height)
+		art, ok := m.coverSixelArt()
+		if !ok {
+			t.Fatalf("%dx%d has no graphic cover", tt.width, tt.height)
+		}
+		if bounds := art.image.Bounds(); bounds.Dx() != tt.pixels || bounds.Dy() != tt.pixels {
+			t.Fatalf("%dx%d scales the cover to %dx%d pixels, want %dx%d",
+				tt.width, tt.height, bounds.Dx(), bounds.Dy(), tt.pixels, tt.pixels)
+		}
+		data, err := coverSixelEncode(art.image)
+		if err != nil {
+			t.Fatalf("%dx%d encode: %v", tt.width, tt.height, err)
+		}
+		if !bytes.HasPrefix(data, []byte("\x1bP")) || !bytes.HasSuffix(data, []byte("\x1b\\")) {
+			t.Fatalf("%dx%d does not emit a sixel block", tt.width, tt.height)
+		}
+		if raster := fmt.Sprintf(`"1;1;%d;%d`, tt.pixels, tt.pixels); !bytes.Contains(data, []byte(raster)) {
+			t.Fatalf("%dx%d does not declare the raster %q", tt.width, tt.height, raster)
+		}
+	}
+}
+
+// TestCoverSixelRidesTheLastLine fija la colocación: cada vista lleva su imagen
+// en la última línea, sin cambiar el alto ni el ancho de las filas.
+func TestCoverSixelRidesTheLastLine(t *testing.T) {
+	for _, size := range [][2]int{{120, 40}, {120, 34}, {100, 30}, {80, 24}} {
+		m := coverSixelPlayer(t, size[0], size[1])
+		view := m.View()
+		if got := coverSixelImages(view); got != 1 {
+			t.Fatalf("%dx%d carries %d images, want one: %q", size[0], size[1], got, view)
+		}
+		if last := coverSixelLastLine(view); !strings.HasPrefix(last, "\x1b[") {
+			t.Fatalf("%dx%d does not carry the image in its last line: %q", size[0], size[1], last)
+		} else if lipgloss.Width(last) != size[0] {
+			t.Fatalf("%dx%d the escape widened its line to %d cells", size[0], size[1], lipgloss.Width(last))
+		}
+		rows := playerViewRows(t, m, size[0], size[1])
+		if len(rows) != size[1] {
+			t.Fatalf("%dx%d fills %d rows, want %d", size[0], size[1], len(rows), size[1])
+		}
+		for index, row := range rows {
+			if lipgloss.Width(row) != size[0] {
+				t.Fatalf("%dx%d row %d measures %d cells, want %d: %q", size[0], size[1], index, lipgloss.Width(row), size[0], row)
+			}
+		}
+		// Una vista descartada no consume la imagen del siguiente cuadro.
+		if again := m.View(); again != view {
+			t.Fatalf("%dx%d changed the graphical frame without a state change", size[0], size[1])
+		}
+	}
+}
+
+// La ranura gráfica no contiene bloques capaces de tapar la imagen real.
+func TestCoverSixelLeavesTheSlotBlank(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 40)
+	view := m.View()
+	if got := strings.Count(view, coverUpperHalf); got != 0 {
+		t.Fatalf("the graphical slot draws %d half blocks, want none", got)
+	}
+	if strings.Contains(view, coverInitialsTop(playerArtWide)) {
+		t.Fatal("the initials block survived the cover")
+	}
+}
+
+// TestCoverSixelReplacesTheImageOnAChange fija que un cambio de estado reemplaza la
+// imagen: cada cuadro nuevo lleva la secuencia de la pista y del tamaño nuevos.
+func TestCoverSixelReplacesTheImageOnAChange(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 40)
+	view := m.View()
+	first := coverSixelImages(view)
+	m.covers.urls["spotify:track:otra"] = coverFixtureURL
+	m = coverState(t, m, coverTrackState("spotify:track:otra"))
+	view = m.View()
+	if first != 1 || coverSixelImages(view) != 1 {
+		t.Fatalf("the new track carries %d images", coverSixelImages(view))
+	}
+	if !strings.Contains(view, "spotify") && !strings.Contains(coverSixelLastLine(view), "\x1b[") {
+		t.Fatalf("the new image does not ride the last line: %q", view)
+	}
+	// Otro tamaño lleva la imagen del tamaño nuevo.
+	m = coverState(t, m, coverTrackState(coverFixtureURI))
+	model, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m = model.(*playerModel)
+	if last := coverSixelLastLine(m.View()); !strings.Contains(last, `"1;1;100;100`) {
+		t.Fatalf("the compact image is not 100x100 pixels: %q", last)
+	}
+}
+
+// TestCoverSixelForgetsAHiddenScreen fija que una pantalla que tapa la caja olvida
+// la imagen: al volver, el cuadro la escribe otra vez.
+func TestCoverSixelRequiresMeasuredStartupScale(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	m.sixel.cell = coverCellSize(func() (int, int, error) { return 0, 0, errors.New("no pixel report") })
+	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
+	for _, initial := range []bool{true, false} {
+		if !initial {
+			m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+		}
+		if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
+			t.Fatalf("initial=%v: a missing measurement must render blocks, not a guessed raster", initial)
+		}
+	}
+}
+
+func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	// El asistente puede entregar una cuadrícula válida al construir el reproductor.
+	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
+	size := tea.WindowSizeMsg{Width: 120, Height: 34}
+	m.Update(size)
+	if view := m.View(); !strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("initial size must preserve the measured startup raster")
+	}
+	m.Update(size)
+	if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
+		t.Fatal("a later unmeasured resize must fall back to blocks")
+	}
+}
+
+func TestCoverSixelRemeasuresAfterZeroSize(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	m.sixel.windowCell = func(columns, rows int) coverCell {
+		if columns == 120 && rows == 34 {
+			return coverCell{width: 8, height: 16}
+		}
+		return coverCell{}
+	}
+	m.Update(tea.WindowSizeMsg{})
+	if view := m.View(); coverSixelImages(view) != 0 {
+		t.Fatal("a zero-size grid must not emit Sixel")
+	}
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("restored grid must use the newly measured raster")
+	}
+}
+
+func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	cell := coverCell{width: 8, height: 16}
+	m.sixel.windowCell = func(columns, rows int) coverCell {
+		if columns != 120 || rows != 34 {
+			t.Fatalf("probe got %dx%d, want 120x34", columns, rows)
+		}
+		return cell
+	}
+	if view := m.View(); !strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("missing startup raster")
+	}
+	size := tea.WindowSizeMsg{Width: 120, Height: 34}
+	m.Update(size)
+	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("resize did not replace the old raster with the measured pixel size")
+	}
+	cell = coverCell{}
+	m.Update(size)
+	if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
+		t.Fatal("unmeasured resize must fall back to blocks")
+	}
+	cell = coverCell{width: 8, height: 16}
+	m.Update(size)
+	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, coverUpperHalf) {
+		t.Fatal("verified cell dimensions must restore Sixel without block art")
+	}
+}
+
+func TestCoverSixelForgetsAHiddenScreen(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 40)
+	if coverSixelImages(m.View()) != 1 {
+		t.Fatal("the first frame carries no image")
+	}
+	m.help = true
+	if view := m.View(); coverSixelImages(view) != 0 {
+		t.Fatalf("the help carries an image: %q", view)
+	}
+	m.help = false
+	if coverSixelImages(m.View()) != 1 {
+		t.Fatal("the cover was not written again after the help")
+	}
+	// La banda sin caja también la olvida y la recupera al volver.
+	playerViewRows(t, m, 30, 10)
+	model, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	if coverSixelImages(model.(*playerModel).View()) != 1 {
+		t.Fatal("the cover was not written again after the minimum size")
+	}
+}
+
+// TestCoverSixelWritesAgainAfterTheSlotReturns fija que una ranura que dejó de
+// dibujarse olvida la imagen: la misma pista que vuelve la escribe otra vez.
+func TestCoverSixelWritesAgainAfterTheSlotReturns(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 40)
+	if coverSixelImages(m.View()) != 1 {
+		t.Fatal("the first frame carries no image")
+	}
+	// La caja deja de afirmar la sesión: la ranura pierde la carátula.
+	m = coverState(t, m, playerState{})
+	if view := m.View(); coverSixelImages(view) != 0 {
+		t.Fatalf("an unavailable slot carries an image: %q", view)
+	}
+	// La misma pista y el mismo tamaño vuelven: la imagen se escribe otra vez.
+	m = coverState(t, m, coverTrackState(coverFixtureURI))
+	if coverSixelImages(m.View()) != 1 {
+		t.Fatal("the returning slot was never written again")
+	}
+}
+
+func TestCoverBlocksViewIsTheFallback(t *testing.T) {
+	t.Setenv(coverOverrideEnv, "blocks")
+	blocks := coverSixelPlayer(t, 120, 40)
+	blocks.sixel.renderer = coverBlocks
+
+	detected := coverSixelPlayer(t, 120, 40)
+	// La detección real, con el modo impuesto por el entorno, no mide la celda ni
+	// pregunta nada al terminal.
+	detected.sixel = newCoverSixel()
+	if detected.sixel.renderer != coverBlocks {
+		t.Fatalf("detection chose %v with PULSO_COVER=blocks, want blocks", detected.sixel.renderer)
+	}
+	for _, size := range [][2]int{{120, 40}, {80, 24}} {
+		want := strings.Join(playerViewRows(t, blocks, size[0], size[1]), "\n")
+		got := strings.Join(playerViewRows(t, detected, size[0], size[1]), "\n")
+		if !strings.Contains(want, coverUpperHalf) {
+			t.Fatalf("%dx%d does not draw the half blocks:\n%s", size[0], size[1], want)
+		}
+		if got != want {
+			t.Fatalf("%dx%d the forced blocks view differs from the detected one", size[0], size[1])
 		}
 	}
 }

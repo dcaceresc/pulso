@@ -364,6 +364,9 @@ type playerModel struct {
 	// consulta de respaldo y la imagen decodificada: la caja dibuja la carátula
 	// cuando llega y, mientras tanto, sus iniciales.
 	covers *coverArt
+	// sixel es la carátula gráfica: el modo decidido al arrancar con su tamaño de
+	// celda, o el medio bloque como respaldo.
+	sixel coverGraphics
 	// openBrowser presenta el enlace de aprobación; las pruebas lo reemplazan.
 	openBrowser func(string) error
 }
@@ -401,6 +404,7 @@ func NewPlayerModelWithCatalog(ctx context.Context, states <-chan soloist.State,
 	m.saveTo.writer = playlistWriterOf(api)
 	m.discover = discoverState{source: recommendationSourceOf(api), pick: rand.IntN}
 	m.covers = newCoverArt(coverSourceOf(api))
+	m.sixel = newCoverSixel()
 	m.openBrowser = spotify.OpenBrowser
 	return m
 }
@@ -504,8 +508,26 @@ func (m *playerModel) awaitState() tea.Cmd {
 }
 
 func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	_, hadGraphic := m.coverSixelArt()
+	before := ""
+	if hadGraphic {
+		before = m.View()
+	}
+	model, cmd := m.update(msg)
+	_, hasGraphic := m.coverSixelArt()
+	if (hadGraphic || hasGraphic) && before != m.View() {
+		// El renderizador omite líneas idénticas. Invalidar el marco evita que
+		// repinte una fila de texto sobre Sixel sin reponer también la imagen.
+		cmd = playerCommands(tea.ClearScreen, cmd)
+	}
+	return model, cmd
+}
+
+func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		initialGrid := m.width <= 0 || m.height <= 0 || (msg.Width == m.width && msg.Height == m.height)
+		m.sixel.resize(msg.Width, msg.Height, initialGrid)
 		m.width, m.height = msg.Width, msg.Height
 		// Una ventana que crece hasta la ranura de la carátula pide lo que antes
 		// no cabía; mientras no quepa, la petición no se hace.
@@ -615,6 +637,8 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.changePreferences(false)
 			return m, nil
 		}
+		// Cerrar la ayuda devuelve la caja a la pantalla: la carátula gráfica que
+		// se olvidó vuelve a pedir su turno con la primera tecla.
 		return m, m.handleKey(msg)
 	}
 	return m, nil
@@ -1918,12 +1942,14 @@ func (m *playerModel) View() string {
 		return ""
 	}
 	if m.help {
+		m.sixel.forget()
 		return m.helpView()
 	}
 	styles := m.styles()
 	width, height := m.width, m.height
 	band := playerBand(width, height)
 	if band == playerBandInsufficient {
+		m.sixel.forget()
 		return m.playerSizeMessage(width)
 	}
 	rule := styles.muted.Render(strings.Repeat("─", width))
@@ -1997,6 +2023,7 @@ func (m *playerModel) View() string {
 		rows = append(rows, playerRenderRow(row, width))
 	}
 	// La caja ya viene dibujada y ajustada a la ventana.
+	boxTop := len(rows)
 	rows = append(rows, play...)
 	if rules >= 2 && len(status) > 0 {
 		rows = append(rows, rule)
@@ -2007,6 +2034,13 @@ func (m *playerModel) View() string {
 	if len(rows) > height {
 		rows = rows[:height]
 	}
+	// La imagen viaja en la última línea: se escribe después de todas las filas que
+	// cubre, así ninguna la pinta encima. Una caja que no llegó a la ventana no
+	// tiene dónde dibujarla.
+	if boxTop >= len(rows) {
+		boxTop = -1
+	}
+	rows[len(rows)-1] = m.coverSixelFrame(rows[len(rows)-1], len(rows), boxTop)
 	return strings.Join(rows, "\n")
 }
 
@@ -2336,7 +2370,15 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 	art := []string{}
 	artColored := false
 	if hasArt {
-		art, artColored = m.playerBoxArtLines(slot)
+		graphic, available := m.coverSixelArt()
+		if available {
+			_, available = m.coverSixelData(graphic)
+		}
+		// Solo se reserva la ranura vacía cuando la imagen puede codificarse.
+		// Si falla, se conserva el respaldo habitual de bloques o iniciales.
+		if !available {
+			art, artColored = m.playerBoxArtLines(slot)
+		}
 	}
 	left := "  "
 	if hasArt {
@@ -2484,7 +2526,9 @@ func (m *playerModel) statusRows() []playerRow {
 // quitApp sale de la aplicación: `q` sin campo de texto y `Ctrl+C` siempre.
 func (m *playerModel) quitApp() tea.Cmd {
 	m.quit = true
-	// Salir deja sin efecto el `d` que quedó en vuelo.
+	// Salir deja sin efecto el `d` que quedó en vuelo; la carátula gráfica no
+	// necesita nada: su escritura corre en este mismo hilo y ve `quit` antes de
+	// escribir.
 	m.invalidateDiscover()
 	m.cancel()
 	return tea.Quit
