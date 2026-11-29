@@ -214,14 +214,14 @@ func TestPlayerViewWorkspaceBounds(t *testing.T) {
 		}, []string{"UP NEXT", "CONTEXT"}},
 		{80, 24, []string{
 			"Pulso", "LIBRARY:", "Nothing here yet", "#", "Title", "Artist", "Duration",
-			"Estrechez de Corazón", "Volume 37%", "├─", "└",
+			"Estrechez de Corazón", "Volume 37%", "┌─", "└",
 		}, nil},
 		{60, 20, []string{
 			"Pulso", "LIBRARY:", "Nothing here yet", "#", "Title", "Artist", "Duration",
 			"Estrechez de Corazón", "Volume 37%",
 		}, nil},
-		{40, 12, []string{"Pulso", "▶", "Volume 37%", "Estrechez de Corazón", "├─", "└"}, nil},
-		{20, 8, []string{"Minimum 40×12"}, []string{"Pulso", "├─"}},
+		{40, 12, []string{"Pulso", "▶", "Volume 37%", "Estrechez de Corazón", "┌─", "└"}, nil},
+		{20, 8, []string{"Minimum 40×12"}, []string{"Pulso", "┌─"}},
 		{1, 1, nil, nil},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", tt.width, tt.height), func(t *testing.T) {
@@ -1348,7 +1348,7 @@ func TestPlayerViewNarrowColumns(t *testing.T) {
 	// A 40x12 la banda mínima no tiene filas para el encabezado: el pie es de
 	// la caja del reproductor.
 	box := strings.Join(playerViewRows(t, m, 40, 12), "\n")
-	for _, want := range []string{"Song", "Volume 42%", "├─", "│", "└"} {
+	for _, want := range []string{"Song", "Volume 42%", "┌─", "│", "└"} {
 		if !strings.Contains(box, want) {
 			t.Fatalf("missing %q at 40x12:\n%s", want, box)
 		}
@@ -1415,7 +1415,7 @@ func TestPlayerViewLibrarySwitcher(t *testing.T) {
 		// La caja dibuja sus propios bordes: el separador prohibido es el de
 		// columnas, que quedaría fuera de ella.
 		for _, row := range strings.Split(view, "\n") {
-			if strings.HasPrefix(row, "├") {
+			if compactPlayerTop(row) {
 				break
 			}
 			if strings.Contains(row, "│") {
@@ -2017,7 +2017,7 @@ func playerBoxInteriorRows(t *testing.T, m tea.Model, width, height int) []strin
 	rows := playerViewRows(t, m, width, height)
 	top := -1
 	for i, row := range rows {
-		if strings.HasPrefix(ansi.Strip(row), "├─") {
+		if compactPlayerTop(row) {
 			top = i
 			break
 		}
@@ -2098,7 +2098,7 @@ func TestPlayerTimeAndBar(t *testing.T) {
 }
 
 // TestPlayerBoxProgressBelowArtwork fija el tiempo y la barra juntos debajo
-// de la carátula, conservando las alturas y el contexto al final.
+// de la carátula reducida, sin repetir la lista.
 func TestPlayerBoxProgressBelowArtwork(t *testing.T) {
 	const position, duration = 134000, 381000
 	for _, size := range []struct {
@@ -2120,14 +2120,15 @@ func TestPlayerBoxProgressBelowArtwork(t *testing.T) {
 			if len(rows) != size.interior {
 				t.Fatalf("the %dx%d box declares %d interior rows, want %d", size.width, size.height, len(rows), size.interior)
 			}
-			// Los metadatos quedan al lado de la carátula desde la fila cero.
-			for row, want := range []string{"Estrechez de Corazón", "Los Prisioneros", "La Cultura de la Basura"} {
+			// Los metadatos quedan centrados en la altura de la carátula.
+			for i, want := range []string{"Estrechez de Corazón", "Los Prisioneros", "La Cultura de la Basura"} {
+				row := (size.art.rows-3)/2 + i
 				if !strings.Contains(rows[row], want) {
 					t.Fatalf("%dx%d interior row %d = %q, want %q", size.width, size.height, row, rows[row], want)
 				}
 			}
-			if want := "Rock Chileno"; !strings.Contains(rows[size.interior-1], want) {
-				t.Fatalf("the context line is not the last interior row: %q", rows[size.interior-1])
+			if strings.Contains(strings.Join(rows, "\n"), "Rock Chileno") {
+				t.Fatal("the player repeats the playlist")
 			}
 			// La línea inferior libera el margen de la imagen; la barra llega al borde.
 			left := "  2:14 / 6:21 (-4:07)  "
@@ -2138,7 +2139,7 @@ func TestPlayerBoxProgressBelowArtwork(t *testing.T) {
 			}
 		})
 	}
-	// La banda amplia ocupa diez filas de carátula, una de progreso y el contexto.
+	// La banda amplia ocupa siete filas de carátula y una de progreso.
 	m, _ := playerViewModel(t, 120, 34, playerState{
 		Connected: true, Status: "playing", Volume: 37, PositionMS: position,
 		PlaylistContext: "Rock Chileno",
@@ -2169,7 +2170,7 @@ func TestPlayerBoxFitsShortWideViewport(t *testing.T) {
 	for _, size := range []struct{ width, height int }{{120, 14}, {120, 12}, {60, 12}} {
 		rows := playerViewRows(t, m, size.width, size.height)
 		view := strings.Join(rows, "\n")
-		for _, want := range []string{"├─", "Estrechez de Corazón"} {
+		for _, want := range []string{"┌─", "Estrechez de Corazón"} {
 			if !strings.Contains(view, want) {
 				t.Fatalf("missing %q at %dx%d:\n%s", want, size.width, size.height, view)
 			}
@@ -2241,7 +2242,7 @@ func TestPlayerViewZoneBands(t *testing.T) {
 			[]string{"LIBRARY:", "Rock Chileno", "#", "Title", "Tren al Sur"},
 			[]string{"UP NEXT", "CONTEXT"}},
 		{"minimum 40x12", 40, 12,
-			[]string{"Pulso", "LIBRARY:", "├─"},
+			[]string{"Pulso", "LIBRARY:", "┌─"},
 			[]string{"#", "Title", "UP NEXT"}},
 		{"insufficient 39x11", 39, 11,
 			[]string{"40×12", "39×11"},
@@ -2489,7 +2490,7 @@ func TestPlayerViewPromotesOverflowSentence(t *testing.T) {
 				at := playerViewPromotedRow(t, rows, size.width, tt.sentence)
 				box := -1
 				for i, row := range rows {
-					if strings.HasPrefix(row, "├─") {
+					if compactPlayerTop(row) {
 						box = i
 						break
 					}
@@ -2519,7 +2520,7 @@ func TestPlayerViewPromotesSavePrompt(t *testing.T) {
 	at := playerViewPromotedRow(t, rows, 120, sentence)
 	box := -1
 	for i, row := range rows {
-		if strings.HasPrefix(row, "├─") {
+		if compactPlayerTop(row) {
 			box = i
 			break
 		}
@@ -2590,6 +2591,9 @@ func TestPlayerViewBandBoundaries(t *testing.T) {
 			}
 			tops := 0
 			for _, row := range rows {
+				if compactPlayerTop(row) {
+					continue
+				}
 				if n := strings.Count(row, "┌─ "); n > tops {
 					tops = n
 				}
@@ -2712,7 +2716,7 @@ func TestPlayerViewVolumeSurvivesEveryBand(t *testing.T) {
 				rows := playerViewRows(t, m, size.width, size.height)
 				line := ""
 				for _, row := range rows {
-					if strings.Contains(row, "├─") {
+					if compactPlayerTop(row) {
 						line = ansi.Strip(row)
 						break
 					}
@@ -2799,7 +2803,7 @@ func TestPlayerViewRemoveConfirmationKeepsItsText(t *testing.T) {
 			at := playerViewPromotedRow(t, rows, size.width, prompt)
 			box := -1
 			for i, row := range rows {
-				if strings.HasPrefix(row, "├─") {
+				if compactPlayerTop(row) {
 					box = i
 					break
 				}

@@ -5,11 +5,11 @@
     "01-reference.html": {
       "status": "implemented",
       "queued": false,
-      "sentAt": "2026-11-28T16:38:23.349Z",
-      "startedAt": "2026-11-28T16:38:43.337Z",
-      "implementedAt": "2026-11-28T16:55:36.218Z",
-      "feature": "odd/tasks/player-bottom-progress.md",
-      "note": "Distribución implementada y comprobada en capturas de fixtures a 80×24, 120×34 y 180×50. Tiempos y barra bajo la carátula; ticks sin limpiar la pantalla. Suite, race, verificación independiente y comparación con la base aprobadas. Pendientes: validación en el terminal real y revisión nativa por configuración de modelos."
+      "sentAt": "2026-11-28T17:21:10.441Z",
+      "startedAt": "2026-11-28T17:21:24.016Z",
+      "implementedAt": "2026-11-28T17:51:44.697Z",
+      "feature": "odd/tasks/compact-player-focus.md",
+      "note": "Reproductor y carátula reducidos, datos centrados, sin Lista ni separador adicional; bordes completos y color de foco aplicado a marco y título. Tiempos/barra debajo. Capturas de fixtures y pruebas completas/race/independientes/diferenciales aprobadas. Pendientes: apariencia en el terminal real y revisión nativa por falta de configuración de modelo."
     }
   }
 }

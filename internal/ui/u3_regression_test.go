@@ -140,7 +140,7 @@ func TestPlayerShowsConfirmedPlaylistContext(t *testing.T) {
 	m := NewPlayerModel(ctx, states, nil, 120, 40)
 	m, _ = m.Update(playerViewRun(t, m.Init()))
 
-	for _, want := range []string{"Playlist: Focus Mix", "Lista: Focus Mix"} {
+	for _, want := range []string{"Focus Mix", "Focus Mix"} {
 		if view := ansi.Strip(m.View()); !strings.Contains(view, want) {
 			t.Fatalf("missing %q in:\n%s", want, view)
 		}

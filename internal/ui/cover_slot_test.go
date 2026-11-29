@@ -65,8 +65,8 @@ type coverSlotCase struct {
 }
 
 // TestCoverSlotMetrics fija la ranura de cada banda y que un solo dibujo sirva
-// para las dos: diez filas de veinte medios bloques en las bandas amplia y media
-// y cinco filas de diez en la compacta, con color de 24 bits, nada dibujado
+// para las dos: siete filas de catorce medios bloques en amplia y media
+// y cuatro filas de siete en compacta, con color de 24 bits, nada dibujado
 // fuera de la ranura, cada fila del ancho exacto de la ventana y una única
 // descarga para todas las vistas.
 func TestCoverSlotMetrics(t *testing.T) {
@@ -142,7 +142,7 @@ func TestCoverProgressBelowActualArtwork(t *testing.T) {
 				rows := strings.Split(ansi.Strip(view), "\n")
 				top, progress, first, last := -1, -1, -1, -1
 				for i, row := range rows {
-					if strings.HasPrefix(row, "├") {
+					if compactPlayerTop(row) {
 						top = i
 					}
 					if strings.Contains(row, "2:14 / 6:21 (-4:07)") {

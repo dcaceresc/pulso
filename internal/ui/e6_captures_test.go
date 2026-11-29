@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,73 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
+
+// e6DecodeRows restaura solo las celdas vacías finales omitidas por Markdown.
+// No recorta filas demasiado anchas ni agrega o elimina filas.
+func e6DecodeRows(recorded []string, width, height int) ([]string, error) {
+	if len(recorded) != height {
+		return nil, fmt.Errorf("recorded height %d, want %d", len(recorded), height)
+	}
+	decoded := make([]string, height)
+	for i, row := range recorded {
+		cells := lipgloss.Width(row)
+		if cells > width {
+			return nil, fmt.Errorf("recorded row %d width %d exceeds %d", i, cells, width)
+		}
+		decoded[i] = row + strings.Repeat(" ", width-cells)
+	}
+	return decoded, nil
+}
+
+// La vista real nunca se rellena ni se recorta: ancho y alto se comprueban
+// independientemente antes de comparar sus bytes con el registro decodificado.
+func e6CompareRows(recorded, actual []string, width, height int) error {
+	if len(actual) != height {
+		return fmt.Errorf("actual height %d, want %d", len(actual), height)
+	}
+	for i, row := range actual {
+		if cells := lipgloss.Width(row); cells != width {
+			return fmt.Errorf("actual row %d width %d, want %d", i, cells, width)
+		}
+	}
+	decoded, err := e6DecodeRows(recorded, width, height)
+	if err != nil {
+		return err
+	}
+	if strings.Join(decoded, "\n") != strings.Join(actual, "\n") {
+		return fmt.Errorf("decoded capture differs from actual view")
+	}
+	return nil
+}
+
+func TestE6SnapshotEncoding(t *testing.T) {
+	actual := []string{"│ A │ ", "      ", "└───┘ "}
+	for _, recorded := range [][]string{
+		actual, {"│ A │", "", "└───┘"}, {"│ A │ ", "   ", "└───┘"},
+	} {
+		if err := e6CompareRows(recorded, actual, 6, 3); err != nil {
+			t.Errorf("padding-only encoding changed the rendering: %v", err)
+		}
+	}
+	for _, mutation := range []struct {
+		name string
+		recorded, actual []string
+	}{
+		{"visible glyph", []string{"│   │", "", "└───┘"}, actual},
+		{"alignment", []string{"│A  │", "", "└───┘"}, actual},
+		{"missing row", []string{"│ A │", "└───┘"}, actual},
+		{"overwide record", []string{"│ A │  ", "", "└───┘"}, actual},
+		{"short actual", actual, []string{"│ A │", "      ", "└───┘ "}},
+		{"overwide actual", actual, []string{"│ A │  ", "      ", "└───┘ "}},
+		{"missing actual row", actual, actual[:2]},
+	} {
+		t.Run(mutation.name, func(t *testing.T) {
+			if err := e6CompareRows(mutation.recorded, mutation.actual, 6, 3); err == nil {
+				t.Fatal("meaningful snapshot damage went undetected")
+			}
+		})
+	}
+}
 
 // e6Captures lee los bloques cercados de `## Capturas de E6` en su orden: antes
 // 120, antes 80, después 120, después 80 y la de carátula.
@@ -38,6 +106,17 @@ func e6Captures(t *testing.T) [][]string {
 	}
 	if len(blocks) != 5 {
 		t.Fatalf("el registro de E6 guarda %d capturas; se esperaban cinco", len(blocks))
+	}
+	// Solo el después usa la codificación canónica; el antes histórico conserva
+	// sus filas literales y sus comprobaciones de ancho originales.
+	for _, capture := range []struct{ index, width, height int }{
+		{2, 120, 34}, {3, 80, 24}, {4, 120, 34},
+	} {
+		decoded, err := e6DecodeRows(blocks[capture.index], capture.width, capture.height)
+		if err != nil {
+			t.Fatalf("capture %d: %v", capture.index, err)
+		}
+		blocks[capture.index] = decoded
 	}
 	return blocks
 }
@@ -86,22 +165,22 @@ func TestE6CapturesMatchTheRecord(t *testing.T) {
 
 	m := e6DeclaredWorkspace(t)
 	for i, size := range []struct{ width, height int }{{120, 34}, {80, 24}} {
-		got := strings.Join(playerViewRows(t, m, size.width, size.height), "\n")
-		want := strings.Join(blocks[2+i], "\n")
-		if got != want {
-			t.Errorf("la captura %dx%d no coincide con el estado declarado:\n--- registro\n%s\n--- vista\n%s", size.width, size.height, want, got)
+		actual := playerViewRows(t, m, size.width, size.height)
+		if err := e6CompareRows(blocks[2+i], actual, size.width, size.height); err != nil {
+			t.Errorf("capture %dx%d: %v\n--- record\n%s\n--- view\n%s", size.width, size.height, err,
+				strings.Join(blocks[2+i], "\n"), strings.Join(actual, "\n"))
 		}
 	}
 }
 
 // TestE6CoverCaptureDrawsTheCover fija que la quinta captura muestra la imagen y
-// no las iniciales: diez filas de veinte medios bloques con color de 24 bits.
+// no las iniciales: siete filas de catorce medios bloques con color de 24 bits.
 func TestE6CoverCaptureDrawsTheCover(t *testing.T) {
 	block := e6Captures(t)[4]
 	m := coverSlotPlayer(t, coverFixtureURL, coverSlotSolid(t))
-	got := strings.Join(playerViewRows(t, m, 120, 34), "\n")
-	if want := strings.Join(block, "\n"); got != want {
-		t.Fatalf("the delivered cover capture differs from the Go view:\n%s", got)
+	actual := playerViewRows(t, m, 120, 34)
+	if err := e6CompareRows(block, actual, 120, 34); err != nil {
+		t.Fatalf("delivered cover capture: %v\n%s", err, strings.Join(actual, "\n"))
 	}
 	initials := "┌" + strings.Repeat("─", playerArtWide.columns-2) + "┐"
 	rows := 0

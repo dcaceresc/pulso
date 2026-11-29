@@ -4,16 +4,16 @@ The workspace as it ships: one screen, three zones — library, table and queue 
 
 ## Layout
 
-The screen is two header rows, one rule, the zones, one rule and the player box. Every row measures the window width exactly; the table is the only zone that gives up rows.
+The screen is two header rows, one rule, the zones and the directly adjacent player box (no intervening rule or blank row). Every row measures the window width exactly; the table is the only zone that gives up rows.
 
 - **Banner:** `Pulso` on the left and the session word — playing, paused, connected, disconnected or loading — on the right.
 - **Search row:** the `Search:` field with its cursor or its placeholder, and the Spotify account label (`@name`) on the right until it does not fit.
-- **Zones:** each one is a box with its title on the top border and an accented border while it has the focus. The library box lists playlists with the owner when the name leaves room; the table box names what it shows — the open playlist and its total, the submitted query and its total, or `Playback` with the queue length — and carries the number, title, artist and duration columns; the queue box lists what comes next, each track with its artist below it, and ends with the `CONTEXT` block: the playlist that plays — or the open one when nothing is playing — and the shuffle and repeat modes.
-- **Player box:** the top border carries the status line; inside are the cover — or the initials block when there is no image — the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together immediately below the cover, filling the row to the box's right edge without the artwork indentation, and a final context line naming the playlist, which names the device too only when playback runs on another one. The session notice stays as one row under the box.
+- **Zones:** each one is a box with its title on the top border and an accented whole frame, including heading and horizontal runs, while it has the focus; inactive frames and headings are muted gray. The library box lists playlists with the owner when the name leaves room; the table box names what it shows — the open playlist and its total, the submitted query and its total, or `Playback` with the queue length — and carries the number, title, artist and duration columns; the queue box lists what comes next, each track with its artist below it, and ends with the `CONTEXT` block: the playlist that plays — or the open one when nothing is playing — and the shuffle and repeat modes.
+- **Player box:** the top border carries the status line; inside are the cover — or the initials block when there is no image — the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together immediately below the cover, filling the row to the box's right edge without the artwork indentation. Metadata is vertically centered within the cover; playlist text remains only in the queue context. The remote device joins the top border when it fits without hiding essential controls. The entire nonfocusable player frame and status are muted, with standard `┌┐`/`└┘` corners. The session notice stays as one row under the box.
 
 In the bands that have zones — wide and medium — a session sentence that does not fit inside its zone — a long authorization or confirmation notice — is promoted to the full width above the player box, wrapped rather than truncated, and the zone keeps only its state mark. The compact and minimum bands have no boxes: there the notice is an ordinary full-width row, and one wider than the window is clipped.
 
-The mockups below are the app's own render at the size each heading names, not a drawing of an intended screen.
+The mockups below are the app's own render at the size each heading names, not a drawing of an intended screen. Current Markdown snapshots omit trailing blank cells; an empty line still represents one full blank row. Tests restore only that final padding to the declared width, reject overwide records, independently require exact dimensions of the actual Go View, and compare decoded expected rows byte-for-byte. Visible text, internal alignment and row counts are never normalized.
 
 ### Wide band — 120×34
 
@@ -21,12 +21,11 @@ Library (25 columns), the table (the rest) and the queue (30 columns) share one 
 
 ```
 Pulso                                                                                                            playing
-Search: type to search                                                                                             @user
+Buscar: escribe para buscar                                                                                     @usuario
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-┌─ LIBRARY ─────────────┐ ┌─ Rock Chileno · 42 tracks ──────────────────────────────────┐ ┌─ UP NEXT ──────────────────┐
-│> Rock Chileno · ana   │ │#  Title                    Artist                   Duration│ │1 Huelga de Dolores         │
+┌─ BIBLIOTECA ──────────┐ ┌─ Rock Chileno · 42 canciones ───────────────────────────────┐ ┌─ A CONTINUACIÓN ───────────┐
+│> Rock Chileno · ana   │ │#  Título                   Artista                  Duración│ │1 Huelga de Dolores         │
 │  Jazz · beto          │ │─────────────────────────────────────────────────────────────│ │  Los Miserables            │
-│                       │ │                                                             │ │                            │
 │                       │ │>1 Tren al Sur              Los Prisioneros          5:36    │ │                            │
 │                       │ │ 2 Estrechez de Corazón     Los Prisioneros          6:21    │ │                            │
 │                       │ │ 3 Llueve sobre la Ciudad   Los Bunkers              3:56    │ │                            │
@@ -34,25 +33,26 @@ Search: type to search                                                          
 │                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │                            │
-│                       │ │                                                             │ │CONTEXT                     │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │CONTEXTO                    │
 │                       │ │                                                             │ │Rock Chileno                │
-│                       │ │                                                             │ │⇄ on · ↻ all                │
+│                       │ │                                                             │ │⇄ activado · ↻ todo         │
 └───────────────────────┘ └─────────────────────────────────────────────────────────────┘ └────────────────────────────┘
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                                                                                        
-├─ ▶ Playing  ▸  ⇄ on  ▸  ↻ all  ▸  Volume 37% ────────────────────────────────────────────────────────────────────────┤
-│  ┌──────────────────┐  Estrechez de Corazón                                                                          │
-│  │                  │  Los Prisioneros                                                                               │
-│  │                  │  La Cultura de la Basura                                                                       │
-│  │                  │                                                                                                │
-│  │                  │                                                                                                │
-│  │        EC        │                                                                                                │
-│  │                  │                                                                                                │
-│  │                  │                                                                                                │
-│  │                  │                                                                                                │
-│  └──────────────────┘                                                                                                │
-│  2:14 / 6:21 (-4:07)  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸─────────────────────────────────────────────────────────────│
-│  Playlist: Rock Chileno                                                                                              │
+┌─ ▶ Reproduciendo  ▸  ⇄ activado  ▸  ↻ todo  ▸  Volumen 85% ──────────────────────────────────────────────────────────┐
+│  ┌────────────┐                                                                                                      │
+│  │            │                                                                                                      │
+│  │            │  Estrechez de Corazón                                                                                │
+│  │     EC     │  Los Prisioneros                                                                                     │
+│  │            │  La Cultura de la Basura                                                                             │
+│  │            │                                                                                                      │
+│  └────────────┘                                                                                                      │
+│  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -66,28 +66,28 @@ From 80 columns and 20 rows: no boxes. A one-row library switcher names the curr
 
 ```
 Pulso                                                                    playing
-Search: type to search                                                     @user
+Buscar: escribe para buscar                                             @usuario
 ────────────────────────────────────────────────────────────────────────────────
-LIBRARY: Rock Chileno                                                  l library
-Rock Chileno · 42 tracks                                                        
-#  Title                             Artist                             Duration
+BIBLIOTECA: Rock Chileno                                            l biblioteca
+Rock Chileno · 42 canciones
+#  Título                            Artista                            Duración
 ────────────────────────────────────────────────────────────────────────────────
->1 Tren al Sur                       Los Prisioneros                    5:36    
- 2 Estrechez de Corazón              Los Prisioneros                    6:21    
- 3 Llueve sobre la Ciudad            Los Bunkers                        3:56    
-                                                                                
-                                                                                
-────────────────────────────────────────────────────────────────────────────────
-                                                                                
-├─ ▶ Playing  ▸  ⇄ on  ▸  ↻ all  ▸  Volume 37% ────────────────────────────────┤
-│  ┌────────┐  Estrechez de Corazón                                            │
-│  │        │  Los Prisioneros                                                 │
-│  │   EC   │  La Cultura de la Basura                                         │
-│  │        │                                                                  │
-│  └────────┘                                                                  │
-│  2:14 / 6:21 (-4:07)  ━━━━━━━━━━━━━━━━━━━╸───────────────────────────────────│
-│                                                                              │
-│  Playlist: Rock Chileno                                                      │
+>1 Tren al Sur                       Los Prisioneros                    5:36
+ 2 Estrechez de Corazón              Los Prisioneros                    6:21
+ 3 Llueve sobre la Ciudad            Los Bunkers                        3:56
+
+
+
+
+
+
+
+┌─ ▶ Reproduciendo  ▸  ⇄ activado  ▸  ↻ todo  ▸  Volumen 85% ──────────────────┐
+│  ┌─────┐  Estrechez de Corazón                                               │
+│  │     │  Los Prisioneros                                                    │
+│  │ EC  │  La Cultura de la Basura                                            │
+│  └─────┘                                                                     │
+│  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -97,16 +97,16 @@ From 40 columns and 12 rows: the library switcher and the player box, and the ta
 
 ```
 Pulso                            playing
-Search: type to search             @user
+Buscar: escribe para buscar     @usuario
 ────────────────────────────────────────
-LIBRARY: Rock Chileno          l library
-                                        
-────────────────────────────────────────
-                                        
-├─ ▶ ▸ ⇄ on ▸ ↻ all ▸ Volume 37% ──────┤
+BIBLIOTECA: Rock Chileno    l biblioteca
+┌─ ▶ ▸ ⇄ activado ▸ ↻ todo ▸ 85% ──────┐
 │  Estrechez de Corazón                │
 │  Los Prisioneros                     │
 │  La Cultura de la Basura             │
+│  0:00 / 6:21 (-6:21)                 │
+│  ╸───────────────────────────────────│
+│                                      │
 └──────────────────────────────────────┘
 ```
 
@@ -120,13 +120,13 @@ The width conditions are floors and the height decides, so the first band in the
 
 | Band | Condition | Zones | Player box | Cover | Proof |
 | --- | --- | --- | --- | --- | --- |
-| Wide | width ≥ 120 and height ≥ 30 | library + table + queue/context | 12 interior rows | yes (20×10) | 140×40, 120×34 |
-| Medium | width ≥ 100 and height ≥ 26, also above 120 columns when the height misses the wide band | library + table; queue with `c` | 12 rows | yes (20×10) | 100×30 |
-| Compact | width ≥ 80 and height ≥ 20 | library switcher + table | 8 rows | yes (10×5) | 80×24 |
-| Minimum | width ≥ 40 and height ≥ 12 | library switcher and the player box, and the table when the height leaves rows for its header | 6 rows | no | 40×12, 79×23 |
+| Wide | width ≥ 120 and height ≥ 30 | library + table + queue/context | 8 interior rows | yes (14×7) | 140×40, 120×34 |
+| Medium | width ≥ 100 and height ≥ 26, also above 120 columns when the height misses the wide band | library + table; queue with `c` | 8 rows | yes (14×7) | 100×30 |
+| Compact | width ≥ 80 and height ≥ 20 | library switcher + table | 5 rows | yes (7×4) | 80×24 |
+| Minimum | width ≥ 40 and height ≥ 12 | library switcher and the player box, and the table when the height leaves rows for its header | 6 rows at 40×12; varies with size | no | 40×12, 79×23 |
 | Insufficient | width < 40 or height < 12 | size message, no frame | — | — | 39×11 |
 
-The status line stays on the top border. Artwork starts at interior row 0 alongside title, artist and album on rows 0–2. Combined time and progress sit on row 10 in wide/medium and row 5 in compact, after the last artwork row; context stays on the last interior row. These lower rows reclaim the artwork indentation. Without artwork, readable separate time/bar rows remain; a bar with fewer than four available cells is omitted. Band heights remain unchanged; in the minimum band the box declares six rows and at 40×12 draws three: title, artist and album, with no time. The table cedes rows first; no row overflows the width.
+The status line stays on the top border. Artwork starts at interior row 0; title, artist and album are centered on rows 2–4 in wide/medium and 0–2 in compact. Combined time and progress sit on row 7 in wide/medium and row 4 in compact, after the last artwork row, reclaiming the artwork indentation. Player totals are 10 rows (8 interior) and 7 rows (5 interior), respectively. Without artwork, readable separate time/bar rows remain; a bar with fewer than four available cells is omitted. In the minimum band, the player starts with the interior height for its width and crops it to fit the available rows. At 40×12 it retains six interior rows, including metadata and progress. The table cedes rows first; no row overflows the width.
 
 ## Controls (one key, one action)
 
@@ -156,16 +156,16 @@ The status line stays on the top border. Artwork starts at interior row 0 alongs
 
 ## Cover
 
-The cover is drawn in two sizes: the wide and medium bands fill a slot of 20 columns by 10 rows — half blocks `▀` with 24-bit colour, where each cell paints two pixels of a 20×20 reduction of the album image, 400 pixels — and the compact band fills a slot of 10 columns by 5 rows, a 10×10 reduction and 100 pixels. The initials block — two letters of the title in a box — stands in whenever there is no image.
+The cover is drawn in two sizes: the wide and medium bands fill a slot of 14 columns by 7 rows — half blocks `▀` with 24-bit colour, where each cell paints two pixels of a 14×14 reduction of the album image, 196 pixels — and the compact band fills a slot of 7 columns by 4 rows, a 7×8 reduction and 56 pixels. The initials block — two letters of the title in a box — stands in whenever there is no image.
 
-- The URL comes from `album.images` in the responses the app already requests (`/v1/search` and `/v1/playlists/…/items`); the playing track that no loaded page brought is resolved with one narrow `GET /v1/tracks/…?fields=album.images`. The image picked is the smallest one at least as wide as the biggest slot — 20 pixels —, and the largest available when none reaches it. The single download is reduced once per slot, so a window that changes band draws the other size without asking Spotify again.
+- The URL comes from `album.images` in the responses the app already requests (`/v1/search` and `/v1/playlists/…/items`); the playing track that no loaded page brought is resolved with one narrow `GET /v1/tracks/…?fields=album.images`. The image picked is the smallest one meeting the unchanged 640-pixel source target, and the largest available when none reaches it. The single download is reduced once per slot, so a window that changes band draws the other size without asking Spotify again.
 - Download and decode use `image/png` and `image/jpeg` from the standard library: no new dependency for the image bytes and no new scope. The download is capped at 4 MiB and the header at one million pixels before decoding; the image is reduced by block average for each slot and drawn with 24-bit colour.
 - The first paint shows the initials block and never waits for the image; the result is cached in memory per URL and a failed download is remembered as well, leaving the initials with no notice and no error row.
-- The slot rule is one and shared by drawing and requesting, and the resolved band decides it: the wide and medium bands get the 20-column slot, the compact band the one of 10 columns, and the minimum band gets none — a short window never borrows another band's cover, however many rows its cropped box keeps. A window without a slot neither draws nor downloads one, and a window that grows into a band with a slot asks for the image then.
-- **Terminal graphics.** When the terminal speaks Sixel the real image is drawn over the slot, scaled to it **in pixels** — columns × cell width, rows × cell height, first measured at start with `sixel.CellSize()` — not to the number of cells, which is what made the cover look pixelated. If the terminal reports cells of 10×20 pixels, the wide 20×10 slot of 120×34 is a 200×200-pixel image and the compact 10×5 slot of 80×24 is 100×100. `github.com/mattn/go-sixel` is the single new dependency: it encodes the image and measures the cell, the same two things `ratatui-image` gives Spotatui. After a resize, Pulso reads the current grid and pixel dimensions from the Linux kernel without reading terminal input. If unavailable or inconsistent with the resize event, it uses half blocks rather than reusing the startup scale. Without a valid startup measurement it also uses blocks until pixel dimensions are known.
+- The slot rule is one and shared by drawing and requesting, and the resolved band decides it: the wide and medium bands get the 14-column slot, the compact band the one of 7 columns, and the minimum band gets none — a short window never borrows another band's cover, however many rows its cropped box keeps. A window without a slot neither draws nor downloads one, and a window that grows into a band with a slot asks for the image then.
+- **Terminal graphics.** When the terminal speaks Sixel the real image is drawn over the slot, scaled to it **in pixels** — columns × cell width, rows × cell height, first measured at start with `sixel.CellSize()` — not to the number of cells, which is what made the cover look pixelated. If the terminal reports cells of 10×20 pixels, the wide 14×7 slot of 120×34 is a 140×140-pixel image and the compact 7×4 slot of 80×24 is 70×80. `github.com/mattn/go-sixel` is the single new dependency: it encodes the image and measures the cell, the same two things `ratatui-image` gives Spotatui. After a resize, Pulso reads the current grid and pixel dimensions from the Linux kernel without reading terminal input. If unavailable or inconsistent with the resize event, it uses half blocks rather than reusing the startup scale. Without a valid startup measurement it also uses blocks until pixel dimensions are known.
 - **Detection and override.** The mode is decided once at start: `PULSO_COVER=sixel` or `PULSO_COVER=blocks` imposes it without asking the terminal anything, and without the variable Sixel requires the output to be a terminal that declares the protocol in its DA1 reply (`ESC [ c`, attribute 4). Detection is a heuristic and the user has to be able to force it, which is why the variable exists.
 - **Emission.** The image travels inside the frame: the cursor-positioned sequence is prepended to the view's **last line**, so the renderer writes it after every row it covers and none of them paints over it; the sequence then returns the cursor to that line for its own text, which sits below the slot area. The escape is zero-width, so no row changes width and the view still fills the window. Every eligible view carries the sequence: the slot exists, the box is live and encoding succeeds. The key (track, image, window, slot pixels) caches encoded bytes, never delivery, so discarded views cannot consume the image. The slot is blank only after successful encoding; failures preserve half blocks or initials and are not retried for that key. Update compares a damage signature of the image key, absolute placement and exact whole rendered rows intersecting the image. A change requests Bubble Tea's public clear-screen command, repairing the graphic after those text rows; visibility transitions (help, missing slot, disconnect, exit) also invalidate it. Time/bar-only changes below the artwork do not clear the screen or repaint artwork rows. Every View remains self-contained; the signature records frame content, never delivery, and discarded views or rapid image changes cannot consume the image. Deterministic Go fixture visualizations and tea.Program byte tests are not real-terminal visual proof; behavior still depends on the terminal's Sixel support. Decoded covers remain in memory without a bound until exit, one entry per cover and size drawn.
-- **Fallback intact.** Without Sixel the view is byte-identical to the half-block rendering: the initials block while there is no image, the 24-bit half blocks once it arrives, and the same box at every supported size. The fallback uses the same below-artwork geometry and retains its band sizes and minimum-size behavior.
+- **Fallback intact.** Without Sixel the view is byte-identical to the half-block rendering: the initials block while there is no image, the 24-bit half blocks once it arrives, and the same box at every supported size. The fallback uses the same below-artwork geometry and uses these compact band sizes and retains readable minimum-size behavior.
 
 ## Data
 
@@ -183,7 +183,7 @@ The cover is drawn in two sizes: the wide and medium bands fill a slot of 20 col
 | Seek | `seek` command and `position_sync` | delivered; the bar moves at once and Soloist corrects it |
 | Saving the playing track | `POST /v1/playlists/…/items` with `uris` and Soloist's `item.uri` | delivered; needs the write scopes, recovered with one explicit reauthorization |
 | Removing a playlist track | `DELETE /v1/playlists/…/items` with `items` and the playlist's `snapshot_id` | delivered; removes one occurrence, reads the listing again on a stale snapshot and reuses the same single reauthorization |
-| Album cover | `album.images` in the responses above, plus one narrow track query | delivered; standard library decode, 24-bit half blocks over a 20×10-cell slot and a 10×5-cell one, and the real image over Sixel at the same slot measured in pixels |
+| Album cover | `album.images` in the responses above, plus one narrow track query | delivered; standard library decode, 24-bit half blocks over a 14×7-cell slot and a 7×4-cell one, and the real image over Sixel at the same slot measured in pixels |
 
 Playlist shuffle sends `play` with the playlist URI, waits for acceptance and confirmation of that playlist on the current Soloist session, then sends `set_shuffle`. An intervening observed change away from the confirmed context cancels the pending action. The commands are not atomic: an unobserved context switch between confirmation and command execution can still affect different playback. The first track is not guaranteed to be random. Spotify manages Autoplay; Pulso does not modify or simulate it.
 

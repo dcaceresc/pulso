@@ -236,7 +236,7 @@ Cada etapa es un commit revisable propio; el orden importa: E1 antes de E2, E3 y
 
 ## Capturas de E6
 
-Verificación visual del estado entregado contra la línea base `947e4ab`. Las cuatro capturas del antes y el después comparten el mismo estado de reproducción: sesión conectada, en reproducción, aleatorio activado, repetición de lista y volumen 85 %. La quinta reproduce la carátula real con su propio estado y la interfaz en inglés, porque su escena es la de la prueba que dibuja la imagen; no comparte el estado de las otras cuatro y no se afirma que lo haga. Todas las filas miden exactamente el ancho que declara su banda.
+Verificación visual del estado entregado contra la línea base `947e4ab`. Las cuatro capturas del antes y el después comparten el mismo estado de reproducción: sesión conectada, en reproducción, aleatorio activado, repetición de lista y volumen 85 %. La quinta reproduce la carátula real con su propio estado y la interfaz en inglés, porque su escena es la de la prueba que dibuja la imagen; no comparte el estado de las otras cuatro y no se afirma que lo haga. Todas las filas decodificadas miden exactamente el ancho que declara su banda. Solo las capturas actuales «Después» omiten los espacios finales en Markdown; una línea vacía sigue representando una fila completa. La lectura repone únicamente esas celdas finales hasta el ancho declarado y rechaza filas más anchas. Las pruebas comprueban por separado el ancho y el alto exactos de la vista Go y comparan sus filas, sin recortarlas, byte a byte con el registro decodificado. El texto visible, la alineación interior y el número de filas no se normalizan; las capturas históricas «Antes» conservan su formato literal.
 
 ### Antes (`947e4ab`) — 120×34
 
@@ -316,25 +316,25 @@ Buscar: escribe para buscar                                                     
 │                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │CONTEXTO                    │
 │                       │ │                                                             │ │Rock Chileno                │
 │                       │ │                                                             │ │⇄ activado · ↻ todo         │
 └───────────────────────┘ └─────────────────────────────────────────────────────────────┘ └────────────────────────────┘
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                                                                                        
-├─ ▶ Reproduciendo  ▸  ⇄ activado  ▸  ↻ todo  ▸  Volumen 85% ──────────────────────────────────────────────────────────┤
-│  ┌──────────────────┐  Estrechez de Corazón                                                                          │
-│  │                  │  Los Prisioneros                                                                               │
-│  │                  │  La Cultura de la Basura                                                                       │
-│  │                  │                                                                                                │
-│  │                  │                                                                                                │
-│  │        EC        │                                                                                                │
-│  │                  │                                                                                                │
-│  │                  │                                                                                                │
-│  │                  │                                                                                                │
-│  └──────────────────┘                                                                                                │
+┌─ ▶ Reproduciendo  ▸  ⇄ activado  ▸  ↻ todo  ▸  Volumen 85% ──────────────────────────────────────────────────────────┐
+│  ┌────────────┐                                                                                                      │
+│  │            │                                                                                                      │
+│  │            │  Estrechez de Corazón                                                                                │
+│  │     EC     │  Los Prisioneros                                                                                     │
+│  │            │  La Cultura de la Basura                                                                             │
+│  │            │                                                                                                      │
+│  └────────────┘                                                                                                      │
 │  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────────────────────────────────────────────│
-│  Lista: Rock Chileno                                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -345,31 +345,31 @@ Pulso                                                                    playing
 Buscar: escribe para buscar                                             @usuario
 ────────────────────────────────────────────────────────────────────────────────
 BIBLIOTECA: Rock Chileno                                            l biblioteca
-Rock Chileno · 42 canciones                                                     
+Rock Chileno · 42 canciones
 #  Título                            Artista                            Duración
 ────────────────────────────────────────────────────────────────────────────────
->1 Tren al Sur                       Los Prisioneros                    5:36    
- 2 Estrechez de Corazón              Los Prisioneros                    6:21    
- 3 Llueve sobre la Ciudad            Los Bunkers                        3:56    
-                                                                                
-                                                                                
-────────────────────────────────────────────────────────────────────────────────
-                                                                                
-├─ ▶ Reproduciendo  ▸  ⇄ activado  ▸  ↻ todo  ▸  Volumen 85% ──────────────────┤
-│  ┌────────┐  Estrechez de Corazón                                            │
-│  │        │  Los Prisioneros                                                 │
-│  │   EC   │  La Cultura de la Basura                                         │
-│  │        │                                                                  │
-│  └────────┘                                                                  │
+>1 Tren al Sur                       Los Prisioneros                    5:36
+ 2 Estrechez de Corazón              Los Prisioneros                    6:21
+ 3 Llueve sobre la Ciudad            Los Bunkers                        3:56
+
+
+
+
+
+
+
+┌─ ▶ Reproduciendo  ▸  ⇄ activado  ▸  ↻ todo  ▸  Volumen 85% ──────────────────┐
+│  ┌─────┐  Estrechez de Corazón                                               │
+│  │     │  Los Prisioneros                                                    │
+│  │ EC  │  La Cultura de la Basura                                            │
+│  └─────┘                                                                     │
 │  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────│
-│                                                                              │
-│  Lista: Rock Chileno                                                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Después con carátula — 120×34
 
-La carátula real sustituye al bloque de iniciales dentro de la misma ranura. Las pruebas comprueban las diez filas de veinte medios bloques `▀` con primer plano y fondo de 24 bits. El título, artista y álbum comparten las primeras filas con la imagen; tiempo y barra van juntos debajo, y el contexto queda al final. Las capturas «Después» reflejan la geometría actual de `player-bottom-progress.md`; las capturas «Antes» se conservan sin cambios. Son vistas deterministas del código Go, no prueba visual de un terminal Sixel real.
+La carátula real sustituye al bloque de iniciales dentro de la misma ranura. Las pruebas comprueban las siete filas de catorce medios bloques `▀` con primer plano y fondo de 24 bits. El título, artista y álbum están centrados en las filas 2–4 de la imagen; tiempo y barra van juntos debajo, sin repetir la lista. Las capturas «Después» reflejan la geometría actual de `compact-player-focus.md` y los marcos apilados directamente; las capturas «Antes» se conservan sin cambios. Son vistas deterministas del código Go, no prueba visual de un terminal Sixel real.
 
 ```
 Pulso                                                                                                            playing
@@ -386,25 +386,25 @@ Search: type to search                                                          
 │                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
+│                       │ │                                                             │ │                            │
 │                       │ │                                                             │ │CONTEXT                     │
 │                       │ │                                                             │ │Rock Chileno                │
 │                       │ │                                                             │ │⇄ off · ↻ off               │
 └───────────────────────┘ └─────────────────────────────────────────────────────────────┘ └────────────────────────────┘
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                                                                                                        
-├─ ▶ Playing  ▸  ⇄ off  ▸  ↻ off  ▸  Volume 37% ───────────────────────────────────────────────────────────────────────┤
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  Estrechez de Corazón                                                                          │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  Los Prisioneros                                                                               │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  La Cultura de la Basura                                                                       │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                │
+┌─ ▶ Playing  ▸  ⇄ off  ▸  ↻ off  ▸  Volume 37% ───────────────────────────────────────────────────────────────────────┐
+│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  Estrechez de Corazón                                                                                │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  Los Prisioneros                                                                                     │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  La Cultura de la Basura                                                                             │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
 │  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

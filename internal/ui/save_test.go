@@ -526,7 +526,7 @@ func TestSaveFailuresAreQuietAndLocalized(t *testing.T) {
 				t.Fatalf("the chooser stayed open after a failure:\n%s", view)
 			}
 			// El aviso no bloquea: la pista y sus controles siguen ahí.
-			playerViewText(t, m, "Song", "├─")
+			playerViewText(t, m, "Song", "┌─")
 			playerViewNoFooter(t, m)
 			if len(out) != 0 {
 				t.Fatal("a failed save touched playback")
