@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"reflect"
 	"strings"
 	"sync"
@@ -18,27 +19,106 @@ import (
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
 
-// playerPanel is one focusable region of the workspace. Tab and Shift+Tab
-// walk these in order and wrap.
+// playerPanel es una zona enfocable del espacio de trabajo. Cada zona tiene su
+// propia letra —`l` biblioteca, `/` búsqueda, `c` cola— y `Esc` vuelve a la
+// tabla: no hay ciclo de foco. La caja del reproductor no es una zona, así que
+// sus teclas de transporte valen desde cualquier zona.
 type playerPanel uint8
 
 const (
 	playerFocusSidebar playerPanel = iota
 	playerFocusTable
 	playerFocusSearch
-	playerFocusPlaying
-	playerFocusCount
 )
 
 const (
-	playerWideWidth   = 100 // Three columns start here.
-	playerWideHeight  = 30
-	playerNarrowWidth = 60 // Below this the table and bar keep only their essential columns.
-	playerShortTable  = 20 // Below this the table keeps only its title column.
-	playerSwitcherKey = 40 // Below this the library switcher uses the short key label.
-	playerMinBodyRoom = 4  // Content wins over separator rules in short windows.
+	playerWideWidth   = 100 // La caja del reproductor usa su banda alta desde este ancho.
+	playerNarrowWidth = 60  // Below this the table and bar keep only their essential columns.
+	playerShortTable  = 20  // Below this the table keeps only its title column.
+	playerSwitcherKey = 40  // Below this the library switcher uses the short key label.
+	playerMinBodyRoom = 4   // Content wins over separator rules in short windows.
 	playerSeekStepMS  = 10_000
 	playerTickEvery   = time.Second
+)
+
+// Las bandas de la matriz de tamaños. La primera que cumple manda: la mínima
+// recoge además las ventanas cuyo alto no alcanza para la banda de su ancho.
+const (
+	playerBandInsufficient = iota // Solo el mensaje de tamaño.
+	playerBandMinimum             // Fila de contexto y reproductor.
+	playerBandCompact             // Selector de biblioteca y tabla.
+	playerBandMedium              // Biblioteca y tabla.
+	playerBandWide                // Biblioteca, tabla y cola con su contexto.
+)
+
+// Las condiciones de la matriz, con un umbral de ancho acumulativo: un alto
+// que no llega a la banda de su ancho cae en la siguiente forma más rica que
+// quepa, nunca en la más pobre.
+const (
+	playerMinWidth      = 40 // Por debajo de este ancho solo cabe el mensaje.
+	playerMinHeight     = 12
+	playerCompactWidth  = 80
+	playerCompactHeight = 20
+	playerMediumWidth   = 100
+	playerMediumHeight  = 26
+	playerFullWidth     = 120
+	playerFullHeight    = 30
+	// La banda mínima conserva la tabla cuando el cuerpo tiene la fila de
+	// contexto, el encabezado de la tabla y su regla.
+	playerMinimumTableBody = 3
+)
+
+// Las zonas con cajas: la biblioteca y la cola tienen ancho fijo y la tabla se
+// queda el resto del ancho de la ventana.
+const (
+	playerLibraryZone  = 25 // Ancho de la caja de la biblioteca en la banda amplia.
+	playerLibraryMid   = 24 // Ancho de la caja de la biblioteca en la banda media.
+	playerQueueZone    = 30 // Ancho de la caja A CONTINUACIÓN.
+	playerZoneGap      = 1  // Columna de separación entre dos cajas.
+	playerZoneMinTable = 4  // Por debajo de este ancho la composición no cabe.
+)
+
+// La caja del reproductor ocupa el borde inferior: su línea superior lleva el
+// estado y dentro van la carátula —o sus iniciales cuando no hay imagen—, el
+// título, el artista y el álbum a su lado, y el tiempo con la barra debajo de
+// la carátula, hasta el borde. La altura interior
+// depende del ancho, para que la tabla sea siempre la que cede filas.
+const (
+	// Las bandas con carátula reservan su altura y una fila inferior de progreso.
+	playerBoxWide    = 8 // Filas interiores desde 100 columnas.
+	playerBoxCompact = 5 // Filas interiores desde 80 columnas.
+	playerBoxMinimum = 6 // Filas interiores por debajo de 80 columnas.
+	// Las ranuras de interfaz no cambian la resolución de origen de Spotify.
+	playerArtFirstRow       = 0 // Primera fila interior compartida por todos los modos.
+	playerArtWideColumns    = 12
+	playerArtWideRows       = 6
+	playerArtCompactColumns = 7
+	playerArtCompactRows    = 4
+	// playerBarMinCells es el ancho mínimo de la línea de la barra: por debajo
+	// no se dibuja y la fila queda vacía, con el tiempo igual de completo.
+	playerBarMinCells = 4
+	playerBoxGutter   = 80 // Por debajo de este ancho la caja no gasta carátula.
+	playerBoxMinRoom  = 8  // Por debajo de este ancho no hay caja que dibujar.
+)
+
+// artSlot es la ranura de la carátula: las celdas que ocupa en la caja. La
+// ranura vacía —cero columnas— es la de una caja que no gasta carátula.
+type artSlot struct{ columns, rows int }
+
+// ok distingue la ranura de una caja con sitio de la de una que no lo tiene.
+func (s artSlot) ok() bool { return s.columns > 0 && s.rows > 0 }
+
+// pixelWidth y pixelHeight son los píxeles que la ranura dibuja: uno por celda a
+// lo ancho y dos por celda a lo alto, porque cada celda lleva un medio bloque.
+func (s artSlot) pixelWidth() int  { return s.columns }
+func (s artSlot) pixelHeight() int { return s.rows * coverPixelRows }
+
+var (
+	playerArtWide    = artSlot{columns: playerArtWideColumns, rows: playerArtWideRows}
+	playerArtCompact = artSlot{columns: playerArtCompactColumns, rows: playerArtCompactRows}
+	// playerArtSlots son las ranuras de la caja, de la mayor a la menor: la regla
+	// elige la primera que cabe en las filas interiores de la banda.
+	playerArtSlots = []artSlot{playerArtWide, playerArtCompact}
 )
 
 type playerViewState struct {
@@ -168,6 +248,69 @@ type playerProfileMsg struct {
 	err        error
 }
 
+// discoverNotice es el resultado de la tecla `d`: la única fila que explica por
+// qué no hubo reproducción, nunca con un texto de Spotify.
+type discoverNotice uint8
+
+const (
+	discoverNoticeNone discoverNotice = iota
+	// discoverNoticeNoSource significa que esta sesión no tiene un catálogo que
+	// sepa pedir recomendaciones.
+	discoverNoticeNoSource
+	// discoverNoticeNoSeed significa que no hay una pista de Spotify sonando.
+	discoverNoticeNoSeed
+	// discoverNoticeUnavailable significa que la aplicación de Spotify no conserva
+	// acceso a /v1/recommendations.
+	discoverNoticeUnavailable
+	// discoverNoticeFailed informa de un fallo sin inventar un motivo.
+	discoverNoticeFailed
+	// discoverNoticeEmpty significa que Spotify no devolvió ninguna pista.
+	discoverNoticeEmpty
+)
+
+// recommendationSource es la lectura del catálogo que `d` necesita: pistas
+// parecidas a la que suena. Es opcional, como el resto de lecturas, así que un
+// catálogo que no sabe responder deja la tecla con su explicación.
+type recommendationSource interface {
+	Recommendations(context.Context, string) ([]libraryTrack, error)
+}
+
+// recommendationSourceOf acepta el catálogo solo cuando sabe pedir
+// recomendaciones; un catálogo nulo tipado queda ausente.
+func recommendationSourceOf(api CatalogAPI) recommendationSource {
+	if api == nil {
+		return nil
+	}
+	source, ok := api.(recommendationSource)
+	if !ok {
+		return nil
+	}
+	if value := reflect.ValueOf(source); value.Kind() == reflect.Pointer && value.IsNil() {
+		return nil
+	}
+	return source
+}
+
+// discoverResultMsg carries the recommendations one `d` asked for, fenced by the
+// generation of the request.
+type discoverResultMsg struct {
+	generation uint64
+	tracks     []libraryTrack
+	err        error
+}
+
+// discoverState es la tecla `d`: el catálogo que sabe pedir recomendaciones, la
+// generación que descarta una respuesta vieja, el aviso del último intento y la
+// elección de la pista con la que empieza lo que Spotify continúe.
+type discoverState struct {
+	source     recommendationSource
+	notice     discoverNotice
+	generation uint64
+	// pick elige una pista del resultado: empezar por una elegida al azar es lo
+	// que mezcla el descubrimiento. Las pruebas lo reemplazan.
+	pick func(int) int
+}
+
 type playerModel struct {
 	ctx             context.Context
 	cancel          context.CancelFunc
@@ -211,6 +354,16 @@ type playerModel struct {
 	// sentido con un catálogo que puede escribir; el resto del tiempo la acción
 	// no se anuncia ni responde.
 	saveTo savePanel
+	// discover es la tecla global `d`: pistas parecidas a la que suena, con su
+	// propio aviso de una línea.
+	discover discoverState
+	// covers guarda el mapa URI → URL que anuncian las páginas ya cargadas, la
+	// consulta de respaldo y la imagen decodificada: la caja dibuja la carátula
+	// cuando llega y, mientras tanto, sus iniciales.
+	covers *coverArt
+	// sixel es la carátula gráfica: el modo decidido al arrancar con su tamaño de
+	// celda, o el medio bloque como respaldo.
+	sixel coverGraphics
 	// openBrowser presenta el enlace de aprobación; las pruebas lo reemplazan.
 	openBrowser func(string) error
 }
@@ -246,12 +399,17 @@ func NewPlayerModelWithCatalog(ctx context.Context, states <-chan soloist.State,
 	m.search = newSearchState(ctx, m.library.source)
 	m.profile = profileSourceOf(api)
 	m.saveTo.writer = playlistWriterOf(api)
+	m.discover = discoverState{source: recommendationSourceOf(api), pick: rand.IntN}
+	m.covers = newCoverArt(coverSourceOf(api))
+	m.sixel = newCoverSixel()
 	m.openBrowser = spotify.OpenBrowser
 	return m
 }
 
 // playURI sends a catalog selection to the session currently on screen.
 func (m *playerModel) playURI(uri string) {
+	// Elegir otra cosa para reproducir reemplaza al `d` que quedó en vuelo.
+	m.invalidateDiscover()
 	if m.commands == nil || m.ctx.Err() != nil || !m.state.Connected || uri == "" {
 		return
 	}
@@ -319,6 +477,14 @@ func (m *playerModel) installProfile(api CatalogAPI) tea.Cmd {
 	return m.fetchProfile()
 }
 
+// installDiscoverSource adopta el catálogo recién aprobado para `d`; uno que no
+// sepa pedir recomendaciones no borra al que ya sabía.
+func (m *playerModel) installDiscoverSource(api CatalogAPI) {
+	if source := recommendationSourceOf(api); source != nil {
+		m.discover.source = source
+	}
+}
+
 func (m *playerModel) awaitState() tea.Cmd {
 	if m.pending || m.ended || m.quit {
 		return nil
@@ -339,9 +505,32 @@ func (m *playerModel) awaitState() tea.Cmd {
 }
 
 func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := ""
+	if _, ok := m.coverSixelArt(); ok {
+		m.View()
+		before = m.sixel.damage
+	}
+	model, cmd := m.update(msg)
+	if before != "" || m.sixel.active() {
+		m.View()
+		if before != m.sixel.damage {
+			// Solo las filas completas cubiertas pueden borrar píxeles gráficos.
+			// El progreso situado debajo no invalida la carátula.
+			cmd = playerCommands(tea.ClearScreen, cmd)
+		}
+	}
+	return model, cmd
+}
+
+func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		initialGrid := m.width <= 0 || m.height <= 0 || (msg.Width == m.width && msg.Height == m.height)
+		m.sixel.resize(msg.Width, msg.Height, initialGrid)
 		m.width, m.height = msg.Width, msg.Height
+		// Una ventana que crece hasta la ranura de la carátula pide lo que antes
+		// no cabía; mientras no quepa, la petición no se hace.
+		return m, m.coverRequest()
 	case libraryAuthMsg, libraryPageMsg:
 		auth, isAuth := msg.(libraryAuthMsg)
 		// Una autorización solo instala el catálogo si la generación sigue viva.
@@ -353,14 +542,37 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.saveTo.cursor = playerIndex(m.saveTo.cursor, len(m.library.playlists))
 		// Una lista releída tras un snapshot viejo vuelve a armar la confirmación.
 		m.reloadRemoval(msg)
+		// Cada página cargada anuncia la carátula de sus pistas, así que puede ser
+		// la primera vez que la pista en reproducción tiene imagen.
+		m.covers.remember(m.library.tracks)
 		if accepted {
 			// El catálogo aprobado también trae la mitad de escritura, si la tiene.
 			m.saveTo.writer = playlistWriterOf(auth.api)
-			return m, playerCommands(cmd, m.installProfile(auth.api))
+			// Y con él la consulta de carátula que antes no podía hacerse.
+			m.covers.installSource(coverSourceOf(auth.api))
+			// Y las recomendaciones que la tecla `d` pide.
+			m.installDiscoverSource(auth.api)
+			return m, playerCommands(cmd, m.installProfile(auth.api), m.coverRequest())
 		}
-		return m, cmd
+		return m, playerCommands(cmd, m.coverRequest())
 	case saveResultMsg, saveAuthMsg:
 		return m, m.updateSave(msg)
+	case discoverResultMsg:
+		return m, m.updateDiscover(msg)
+	case coverURLMsg:
+		// La respuesta de la consulta de respaldo: con URL se sigue con la
+		// descarga; sin ella el intento ya quedó recordado.
+		if m.quit || m.ctx.Err() != nil {
+			break
+		}
+		if msg.err == nil && msg.url != "" {
+			m.covers.urls[msg.uri] = msg.url
+		}
+		return m, m.coverRequest()
+	case coverBytesMsg:
+		// Una descarga fallida deja las iniciales: no hay aviso ni fila de error.
+		m.covers.land(msg)
+		return m, nil
 	case playerProfileMsg:
 		if m.quit || msg.generation != m.profileGeneration || m.ctx.Err() != nil {
 			break
@@ -373,7 +585,10 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.profileName = playerText(msg.name)
 		return m, nil
 	case searchPageMsg:
-		return m, m.search.update(msg)
+		cmd := m.search.update(msg)
+		// Los resultados de la búsqueda también anuncian carátulas.
+		m.covers.remember(m.search.tracks)
+		return m, playerCommands(cmd, m.coverRequest())
 	case playerViewState:
 		if m.quit || !m.pending {
 			break
@@ -385,9 +600,15 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cancel()
 			break
 		}
-		// Un aviso nuevo de Soloist no queda escondido por el último guardado.
+		// Un aviso nuevo de Soloist no queda escondido por el último guardado ni
+		// por la explicación del último descubrimiento.
 		if playerText(msg.state.Notice) != playerText(m.state.Notice) {
-			m.saveTo.notice = saveNoticeNone
+			m.saveTo.notice, m.discover.notice = saveNoticeNone, discoverNoticeNone
+		}
+		// Una sesión o una pista distinta es otra reproducción: el `d` que quedó en
+		// vuelo ya no corresponde a lo que suena y se descarta.
+		if msg.state.SessionID != m.state.SessionID || playerText(msg.state.Track.URI) != playerText(m.state.Track.URI) {
+			m.invalidateDiscover()
 		}
 		m.state = msg.state
 		// Sin una pista en reproducción el selector de guardado se queda sin qué
@@ -398,15 +619,14 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.reconcileModes()
 		m.clampSelections()
 		// A playing session needs a second of wall time to advance its playhead.
-		return m, tea.Batch(m.awaitState(), m.armTick())
+		return m, playerCommands(m.awaitState(), m.armTick(), m.coverRequest())
 	case playerTickMsg:
 		return m, m.tick()
 	case tea.KeyMsg:
-		// The help view swallows every key but its own: the panel underneath
-		// never acts by accident.
+		// La ayuda se queda con toda tecla, salvo las de salir: `?` y `Esc` la
+		// cierran y las globales de salida siguen funcionando.
 		if m.help {
-			m.handleHelpKey(msg)
-			return m, nil
+			return m, m.handleHelpKey(msg)
 		}
 		if msg.Type == tea.KeyF2 {
 			m.changePreferences(true)
@@ -416,6 +636,8 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.changePreferences(false)
 			return m, nil
 		}
+		// Cerrar la ayuda devuelve la caja a la pantalla: la carátula gráfica que
+		// se olvidó vuelve a pedir su turno con la primera tecla.
 		return m, m.handleKey(msg)
 	}
 	return m, nil
@@ -425,13 +647,10 @@ func (m *playerModel) text(english, spanish string) string {
 	return m.preferences.Text(english, spanish)
 }
 
+// handleKey aplica el modelo de una tecla y una acción: primero lo global —
+// salir, ayuda, preferencias y transporte—, después las letras de zona y al
+// final las teclas de la zona enfocada.
 func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
-	// F1 opens the help view even inside the text field; `?` is text there and
-	// opens it from every other panel.
-	if key.Type == tea.KeyF1 {
-		m.help = true
-		return nil
-	}
 	switch key.Type {
 	case tea.KeyF2:
 		return m.changePreferences(true)
@@ -441,11 +660,16 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 	if key.Paste || key.Alt {
 		return nil
 	}
-	// A focused text field owns every printable key; `q`, `s`, `r`, `+` and
-	// `-` are text there instead of shortcuts.
+	// Un campo de texto enfocado se queda con toda tecla imprimible: `q`, `s`,
+	// `r`, `+`, `-` y `?` son texto ahí y nunca un atajo.
 	if m.focus == playerFocusSearch {
 		return m.handleSearchKey(key)
 	}
+	// Ctrl+C sale siempre y `q` sale cuando ningún campo de texto tiene el foco.
+	if key.Type == tea.KeyCtrlC || key.String() == "q" {
+		return m.quitApp()
+	}
+	// `?` es la única ayuda y la única referencia de teclas.
 	if key.String() == "?" {
 		m.help = true
 		return nil
@@ -454,35 +678,24 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 	if cmd, handled := m.saveKey(key); handled {
 		return cmd
 	}
-	// Esc from any panel leaves shown search results first; the next one quits.
-	if key.Type == tea.KeyEsc && m.search.active {
-		m.search.close()
-		m.focus = playerFocusTable
+	// Esc nunca sale: vuelve a la tabla o cancela lo enfocado.
+	if key.Type == tea.KeyEsc {
+		m.backToTable()
 		return nil
-	}
-	// Otherwise Esc from any panel that is not the search input quits.
-	if key.Type == tea.KeyEsc || key.Type == tea.KeyCtrlC || key.String() == "q" {
-		m.quit = true
-		m.cancel()
-		return tea.Quit
 	}
 	if m.ctx.Err() != nil {
 		return nil
 	}
-	switch key.Type {
-	case tea.KeyTab:
-		m.focus = playerStep(m.focus, 1)
-		return nil
-	case tea.KeyShiftTab:
-		m.focus = playerStep(m.focus, -1)
-		return nil
-	}
+	// Una letra por zona: la biblioteca, la búsqueda y la cola de la tabla.
 	switch key.String() {
+	case "l":
+		m.focus = playerFocusSidebar
+		return nil
 	case "/":
 		m.focus = playerFocusSearch
 		return nil
-	case "l":
-		m.focus = playerFocusSidebar
+	case "c":
+		m.showQueue()
 		return nil
 	case "a":
 		return m.openSave()
@@ -493,8 +706,13 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 		}
 		return m.openRemove()
 	}
-	// Shuffle, repeat and the bar's own seek keys come next; s and r reach
-	// Soloist from every panel, while the arrows stay with the playing bar.
+	// `d` es global, como el transporte: descubre canciones parecidas a la que
+	// suena desde cualquier zona.
+	if key.String() == "d" {
+		return m.discoverTracks()
+	}
+	// El transporte es global: salto, aleatorio y repetición valen desde
+	// cualquier zona; después va el cursor de la zona y al final la fila.
 	if m.handlePlayingKey(key) {
 		return nil
 	}
@@ -516,7 +734,7 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 		}
 	case "n":
 		command.Name = "skip_next"
-	case "p":
+	case "b":
 		command.Name = "skip_prev"
 	case "+", "-":
 		step := 5
@@ -533,22 +751,25 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// handlePlayingKey owns shuffle and repeat from every panel, and the seek
-// arrows from the playing bar, which is the only place they are advertised.
-// It reports whether the key belonged to those bindings.
+// handlePlayingKey owns las teclas globales del transporte —las flechas de
+// salto, `s` y `r`—, que valen desde cualquier zona porque la caja del
+// reproductor no es una zona. `s` está acotada por zona: en la biblioteca mezcla
+// la lista seleccionada o abierta y en cualquier otra zona alterna el aleatorio
+// de la reproducción. Informa si la tecla pertenecía a esos enlaces.
 func (m *playerModel) handlePlayingKey(key tea.KeyMsg) bool {
 	var command playerCommand
 	switch {
 	case key.Type == tea.KeyLeft, key.Type == tea.KeyRight:
-		if m.focus != playerFocusPlaying {
-			return false
-		}
 		delta := int64(playerSeekStepMS)
 		if key.Type == tea.KeyLeft {
 			delta = -delta
 		}
 		command = playerCommand{Name: "seek", PositionMS: playerSeekTarget(m.playhead(), delta, m.state.Track.DurationMS)}
 	case key.String() == "s":
+		if uri := m.playlistShuffleURI(); uri != "" {
+			m.playPlaylistShuffle(uri)
+			return true
+		}
 		command = playerCommand{Name: "set_shuffle", Shuffle: !m.shuffleWanted()}
 	case key.String() == "r":
 		command = playerCommand{Name: "set_repeat", Repeat: playerNextRepeat(m.repeatWanted())}
@@ -577,9 +798,111 @@ func (m *playerModel) handlePlayingKey(key tea.KeyMsg) bool {
 	return true
 }
 
+// playPlaylistShuffle mezcla la lista que nombra la zona enfocada y olvida el
+// aleatorio pendiente: la confirmación llega con el estado de Soloist.
+func (m *playerModel) playPlaylistShuffle(uri string) {
+	if m.commands == nil || !m.state.Connected {
+		return
+	}
+	if m.send(playerCommand{Name: soloist.PlayPlaylistShuffle, URI: uri}) {
+		m.wantShuffle = nil
+	}
+}
+
+// discoverTracks es la tecla `d`: pide recomendaciones para la pista en
+// reproducción y empieza a reproducir una de ellas, elegida al azar, por el
+// camino de reproducción de siempre; Spotify continúa desde ahí. Sin catálogo o
+// sin una pista de Spotify sonando la tecla solo explica el motivo, y ningún
+// caso envía una semilla vacía. Empezar un descubrimiento no borra el aviso que
+// ya estaba: solo el resultado que llegue después puede reemplazarlo.
+func (m *playerModel) discoverTracks() tea.Cmd {
+	m.discover.notice = discoverNoticeNone
+	m.discover.generation++
+	seed := ""
+	if m.state.Connected && soloist.IsTrackURI(m.state.Track.URI) {
+		seed = m.state.Track.URI
+	}
+	switch {
+	case m.discover.source == nil:
+		m.discover.notice = discoverNoticeNoSource
+	case seed == "":
+		m.discover.notice = discoverNoticeNoSeed
+	case m.ctx.Err() != nil:
+		m.discover.notice = discoverNoticeFailed
+	default:
+		ctx, generation, source := m.ctx, m.discover.generation, m.discover.source
+		return func() tea.Msg {
+			if ctx.Err() != nil {
+				return nil
+			}
+			tracks, err := source.Recommendations(ctx, seed)
+			return discoverResultMsg{generation: generation, tracks: tracks, err: err}
+		}
+	}
+	return nil
+}
+
+// invalidateDiscover descarta el `d` que quedó en vuelo: cualquier acción que lo
+// reemplaza —un comando de reproducción del teclado, otra sesión o pista, la
+// salida— sube la generación y su respuesta tardía ya no reproduce nada.
+func (m *playerModel) invalidateDiscover() {
+	m.discover.generation++
+}
+
+// updateDiscover aplica la respuesta de `d`. Un fallo se explica en una línea y
+// la reproducción no se toca: no hay lista inventada ni reintento.
+func (m *playerModel) updateDiscover(msg tea.Msg) tea.Cmd {
+	result, ok := msg.(discoverResultMsg)
+	if !ok || m.quit || m.ctx.Err() != nil || result.generation != m.discover.generation {
+		return nil
+	}
+	switch {
+	case errors.Is(result.err, spotify.ErrRecommendationsUnavailable):
+		m.discover.notice = discoverNoticeUnavailable
+		return nil
+	case result.err != nil:
+		m.discover.notice = discoverNoticeFailed
+		return nil
+	case len(result.tracks) == 0:
+		m.discover.notice = discoverNoticeEmpty
+		return nil
+	}
+	m.discover.notice = discoverNoticeNone
+	// La caja ya conoce las carátulas que la respuesta anuncia.
+	m.covers.remember(result.tracks)
+	pick := m.discover.pick
+	if pick == nil {
+		pick = rand.IntN
+	}
+	track := result.tracks[max(0, min(pick(len(result.tracks)), len(result.tracks)-1))]
+	m.playURI(track.URI)
+	return nil
+}
+
+// discoverNoticeText es la línea que deja `d` cuando no pudo empezar la
+// reproducción.
+func (m *playerModel) discoverNoticeText() string {
+	switch m.discover.notice {
+	case discoverNoticeNoSource:
+		return m.text("Discover needs Spotify. Connect it in the library.", "Descubrir necesita Spotify. Conéctalo en la biblioteca.")
+	case discoverNoticeNoSeed:
+		return m.text("Play a Spotify track to discover similar songs.", "Reproduce una pista de Spotify para descubrir canciones parecidas.")
+	case discoverNoticeUnavailable:
+		return m.text("This Spotify app has no access to recommendations.", "Esta aplicación de Spotify no tiene acceso a las recomendaciones.")
+	case discoverNoticeFailed:
+		return m.text("Could not read recommendations.", "No se pudieron leer las recomendaciones.")
+	case discoverNoticeEmpty:
+		return m.text("Spotify returned no recommendations.", "Spotify no devolvió recomendaciones.")
+	}
+	return ""
+}
+
 // send binds a command to the session on screen and reports whether it fit
 // through the bounded command channel. There is no retry: the bar shows busy.
 func (m *playerModel) send(command playerCommand) bool {
+	// Un comando de reproducción del teclado reemplaza al `d` que quedó en vuelo:
+	// la recomendación ya no es lo que la persona pidió.
+	m.invalidateDiscover()
 	command.SessionID = m.state.SessionID
 	select {
 	case <-m.ctx.Done():
@@ -592,8 +915,9 @@ func (m *playerModel) send(command playerCommand) bool {
 	return false
 }
 
-// handleSearchKey edits the query buffer. Enter submits a non-empty query and
-// leaves the field for the table; Esc blurs it, and closes shown results.
+// handleSearchKey edita el buffer de búsqueda. Enter envía una consulta no
+// vacía y deja el campo por la tabla; Esc lo desenfoca y cierra los resultados
+// mostrados. Tab ya no mueve el foco: las zonas se alcanzan con su propia letra.
 func (m *playerModel) handleSearchKey(key tea.KeyMsg) tea.Cmd {
 	switch key.Type {
 	case tea.KeyEsc:
@@ -601,20 +925,9 @@ func (m *playerModel) handleSearchKey(key tea.KeyMsg) tea.Cmd {
 		m.focus = playerFocusTable
 		return nil
 	case tea.KeyEnter:
-		if cmd := m.submitSearch(); cmd != nil {
-			return cmd
-		}
-		return nil
-	case tea.KeyTab:
-		m.focus = playerFocusPlaying
-		return nil
-	case tea.KeyShiftTab:
-		m.focus = playerFocusTable
-		return nil
+		return m.submitSearch()
 	case tea.KeyCtrlC:
-		m.quit = true
-		m.cancel()
-		return tea.Quit
+		return m.quitApp()
 	}
 	m.query = catalogEdit(m.query, key)
 	return nil
@@ -666,20 +979,13 @@ func (m *playerModel) moveSelection(key tea.KeyMsg) (bool, tea.Cmd) {
 	return false, nil
 }
 
-// activateSelection handles Enter and the library's own play key. It reports
-// whether the key belonged to the library panels.
+// activateSelection interpreta Enter en la biblioteca y en la tabla, e informa
+// si la tecla pertenecía a esos paneles.
 func (m *playerModel) activateSelection(key tea.KeyMsg) (tea.Cmd, bool) {
 	if key.Paste {
 		return nil, false
 	}
 	switch {
-	case key.String() == "S":
-		if uri := m.playlistShuffleURI(); uri != "" && m.state.Connected && m.commands != nil {
-			if m.send(playerCommand{Name: soloist.PlayPlaylistShuffle, URI: uri}) {
-				m.wantShuffle = nil
-			}
-		}
-		return nil, true
 	case key.Type == tea.KeyEnter && m.focus == playerFocusSidebar:
 		return m.activatePlaylist(), true
 	case key.Type == tea.KeyEnter && m.focus == playerFocusTable && m.search.active:
@@ -697,42 +1003,44 @@ func (m *playerModel) activateSelection(key tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case key.Type == tea.KeyEnter && m.focus == playerFocusTable && m.library.open():
+		// La lista restringida se reproduce con el mismo Enter que abriría su
+		// contenido: no hay filas que reproducir y es la única acción que queda.
+		if m.library.notice == libraryNoticeUnavailable {
+			m.playURI(m.library.playlist.URI)
+			return nil, true
+		}
 		if m.library.notice == libraryNoticeLoadFailed && !m.library.loadedTracks {
 			return m.library.fetchTracks(0), true
 		}
-		if track, ok := m.library.selectedTrack(); ok {
-			m.playURI(track.URI)
+		// Enter sobre una fila de la lista reproduce la lista, no la pista
+		// suelta: Soloist acepta un solo URI por `play`, así que el contexto de
+		// la lista es lo único que mantiene `n` y `b` dentro de ella. Con el
+		// aleatorio activo Spotify elige una pista de comienzo al azar.
+		if m.library.selectedTrackURI() != "" {
+			m.playURI(m.library.playlist.URI)
 		}
-		return nil, true
-	case key.String() == "p" && m.focus == playerFocusSidebar:
-		if playlist, ok := m.library.selectedPlaylist(); ok {
-			m.playURI(playlist.URI)
-			return nil, true
-		}
-	case key.String() == "p" && m.focus == playerFocusTable && m.library.open() && m.library.restricted:
-		m.playURI(m.library.playlist.URI)
 		return nil, true
 	}
 	return nil, false
 }
 
+// playlistShuffleURI nombra la lista que `s` mezcla desde la biblioteca. Fuera
+// de la biblioteca devuelve vacío y `s` alterna el aleatorio de la reproducción:
+// la lista abierta en la tabla no cambia el significado de la tecla.
 func (m *playerModel) playlistShuffleURI() string {
-	var uri string
-	switch {
-	case m.focus == playerFocusSidebar:
-		if playlist, ok := m.library.selectedPlaylist(); ok {
-			uri = playlist.URI
-		}
-	case m.focus == playerFocusTable && !m.search.active && m.library.open():
-		uri = m.library.playlist.URI
+	if m.focus != playerFocusSidebar {
+		return ""
 	}
-	if soloist.IsPlaylistURI(uri) {
-		return uri
+	playlist, ok := m.library.selectedPlaylist()
+	if !ok || !soloist.IsPlaylistURI(playlist.URI) {
+		return ""
 	}
-	return ""
+	return playlist.URI
 }
 
-// activatePlaylist opens the sidebar selection or starts authorization.
+// activatePlaylist abre la lista seleccionada en la biblioteca o inicia la
+// autorización. Una lista que ya se sabe restringida se reproduce con el mismo
+// Enter: sus filas nunca van a llegar.
 func (m *playerModel) activatePlaylist() tea.Cmd {
 	library := m.library
 	switch {
@@ -748,6 +1056,10 @@ func (m *playerModel) activatePlaylist() tea.Cmd {
 	case library.notice == libraryNoticeLoadFailed && !library.loadedPlaylists:
 		return library.fetchPlaylists(0)
 	case len(library.playlists) == 0:
+		return nil
+	}
+	if playlist, ok := library.selectedPlaylist(); ok && library.restricted && library.open() && playlist.URI == library.playlist.URI {
+		m.playURI(playlist.URI)
 		return nil
 	}
 	m.focus = playerFocusTable
@@ -822,7 +1134,7 @@ func (m *playerModel) openSave() tea.Cmd {
 // catálogo que pueda escribir en ella.
 func (m *playerModel) explainRemove() {
 	m.saveTo.action = saveActionRemove
-	m.saveTo.notice, m.saveTo.noticeName = saveNoticeNeedsPlaylist, ""
+	m.saveTo.notice, m.saveTo.noticeName, m.discover.notice = saveNoticeNeedsPlaylist, "", discoverNoticeNone
 	if m.saveTo.writer == nil {
 		m.saveTo.noticeName = m.text("no write permission", "sin permiso de escritura")
 	}
@@ -1022,7 +1334,7 @@ func (m *playerModel) reloadRemoval(msg tea.Msg) {
 	}
 	if page.err != nil || snapshot == "" {
 		// La lista releída no ofrece esa fila: se informa y no se quita nada.
-		m.saveTo.phase, m.saveTo.notice = saveIdle, saveNoticeFailed
+		m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeFailed, discoverNoticeNone
 		m.saveTo.noticeName, m.saveTo.noticeTrack = m.saveTargetName(), m.removeTrackLabel()
 		return
 	}
@@ -1114,11 +1426,13 @@ func (m *playerModel) updateSave(msg tea.Msg) tea.Cmd {
 		removing := m.saveTo.action == saveActionRemove
 		switch {
 		case msg.err == nil:
-			m.saveTo.phase, m.saveTo.notice, m.saveTo.noticeName = saveIdle, saveNoticeSaved, msg.name
-			if removing {
-				// La fila ya no existe: se relee la lista abierta para que desaparezca.
-				return m.afterRemove()
-			}
+			m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeSaved, discoverNoticeNone
+			m.saveTo.noticeName = msg.name
+			// Cualquier escritura aceptada cambia el snapshot de la lista: se relee
+			// para que las filas queden con la versión que Spotify ya conoce. En una
+			// retirada además hace desaparecer la fila.
+			m.saveTo.removeSnapshot = ""
+			return m.afterRemove()
 		case errors.Is(msg.err, spotify.ErrPlaylistSnapshotConflict) && removing:
 			// La lista cambió desde que se leyó: se relee y se pregunta otra vez.
 			m.saveTo.phase, m.saveTo.reloading = saveConfirming, true
@@ -1127,14 +1441,16 @@ func (m *playerModel) updateSave(msg tea.Msg) tea.Cmd {
 		case errors.Is(msg.err, spotify.ErrPlaylistNotEditable):
 			// Solo un rechazo que nombra la falta de permiso sobre esa lista llega
 			// aquí: la noticia afirma que esta cuenta no puede cambiarla.
-			m.saveTo.phase, m.saveTo.notice, m.saveTo.noticeName = saveIdle, saveNoticeNotEditable, msg.name
+			m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeNotEditable, discoverNoticeNone
+			m.saveTo.noticeName = msg.name
 		case errors.Is(msg.err, spotify.ErrSpotifyWriteScope) && !m.saveTo.retried && m.saveTo.target.URI != "":
 			// Falta el permiso de escritura, o Spotify rechazó el cambio sin motivo
 			// clasificable: se ofrece aprobarlo otra vez, una sola vez.
 			m.saveTo.phase = saveScopeOffered
 		default:
 			// Cualquier otra causa se reporta por su nombre y sin inventar un motivo.
-			m.saveTo.phase, m.saveTo.notice, m.saveTo.noticeName = saveIdle, saveNoticeFailed, msg.name
+			m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeFailed, discoverNoticeNone
+			m.saveTo.noticeName = msg.name
 		}
 		return nil
 	case saveAuthMsg:
@@ -1150,7 +1466,7 @@ func (m *playerModel) updateSave(msg tea.Msg) tea.Cmd {
 		}
 		m.saveTo.work, m.saveTo.cancel, m.saveTo.events, m.saveTo.authURL = nil, nil, nil, ""
 		if msg.writer == nil {
-			m.saveTo.phase, m.saveTo.notice = saveIdle, saveNoticeDeclined
+			m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeDeclined, discoverNoticeNone
 			m.saveTo.noticeName, m.saveTo.noticeTrack = m.saveTargetName(), m.removeTrackLabel()
 			return nil
 		}
@@ -1175,7 +1491,7 @@ func (m *playerModel) installApproved(writer spotify.PlaylistWriter) tea.Cmd {
 		retry = m.requestRemove(writer)
 	}
 	if retry == nil {
-		m.saveTo.phase, m.saveTo.notice = saveIdle, saveNoticeFailed
+		m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeFailed, discoverNoticeNone
 		m.saveTo.noticeName = m.saveTargetName()
 	}
 	api, ok := writer.(CatalogAPI)
@@ -1185,6 +1501,8 @@ func (m *playerModel) installApproved(writer spotify.PlaylistWriter) tea.Cmd {
 	if source := librarySourceOf(api); source != nil {
 		m.library.source, m.search.source, m.library.started = source, source, true
 	}
+	// Y las recomendaciones que la tecla `d` pide.
+	m.installDiscoverSource(api)
 	return playerCommands(m.installProfile(api), retry)
 }
 
@@ -1204,31 +1522,35 @@ func (m *playerModel) saveTitle() string {
 // saveRows renders the panel: the chooser, the removal confirmation, the offer to
 // approve the missing permission, or the wait for Spotify.
 func (m *playerModel) saveRows(styles playerStyles, room int) []playerRow {
-	muted := func(text string) playerRow { return playerRow{text: text, style: styles.muted} }
+	state := func(text string, style lipgloss.Style) playerRow {
+		return playerRow{text: text, style: style, state: true}
+	}
+	muted := func(text string) playerRow { return state(text, styles.muted) }
 	switch m.saveTo.phase {
 	case saveSaving:
 		return []playerRow{muted(playerMarked(playerMarkNotice, m.text("Saving…", "Guardando…")))}
 	case saveAuthorization:
 		rows := []playerRow{muted(playerMarked(playerMarkNotice, m.text("Waiting for Spotify…", "Esperando a Spotify…")))}
 		if m.saveTo.authURL != "" {
+			// El enlace no es una frase: se queda en la caja, recortado al ancho.
 			rows = append(rows, playerRow{text: "  " + m.saveTo.authURL, style: styles.muted})
 		}
 		return rows
 	case saveConfirming:
-		rows := []playerRow{{text: m.removePrompt()}}
+		rows := []playerRow{state(m.removePrompt(), lipgloss.NewStyle())}
 		if m.saveTo.reloading {
 			rows = append(rows, muted(playerMarked(playerMarkNotice, m.text("Reading the playlist again…", "Leyendo la lista otra vez…"))))
 		}
 		return rows
 	case saveScopeOffered:
-		return []playerRow{{text: playerMarked(playerMarkFailure, m.text(
+		return []playerRow{state(playerMarked(playerMarkFailure, m.text(
 			"Spotify needs your approval to change playlists. Enter: authorize again.",
-			"Spotify necesita tu aprobación para cambiar listas. Enter: autorizar otra vez.")), style: styles.failure}}
+			"Spotify necesita tu aprobación para cambiar listas. Enter: autorizar otra vez.")), styles.failure)}
 	}
 	library := m.library
 	switch {
 	case library.notice == libraryNoticeLoadFailed && len(library.playlists) == 0:
-		return []playerRow{{text: m.markError(), style: styles.failure}}
+		return []playerRow{state(m.markError(), styles.failure)}
 	case !library.loadedPlaylists && len(library.playlists) == 0:
 		return []playerRow{muted(m.markLoading())}
 	case len(library.playlists) == 0:
@@ -1298,11 +1620,6 @@ func (m *playerModel) clampSelections() {
 	m.tableSelected = playerIndex(m.tableSelected, len(m.state.Queue))
 	m.library.clamp()
 	m.search.clamp()
-}
-
-func playerStep(value playerPanel, delta int) playerPanel {
-	count := int(playerFocusCount)
-	return playerPanel((int(value) + delta + count) % count)
 }
 
 // playerIndex keeps a selection inside a list; empty lists keep index 0.
@@ -1440,21 +1757,30 @@ func playerElapsed(ms int64) string {
 	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 
-// playerProgress renders elapsed time, a playhead bar, and total time.
-func playerProgress(position, duration int64, width int) string {
-	start := playerElapsed(max(0, position))
+// playerTime es la línea de tiempo: el transcurrido, el total y lo que queda,
+// con la forma `2:14 / 6:21 (-4:07)`. Sin duración conocida degrada a la forma
+// de siempre, la única que puede afirmar.
+func playerTime(position, duration int64) string {
+	position = max(0, position)
 	if duration <= 0 {
-		return start + " / --:--"
+		return playerElapsed(position) + " / --:--"
+	}
+	position = min(duration, position)
+	return playerElapsed(position) + " / " + playerElapsed(duration) + " (-" + playerElapsed(duration-position) + ")"
+}
+
+// playerBar dibuja la barra de progreso hasta el borde de la caja: lo recorrido
+// en `━`, la cabeza en el glifo de siempre y el resto en `─`, tantas celdas como
+// ancho le den. Por debajo de playerBarMinCells no se dibuja —la fila queda
+// vacía y el tiempo sigue diciendo los tres valores— y sin duración conocida
+// tampoco, porque no hay recorrido que afirmar.
+func playerBar(position, duration int64, width int) string {
+	if width < playerBarMinCells || duration <= 0 {
+		return ""
 	}
 	position = min(duration, max(0, position))
-	end := playerElapsed(duration)
-	cells := min(20, width-lipgloss.Width(start)-lipgloss.Width(end)-2)
-	if cells < 4 {
-		return start + " / " + end
-	}
-	filled := min(cells-1, int(float64(position)/float64(duration)*float64(cells)))
-	bar := strings.Repeat("━", filled) + "╸" + strings.Repeat("─", cells-filled-1)
-	return start + " " + bar + " " + end
+	filled := min(width-1, int(float64(position)/float64(duration)*float64(width)))
+	return strings.Repeat("━", filled) + "╸" + strings.Repeat("─", width-filled-1)
 }
 
 // playerPad fits plain text into exactly width cells.
@@ -1534,13 +1860,16 @@ func (m *playerModel) markUnauthorized() string {
 }
 
 func (m *playerModel) markRestricted() string {
-	return playerMarked(playerMarkFailure, m.text("Playlist contents unavailable. p: play the playlist.",
-		"Contenido de la lista no disponible. p: reproducir la lista."))
+	return playerMarked(playerMarkFailure, m.text("Playlist contents unavailable. Enter: play the playlist.",
+		"Contenido de la lista no disponible. Enter: reproducir la lista."))
 }
 
 type playerRow struct {
 	text  string
 	style lipgloss.Style
+	// state marca una frase de estado de la sesión: si no cabe en su zona se
+	// dibuja una sola vez a todo el ancho, no recortada dentro de la caja.
+	state bool
 }
 
 func playerRowAt(rows []playerRow, i int) playerRow {
@@ -1566,58 +1895,151 @@ func playerRenderRow(row playerRow, width int) string {
 	return row.style.Render(text)
 }
 
+// playerBand elige la forma de la pantalla: la primera banda de la escalera
+// cuyo ancho y alto cumplen manda, así un alto que no llega al umbral de su
+// ancho cae en la forma siguiente y no en la más pobre.
+func playerBand(width, height int) int {
+	switch {
+	case width < playerMinWidth || height < playerMinHeight:
+		return playerBandInsufficient
+	case width >= playerFullWidth && height >= playerFullHeight:
+		return playerBandWide
+	case width >= playerMediumWidth && height >= playerMediumHeight:
+		return playerBandMedium
+	case width >= playerCompactWidth && height >= playerCompactHeight:
+		return playerBandCompact
+	}
+	return playerBandMinimum
+}
+
+// playerBodyMinimum son las filas que la composición necesita para leerse: la
+// tabla conserva encabezado y una pista, o el cuerpo deja de pedir reglas. La
+// banda mínima pide solo su fila de contexto: la tabla entra después, cuando
+// las filas alcanzan para su encabezado (ver playerMinimumTableBody).
+func playerBodyMinimum(band int) int {
+	switch band {
+	case playerBandWide, playerBandMedium:
+		return 5 // Borde, encabezado, regla, una pista y borde.
+	case playerBandCompact:
+		return playerMinBodyRoom
+	}
+	return 1
+}
+
+// playerSizeMessage es la banda insuficiente: una sola fila centrada que nombra
+// el tamaño mínimo y el actual, sin cajas.
+func (m *playerModel) playerSizeMessage(width int) string {
+	format := m.text("Minimum %d×%d · now %d×%d", "Mínimo %d×%d · ahora %d×%d")
+	message := fmt.Sprintf(format, playerMinWidth, playerMinHeight, m.width, m.height)
+	text := playerEllipsis(message, width)
+	left := max(0, (width-lipgloss.Width(text))/2)
+	return strings.Repeat(" ", left) + playerPad(text, width-left)
+}
+
 func (m *playerModel) View() string {
+	m.sixel.damage = ""
 	if m.quit || m.width < 1 || m.height < 1 {
 		return ""
 	}
 	if m.help {
+		m.sixel.forget()
 		return m.helpView()
 	}
 	styles := m.styles()
-	width := m.width
+	width, height := m.width, m.height
+	band := playerBand(width, height)
+	if band == playerBandInsufficient {
+		m.sixel.forget()
+		return m.playerSizeMessage(width)
+	}
 	rule := styles.muted.Render(strings.Repeat("─", width))
 
-	play, status := m.playingRows(width, styles), m.statusRows(width, styles)
-	rules := 3
-	room := m.height - 2 - len(play) - len(status) - rules
-	for room < playerMinBodyRoom && rules > 0 {
-		rules--
-		room = m.height - 2 - len(play) - len(status) - rules
+	play, status := m.playerBoxRows(width, styles), m.statusRows()
+	// Las frases de estado que no caben en su caja ocupan filas reservadas a
+	// todo el ancho, directamente sobre el reproductor.
+	overflow := playerSentenceRows(m.playerOverflowRows(styles), width)
+	// El reparto cede en este orden: la caja del reproductor, la fila de
+	// contexto, las frases de estado y las filas de la tabla. Las reglas también
+	// ceden antes que el cuerpo mínimo. Sin pie, sus filas vuelven a la tabla.
+	rules := 0
+	if len(status) > 0 {
+		rules++
+	}
+	rules++ // La regla del encabezado cede después de la del aviso.
+	room := height - 2 - len(play) - len(status) - len(overflow) - rules
+	for room < playerBodyMinimum(band) && (rules > 0 || len(status) > 0) {
+		if rules > 0 {
+			rules--
+		} else {
+			status = status[:len(status)-1]
+		}
+		room = height - 2 - len(play) - len(status) - len(overflow) - rules
+	}
+	// En la banda mínima la tabla entra antes que el aviso de la sesión: si sus
+	// filas dejan la tabla sin encabezado, el aviso cede. Si tampoco así alcanza
+	// (el caso de 40×12), el cuerpo se queda con su fila de contexto.
+	noticeRows := 0
+	if m.playerNoticeText() != "" {
+		noticeRows = 1
+	}
+	for band == playerBandMinimum && room < playerMinimumTableBody && len(status) > noticeRows {
+		status = status[:len(status)-1]
+		room = height - 2 - len(play) - len(status) - len(overflow) - rules
 	}
 	room = max(0, room)
-	body := m.bodyRows(width, styles, room)
+	body, _ := m.bodyRows(width, styles, room)
 	if len(body) > room {
 		body = body[:room]
 	}
 
-	rows := make([]string, 0, m.height)
+	rows := make([]string, 0, height)
 	rows = append(rows, playerRenderRow(playerRow{text: playerSpread("Pulso", m.statusWord(), width), style: styles.banner}, width))
 	rows = append(rows, playerRenderRow(playerRow{text: m.searchRow(width, styles)}, width))
-	if rules >= 3 {
+	// Encabezado y aviso conservan sus reglas; las cajas se apilan sin divisor.
+	if rules >= 1 && len(body) > 0 {
 		rows = append(rows, rule)
 	}
 	for _, row := range body {
 		rows = append(rows, playerRenderRow(row, width))
 	}
-	// Never stack the region rule on top of a table rule.
-	if rules >= 1 && !playerLastRowIsRule(rows, width) {
-		rows = append(rows, rule)
+	// Las filas que el cuerpo no usa se dibujan en blanco: el reproductor queda
+	// siempre al pie de la ventana, como en la matriz de tamaños.
+	for i := len(body); i < room; i++ {
+		rows = append(rows, playerRenderRow(playerRow{}, width))
 	}
-	for _, row := range play {
+	// El hueco que dejó el pie retirado se dibuja en blanco sobre la caja y
+	// debajo de la frase promovida: el marco llena la ventana y el reproductor
+	// sigue al pie, sin separar la frase de la caja.
+	tail := len(play) + len(status) + len(overflow)
+	if rules >= 2 && len(status) > 0 {
+		tail++
+	}
+	for fill := height - len(rows) - tail; fill > 0; fill-- {
+		rows = append(rows, playerRenderRow(playerRow{}, width))
+	}
+	// La frase promovida va una sola vez, a todo el ancho y pegada a la caja.
+	for _, row := range overflow {
 		rows = append(rows, playerRenderRow(row, width))
 	}
-	if rules >= 2 {
+	// La caja ya viene dibujada y ajustada a la ventana.
+	boxTop := len(rows)
+	rows = append(rows, play...)
+	if rules >= 2 && len(status) > 0 {
 		rows = append(rows, rule)
 	}
 	for _, row := range status {
 		rows = append(rows, playerRenderRow(row, width))
 	}
-	if len(rows) > m.height {
-		rows = rows[:m.height]
-		if len(rows) > 1 && ansi.Strip(rows[len(rows)-1]) == strings.Repeat("─", width) {
-			rows = rows[:len(rows)-1]
-		}
+	if len(rows) > height {
+		rows = rows[:height]
 	}
+	// La imagen viaja en la última línea: se escribe después de todas las filas que
+	// cubre, así ninguna la pinta encima. Una caja que no llegó a la ventana no
+	// tiene dónde dibujarla.
+	if boxTop >= len(rows) {
+		boxTop = -1
+	}
+	rows[len(rows)-1] = m.coverSixelFrame(rows, boxTop)
 	return strings.Join(rows, "\n")
 }
 
@@ -1680,46 +2102,392 @@ func (m *playerModel) profileText() string {
 	return m.text("@user", "@usuario")
 }
 
-func (m *playerModel) playingRows(width int, styles playerStyles) []playerRow {
+// playerBoxBand elige la altura interior por ancho: la banda de la matriz.
+func playerBoxBand(width int) int {
+	switch {
+	case width >= playerWideWidth:
+		return playerBoxWide
+	case width >= playerBoxGutter:
+		return playerBoxCompact
+	}
+	return playerBoxMinimum
+}
+
+// playerBoxInterior recorta la banda cuando la ventana es baja: la caja deja
+// sitio al encabezado y al cuerpo mínimo de la banda antes de crecer.
+func playerBoxInterior(width, height int) int {
+	interior := playerBoxBand(width)
+	if playerBand(width, height) == playerBandCompact {
+		interior = playerBoxCompact
+	}
+	// La banda mínima conserva metadatos y progreso antes de añadir tabla.
+	minimum := playerBodyMinimum(playerBand(width, height))
+	if limit := height - 2 - 1 - minimum - 2; interior > limit {
+		interior = max(3, limit)
+	}
+	return interior
+}
+
+// playerBoxHeight cuenta el borde superior, el interior y el inferior.
+func playerBoxHeight(width, height int) int {
+	if width < playerBoxMinRoom {
+		return 0
+	}
+	return playerBoxInterior(width, height) + 2
+}
+
+// playerArtSlot es la única regla de la ranura de la carátula: dibujarla y
+// pedirla usan la misma, así una ventana estrecha no descarga una imagen que
+// nunca podría pintar. La banda resuelta decide: las bandas amplia y media
+// gastan la carátula grande de catorce por siete celdas y la compacta la pequeña
+// de siete por cuatro; la banda mínima y la insuficiente no gastan ninguna,
+// por muchas filas que una ventana baja deje a la caja. La ranura vacía es la
+// de una caja sin carátula.
+func playerArtSlot(width, height int) artSlot {
+	switch playerBand(width, height) {
+	case playerBandWide, playerBandMedium:
+		return playerArtWide
+	case playerBandCompact:
+		return playerArtCompact
+	}
+	return artSlot{}
+}
+
+// playerBoxLayout reparte las filas interiores de la caja: el título la
+// encabeza, le siguen el artista y el álbum. Sin carátula, el tiempo y la barra
+// usan filas separadas; con ella, comparten la última fila interior de la caja.
+// Las filas que no caben quedan en -1: primero cede la barra, después el
+// tiempo y los metadatos secundarios, conservando siempre el título.
+type playerBoxLayout struct {
+	title, artist, album, time, bar int
+}
+
+func playerBoxLayoutFor(interior int) playerBoxLayout {
+	switch {
+	case interior >= 5:
+		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: 4}
+	case interior == 4:
+		return playerBoxLayout{title: 0, artist: 1, album: 2, time: 3, bar: -1}
+	case interior == 3:
+		return playerBoxLayout{title: 0, artist: 1, album: 2, time: -1, bar: -1}
+	case interior == 2:
+		return playerBoxLayout{title: 0, artist: 1, album: -1, time: -1, bar: -1}
+	}
+	return playerBoxLayout{title: 0, artist: -1, album: -1, time: -1, bar: -1}
+}
+
+// Lo que la caja puede afirmar de la sesión: una pista real, una carga en
+// curso o una sesión caída. Es una sola decisión para la línea de estado y para
+// el interior, así no muestran cosas distintas.
+const (
+	playerBoxLive = iota
+	playerBoxLoading
+	playerBoxDisconnected
+)
+
+func (m *playerModel) playerBoxCondition() int {
+	switch {
+	case !m.loaded:
+		return playerBoxLoading
+	case !m.state.Connected:
+		return playerBoxDisconnected
+	}
+	return playerBoxLive
+}
+
+// playerBoxText devuelve el título, el artista y el álbum que corresponden al
+// estado actual. Un título guardado no sobrevive a una desconexión.
+func (m *playerModel) playerBoxText() (title, artist, album string) {
+	switch m.playerBoxCondition() {
+	case playerBoxLoading:
+		return m.text("Loading", "Cargando"), "", ""
+	case playerBoxDisconnected:
+		return m.text("Disconnected", "Sin conexión"), "", ""
+	}
+	title = playerText(m.state.Track.Title)
+	if title == "" {
+		title = m.text("Nothing playing", "No hay nada en reproducción")
+	}
+	return title, playerText(m.state.Track.Artist), playerText(m.state.Track.Album)
+}
+
+// playerEllipsis recorta con puntos suspensivos, que es lo único que cabe en
+// una celda cuando no queda sitio.
+func playerEllipsis(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if lipgloss.Width(text) <= width {
+		return text
+	}
+	if width == 1 {
+		return "…"
+	}
+	return ansi.Truncate(text, width-1, "") + "…"
+}
+
+// playerBoxState es la línea de estado del borde superior: reproducción,
+// aleatorio, repetición y volumen. El dispositivo remoto usa el hueco disponible
+// del mismo borde, sin quitar espacio a los controles esenciales.
+func (m *playerModel) playerBoxState(width int) string {
 	glyph := "⏸"
-	title := m.text("Nothing playing", "No hay nada en reproducción")
-	if !m.loaded {
-		title = m.text("Loading", "Cargando")
-	} else if !m.state.Connected {
-		title = m.text("Disconnected", "Sin conexión")
-	} else if track := playerText(m.state.Track.Title); track != "" {
-		title = track
+	word := m.text("Paused", "En pausa")
+	switch m.playerBoxCondition() {
+	case playerBoxLoading:
+		word = m.text("Loading", "Cargando")
+	case playerBoxDisconnected:
+		word = m.text("Disconnected", "Sin conexión")
+	default:
+		if strings.EqualFold(strings.TrimSpace(m.state.Status), "playing") {
+			glyph, word = "▶", m.text("Playing", "Reproduciendo")
+		}
 	}
-	if m.loaded && m.state.Connected && strings.EqualFold(strings.TrimSpace(m.state.Status), "playing") {
-		glyph = "▶"
+	shuffle := "⇄ " + m.shuffleMode()
+	repeat := "↻ " + m.repeatMode()
+	volume := playerVolume(m.state.Volume)
+	volumeWord := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), volume)
+	// De la forma más holgada a la más corta: primero se pierden los espacios,
+	// después la palabra del estado y al final la etiqueta del volumen. El
+	// porcentaje suelto sigue siendo alcanzable —en español «Volumen 37%» no cabe
+	// en la banda mínima—, porque el valor del volumen nunca debe desaparecer.
+	options := []string{
+		glyph + " " + word + "  ▸  " + shuffle + "  ▸  " + repeat + "  ▸  " + volumeWord,
+		glyph + " " + word + " ▸ " + shuffle + " ▸ " + repeat + " ▸ " + volumeWord,
+		glyph + " ▸ " + shuffle + " ▸ " + repeat + " ▸ " + volumeWord,
+		glyph + " ▸ " + shuffle + " ▸ " + repeat + fmt.Sprintf(" ▸ %d%%", volume),
 	}
-	// The artist joins the title only when the bar has room for it; below the
-	// narrow breakpoint the bar keeps the title and the volume.
-	if artist := playerText(m.state.Track.Artist); artist != "" && width >= playerNarrowWidth && m.loaded && m.state.Connected {
-		title += " · " + artist
+	device := playerRemoteDevice(m.state.Device)
+	if device != "" && m.playerBoxCondition() == playerBoxLive {
+		label := " · " + m.text("Device ", "Dispositivo ")
+		// Se compactan primero los espacios, sin sacrificar ninguna etiqueta.
+		tight := strings.ReplaceAll(options[1], " ▸ ", " ▸")
+		for _, line := range []string{options[0], options[1], tight} {
+			if full := line + label + device; lipgloss.Width(full) <= width {
+				return full
+			}
+		}
+		for _, line := range options[:2] {
+			room := width - lipgloss.Width(line) - lipgloss.Width(label)
+			if room >= 2 {
+				return line + label + playerEllipsis(device, room)
+			}
+		}
 	}
-	marker := "  "
-	if m.focus == playerFocusPlaying {
-		marker = "> "
+	for _, line := range options {
+		if lipgloss.Width(line) <= width {
+			return line
+		}
 	}
-	if playlist := playerText(m.state.PlaylistContext); m.loaded && m.state.Connected && playlist != "" {
-		title += " · " + m.text("Playlist: ", "Lista: ") + playlist
+	return playerEllipsis(options[len(options)-1], width)
+}
+
+// playerBoxStateStyled conserva el texto y sus espacios; solo estado y volumen
+// usan el primer plano normal del terminal. El dispositivo y los modos siguen
+// atenuados, incluso cuando el encabezado usa su forma abreviada.
+func playerBoxStateStyled(state string, styles playerStyles) string {
+	primary := lipgloss.NewStyle().Bold(true)
+	emphasize := func(text string) string {
+		value := strings.TrimSpace(text)
+		if value == "" {
+			return text
+		}
+		start := strings.Index(text, value)
+		return text[:start] + primary.Render(value) + text[start+len(value):]
 	}
-	line := marker + glyph + " " + title
-	volume := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), playerVolume(m.state.Volume))
-	if width < playerNarrowWidth {
-		return []playerRow{{text: playerSpread(line, volume, width), style: playerLabel}}
+	parts := strings.SplitN(state, "▸", 4)
+	glyph, word, found := strings.Cut(parts[0], " ")
+	parts[0] = primary.Render(glyph)
+	if found {
+		parts[0] += " " + emphasize(word)
 	}
-	modes := "⇄ " + m.shuffleMode() + "  ↻ " + m.repeatMode()
-	rows := []playerRow{{text: playerSpread(line, modes, width), style: playerLabel}}
-	progress := playerProgress(m.playhead(), m.state.Track.DurationMS, width)
-	if album := playerText(m.state.Track.Album); album != "" && width >= 90 {
-		progress = album + "  " + progress
+	for i := 1; i < len(parts); i++ {
+		if i == 3 {
+			volume, remote, hasRemote := strings.Cut(parts[i], " · ")
+			parts[i] = emphasize(volume)
+			if hasRemote {
+				parts[i] += styles.muted.Render(" · " + remote)
+			}
+		} else {
+			parts[i] = styles.muted.Render(parts[i])
+		}
 	}
-	if device := playerRemoteDevice(m.state.Device); device != "" {
-		volume += "  " + m.text("Device ", "Dispositivo ") + device
+	return strings.Join(parts, styles.muted.Render("▸"))
+}
+
+// playerBoxArtLines devuelve las filas de la ranura: la imagen ya decodificada a
+// la medida de esa ranura cuando llegó y, mientras no esté, el bloque de
+// iniciales. El segundo valor dice si las filas ya traen su color, porque la
+// carátula usa 24 bits por celda.
+func (m *playerModel) playerBoxArtLines(slot artSlot) ([]string, bool) {
+	if rows, ok := m.covers.rows(playerText(m.state.Track.URI), slot); ok {
+		return rows, true
 	}
-	rows = append(rows, playerRow{text: playerSpread(progress, volume, width), style: styles.muted})
+	return m.playerBoxArt(slot), false
+}
+
+// coverRequest pide lo que falte para dibujar la carátula de la pista en
+// reproducción. Se llama al llegar un estado, una página o un tamaño, nunca al
+// dibujar: así la primera pintura muestra las iniciales sin esperar la imagen, y
+// una banda que no tiene ranura no descarga ni pregunta nada.
+func (m *playerModel) coverRequest() tea.Cmd {
+	if m.covers == nil || m.quit || m.playerBoxCondition() != playerBoxLive {
+		return nil
+	}
+	if !playerArtSlot(m.width, m.height).ok() {
+		return nil
+	}
+	return m.covers.request(m.ctx, playerText(m.state.Track.URI))
+}
+
+// playerBoxArt devuelve el bloque de iniciales de la carátula: dos letras del
+// título mientras no haya imagen que dibujar. La ranura decide la altura y el
+// ancho de cada fila.
+func (m *playerModel) playerBoxArt(slot artSlot) []string {
+	initials := "♪"
+	if title := playerText(m.state.Track.Title); title != "" {
+		letters := make([]rune, 0, 2)
+		for _, word := range strings.Fields(title) {
+			runes := []rune(word)
+			// Las palabras cortas (“de”, “la”) no aportan inicial.
+			if len(runes) < 3 {
+				continue
+			}
+			letters = append(letters, runes[0])
+			if len(letters) == 2 {
+				break
+			}
+		}
+		if len(letters) == 0 {
+			letters = append(letters, []rune(title)[0])
+		}
+		initials = strings.ToUpper(string(letters))
+	}
+	inner := slot.columns - 2
+	pad := max(0, inner-lipgloss.Width(initials))
+	left := pad / 2
+	middle := strings.Repeat(" ", left) + initials + strings.Repeat(" ", pad-left)
+	blank := "│" + strings.Repeat(" ", inner) + "│"
+	rows := make([]string, 0, slot.rows)
+	for row := 0; row < slot.rows; row++ {
+		switch {
+		case row == 0:
+			rows = append(rows, "┌"+strings.Repeat("─", inner)+"┐")
+		case row == slot.rows-1:
+			rows = append(rows, "└"+strings.Repeat("─", inner)+"┘")
+		case row == slot.rows/2:
+			rows = append(rows, "│"+middle+"│")
+		default:
+			rows = append(rows, blank)
+		}
+	}
+	return rows
+}
+
+// playerBoxRows dibuja la caja completa: la línea de estado en el borde
+// superior, el interior y el borde inferior. Cada fila mide exactamente width.
+func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
+	if width < playerBoxMinRoom {
+		return nil
+	}
+	interior := playerBoxInterior(width, m.height)
+	inner := width - 2
+	edge := styles.muted
+	rows := make([]string, 0, interior+2)
+
+	state := m.playerBoxState(max(1, inner-4))
+	// El marco conserva su gris sin envolver ni recolorear los valores primarios.
+	border := edge.Render("─ ") + playerBoxStateStyled(state, styles) + edge.Render(" ")
+	border += edge.Render(strings.Repeat("─", max(0, inner-lipgloss.Width(border))))
+	rows = append(rows, edge.Render("┌")+playerFit(border, inner)+edge.Render("┐"))
+
+	slot := playerArtSlot(width, m.height)
+	hasArt := slot.ok() && m.playerBoxCondition() == playerBoxLive
+	art := []string{}
+	artColored := false
+	if hasArt {
+		graphic, available := m.coverSixelArt()
+		if available {
+			_, available = m.coverSixelData(graphic)
+		}
+		// Solo se reserva la ranura vacía cuando la imagen puede codificarse.
+		// Si falla, se conserva el respaldo habitual de bloques o iniciales.
+		if !available {
+			art, artColored = m.playerBoxArtLines(slot)
+		}
+	}
+	left := "  "
+	if hasArt {
+		left = "  " + strings.Repeat(" ", slot.columns) + "  "
+	}
+	textWidth := max(1, inner-lipgloss.Width(left)-2)
+	// La barra no deja margen derecho: ocupa todas las celdas que quedan hasta el
+	// borde interior de la caja, que es lo que pidió S2.
+	barWidth := max(1, inner-lipgloss.Width(left))
+
+	title, artist, album := m.playerBoxText()
+	layout := playerBoxLayoutFor(interior)
+	if hasArt {
+		layout.title = playerArtFirstRow + (slot.rows-3)/2
+		layout.artist, layout.album = layout.title+1, layout.title+2
+		layout.time, layout.bar = interior-1, -1
+	}
+	// Una caja que no está viva no afirma nada de la sesión, y el tiempo es
+	// parte de esa afirmación: el total en cero y la posición en cero, para que
+	// la línea no deje una última posición junto a un total que ya no existe.
+	var position, duration int64
+	if m.playerBoxCondition() == playerBoxLive {
+		position, duration = m.playhead(), m.state.Track.DurationMS
+	}
+	progress := lipgloss.NewStyle().Bold(true).Render(playerTime(position, duration))
+	bar := playerBar(position, duration, barWidth)
+
+	if hasArt {
+		progress += "  " + styles.muted.Render(playerBar(position, duration, inner-2-lipgloss.Width(progress)-2))
+	}
+
+	// Los metadatos se centran en la imagen; el progreso recupera su margen.
+	for row := 0; row < interior; row++ {
+		text, style := "", lipgloss.Style{}
+		switch row {
+		case layout.title:
+			text, style = title, styles.accent
+		case layout.artist:
+			text, style = artist, styles.muted
+		case layout.album:
+			text, style = album, styles.muted
+		case layout.time:
+			text = progress
+		case layout.bar:
+			text, style = bar, styles.muted
+		}
+		line := left
+		if hasArt && row >= playerArtFirstRow+slot.rows {
+			line = "  "
+		}
+		if hasArt && row-playerArtFirstRow >= 0 && row-playerArtFirstRow < len(art) {
+			// La carátula trae su color de 24 bits por celda; las iniciales van
+			// con el color atenuado del tema.
+			cell := art[row-playerArtFirstRow]
+			if !artColored {
+				cell = styles.muted.Render(cell)
+			}
+			line = "  " + cell + "  "
+		} // Solo la barra usa el ancho completo: las líneas de texto dejan el
+		// margen derecho que las separa del borde.
+		rowWidth := textWidth
+		if hasArt && row >= playerArtFirstRow+slot.rows {
+			rowWidth = max(1, inner-lipgloss.Width(line)-2)
+		}
+		if hasArt && row == layout.time {
+			rowWidth = max(1, inner-lipgloss.Width(line))
+		}
+		if row == layout.bar {
+			rowWidth = barWidth
+		}
+		line += playerPad(style.Render(playerEllipsis(text, rowWidth)), rowWidth)
+		rows = append(rows, edge.Render("│")+playerPad(line, inner)+edge.Render("│"))
+	}
+	rows = append(rows, edge.Render("└")+edge.Render(strings.Repeat("─", inner))+edge.Render("┘"))
 	return rows
 }
 
@@ -1762,9 +2530,17 @@ func (m *playerModel) repeatMode() string {
 	}
 }
 
-func (m *playerModel) statusRows(width int, styles playerStyles) []playerRow {
+// playerNoticeText es el aviso de la sesión: la única fila que queda bajo la caja
+// del reproductor, y la última que cede antes de quedarse sin sitio. Hay un solo
+// aviso de acción: el resultado más nuevo reemplaza al anterior, así que un
+// guardado descarta el aviso de descubrir y un descubrimiento que llega después
+// se dibuja sobre el de guardado, que queda intacto mientras no haya resultado.
+func (m *playerModel) playerNoticeText() string {
 	notice := playerText(m.state.Notice)
 	if text := m.saveNoticeText(); text != "" {
+		notice = text
+	}
+	if text := m.discoverNoticeText(); text != "" {
 		notice = text
 	}
 	switch m.state.PlaylistShuffle {
@@ -1783,183 +2559,311 @@ func (m *playerModel) statusRows(width int, styles playerStyles) []playerRow {
 	if m.saved {
 		notice = m.text("Preferences saved.", "Preferencias guardadas.")
 	}
-	var rows []playerRow
-	if notice != "" {
-		rows = append(rows, playerRow{text: notice})
-	}
-	hints := m.hintRows(width)
-	if budget := m.hintBudget(width, styles, len(rows)); len(hints) > budget {
-		hints = hints[:budget]
-	}
-	for _, hint := range hints {
-		rows = append(rows, playerRow{text: hint, style: styles.muted})
-	}
-	return rows
+	return notice
 }
 
-// hintBudget keeps the footer inside the window: the frame, the playing bar,
-// any notice row and one content row come first. One footer row is always kept
-// so the keys stay discoverable.
-func (m *playerModel) hintBudget(width int, styles playerStyles, noticeRows int) int {
-	fixed := 2 + len(m.playingRows(width, styles)) + noticeRows
-	return max(1, m.height-fixed-1)
+// statusRows es la única fila que queda bajo la caja del reproductor: el aviso
+// de la sesión. La línea de pistas del pie se retiró en E3 y `?` es la única
+// referencia de teclas.
+func (m *playerModel) statusRows() []playerRow {
+	if notice := m.playerNoticeText(); notice != "" {
+		return []playerRow{{text: notice}}
+	}
+	return nil
 }
 
-// playerHint is one footer binding: the key as it is pressed and the localized
-// action it performs. Labels stay one word so a pair parses as `Key label`.
-type playerHint struct {
-	key   string
-	label string
+// quitApp sale de la aplicación: `q` sin campo de texto y `Ctrl+C` siempre.
+func (m *playerModel) quitApp() tea.Cmd {
+	m.quit = true
+	// Salir deja sin efecto el `d` que quedó en vuelo; la carátula gráfica no
+	// necesita nada: su escritura corre en este mismo hilo y ve `quit` antes de
+	// escribir.
+	m.invalidateDiscover()
+	m.cancel()
+	return tea.Quit
 }
 
-// playerHintLines wraps bindings into sqlterm's flat footer shape: one leading
-// space, `Key label` pairs, two spaces between pairs and one trailing space.
-// Narrow windows wrap onto another row of the same shape instead of falling
-// back to shortened labels.
-func playerHintLines(hints []playerHint, width int) []string {
-	if width <= 0 || len(hints) == 0 {
+// backToTable es el único trabajo de Esc: vuelve a la tabla y, si la tabla
+// muestra resultados, los cancela y devuelve la lista que había debajo. Nunca
+// sale de la aplicación y nunca cierra la lista abierta; para eso está `c`.
+func (m *playerModel) backToTable() {
+	if m.search.active {
+		m.search.close()
+	}
+	m.focus = playerFocusTable
+}
+
+// showQueue devuelve la tabla a la cola: cierra la búsqueda mostrada y la lista
+// abierta, que es lo único que decide qué dibuja la tabla.
+func (m *playerModel) showQueue() {
+	m.search.close()
+	m.library.closePlaylist()
+	m.focus = playerFocusTable
+}
+
+// closePlaylist devuelve la tabla a la cola: olvida la lista abierta con sus
+// filas y cancela la página que estuviera en camino. El aviso de la propia
+// biblioteca, que llega antes de abrir nada, se conserva.
+func (l *libraryState) closePlaylist() {
+	if l == nil {
+		return
+	}
+	l.stopWork()
+	if l.loadedTracks {
+		l.notice, l.err = libraryNoticeNone, nil
+	}
+	l.playlist, l.tracks = libraryPlaylist{}, nil
+	l.trackTotal, l.trackMore, l.trackOffset = 0, false, 0
+	l.tableSelected, l.loadingTracks, l.loadedTracks, l.restricted = 0, false, false, false
+}
+
+func (m *playerModel) bodyRows(width int, styles playerStyles, room int) ([]playerRow, []playerRow) {
+	if room <= 0 || width <= 0 {
+		return nil, nil
+	}
+	switch playerBand(width, m.height) {
+	case playerBandWide, playerBandMedium:
+		return m.zoneRows(width, styles, room, playerBand(width, m.height) == playerBandWide)
+	case playerBandCompact:
+		return m.stackedRows(width, styles, room), nil
+	}
+	// La banda mínima: la fila que nombra la biblioteca y, cuando las filas
+	// alcanzan para el encabezado de la tabla y su regla, la tabla también.
+	rows := []playerRow{{text: m.librarySwitcher(width), style: styles.label}}
+	if room < playerMinimumTableBody {
+		return rows, nil
+	}
+	return append(rows, m.tableZoneRows(width, styles, room-1)...), nil
+}
+
+// playerZoneWidths reparte el ancho de la banda entre las cajas: la biblioteca
+// tiene ancho fijo, la cola también cuando existe, y la tabla se queda el resto.
+func playerZoneWidths(width int, queue bool) (library, table, upcoming int) {
+	library = playerLibraryMid
+	if queue {
+		library, upcoming = playerLibraryZone, playerQueueZone
+	}
+	table = width - library - playerZoneGap
+	if queue {
+		table -= upcoming + playerZoneGap
+	}
+	return library, table, upcoming
+}
+
+// zoneRows es la composición de cajas de las bandas amplia y media: la
+// biblioteca a la izquierda, la tabla flexible y, solo en la banda amplia, la
+// cola con su bloque de contexto. Las tres cajas comparten alto y cada fila
+// mide exactamente width, así que solo la tabla cede filas. Devuelve además las
+// frases de estado que no caben en su caja y se dibujan a todo el ancho.
+func (m *playerModel) zoneRows(width int, styles playerStyles, room int, queue bool) ([]playerRow, []playerRow) {
+	libraryWidth, tableWidth, queueWidth := playerZoneWidths(width, queue)
+	if room < 2 || tableWidth < playerZoneMinTable {
+		return nil, nil
+	}
+	libraryInterior := libraryWidth - 2
+	libraryContent, overflow := playerZoneState(m.libraryRows(styles, libraryInterior), libraryInterior)
+	tableInterior := tableWidth - 2
+	tableContent, sentences := playerZoneState(m.tableZoneRows(tableInterior, styles, room-2), tableInterior)
+	library := playerZoneRows(libraryWidth, room, m.text("LIBRARY", "BIBLIOTECA"),
+		m.zoneEdge(playerFocusSidebar, styles), m.zoneEdge(playerFocusSidebar, styles), libraryContent)
+	table := playerZoneRows(tableWidth, room, m.mainTitle(),
+		m.zoneEdge(playerFocusTable, styles), m.zoneEdge(playerFocusTable, styles), tableContent)
+	var upcoming []string
+	if queue {
+		upcoming = playerZoneRows(queueWidth, room, m.text("UP NEXT", "A CONTINUACIÓN"),
+			m.queueEdge(styles), m.queueEdge(styles), m.queueRows(queueWidth-2, styles, room-2))
+	}
+	gap := strings.Repeat(" ", playerZoneGap)
+	rows := make([]playerRow, 0, room)
+	for i := 0; i < room; i++ {
+		line := library[i] + gap + table[i]
+		if queue {
+			line += gap + upcoming[i]
+		}
+		rows = append(rows, playerRow{text: line})
+	}
+	return rows, append(overflow, sentences...)
+}
+
+// playerZoneState separa las frases de estado de una zona: las que caben se
+// quedan dentro y las que no se promueven a la fila a todo el ancho. La
+// decisión lee la marca de estado de la fila, nunca su texto: cualquier frase de
+// sesión que no quepa se promueve, empiece con el glifo que empiece. La caja
+// conserva la marca corta de las frases que la traen.
+func playerZoneState(rows []playerRow, interior int) ([]playerRow, []playerRow) {
+	kept := make([]playerRow, 0, len(rows))
+	var overflow []playerRow
+	for _, row := range rows {
+		if !row.state || lipgloss.Width(row.text) <= interior {
+			kept = append(kept, row)
+			continue
+		}
+		overflow = append(overflow, row)
+		kept = append(kept, playerRow{text: playerStateMark(row.text), style: row.style, state: true})
+	}
+	return kept, overflow
+}
+
+// playerStateMark es la marca con la que empieza una frase de estado, o nada
+// cuando la fila no trae una. Solo decora la fila que queda en la zona: no
+// decide si la frase se promueve.
+func playerStateMark(text string) string {
+	for _, mark := range []string{playerMarkLoading, playerMarkEmpty, playerMarkFailure, playerMarkNotice} {
+		if strings.HasPrefix(text, mark+" ") {
+			return mark
+		}
+	}
+	return ""
+}
+
+// playerOverflowRows son las frases de estado que no caben en su caja. Se
+// calculan antes del reparto porque su fila a todo el ancho va reservada.
+func (m *playerModel) playerOverflowRows(styles playerStyles) []playerRow {
+	band := playerBand(m.width, m.height)
+	if band != playerBandWide && band != playerBandMedium {
 		return nil
 	}
-	lines := make([]string, 0, len(hints))
+	library, table, _ := playerZoneWidths(m.width, band == playerBandWide)
+	libraryInterior, tableInterior := library-2, table-2
+	_, overflow := playerZoneState(m.libraryRows(styles, libraryInterior), libraryInterior)
+	_, sentences := playerZoneState(m.tableRows(tableInterior, styles, 0), tableInterior)
+	return append(overflow, sentences...)
+}
+
+// playerSentenceRows dibuja las frases promovidas a todo el ancho, envueltas en
+// varias filas cuando siguen sin caber. Cada fila mide exactamente width.
+func playerSentenceRows(rows []playerRow, width int) []playerRow {
+	var lines []playerRow
+	for _, row := range rows {
+		for _, line := range playerWrap(row.text, width) {
+			lines = append(lines, playerRow{text: line, style: row.style})
+		}
+	}
+	return lines
+}
+
+// playerWrap corta una frase por palabras dentro del ancho; una palabra más
+// larga que la ventana se parte para no perder ninguna letra.
+func playerWrap(text string, width int) []string {
+	if width <= 0 {
+		return nil
+	}
+	var lines []string
 	line := ""
 	flush := func() {
 		if line != "" {
-			lines = append(lines, line+" ")
+			lines = append(lines, line)
 			line = ""
 		}
 	}
-	for _, hint := range hints {
-		item := hint.key + " " + hint.label
-		if line == "" {
-			line = " " + item
-			continue
+	for _, word := range strings.Fields(text) {
+		switch {
+		case line == "":
+			line = word
+		case lipgloss.Width(line)+1+lipgloss.Width(word) <= width:
+			line += " " + word
+		default:
+			flush()
+			line = word
 		}
-		// A pair that cannot fit even alone stays on its own row and is
-		// truncated by the row renderer, never split across rows.
-		if lipgloss.Width(line)+2+lipgloss.Width(item)+1 <= width {
-			line += "  " + item
-			continue
+		for lipgloss.Width(line) > width {
+			head := ansi.Truncate(line, width, "")
+			lines = append(lines, head)
+			line = strings.TrimSpace(strings.TrimPrefix(line, head))
 		}
-		flush()
-		line = " " + item
 	}
 	flush()
 	return lines
 }
 
-// hintPairs follows the focused panel and never advertises a key that does
-// nothing there. Shuffle and repeat work from every panel but the text field,
-// so only the playing bar advertises the seek arrows.
-func (m *playerModel) hintPairs() []playerHint {
-	if m.focus == playerFocusSearch {
-		return []playerHint{
-			{"Enter", m.text("search", "buscar")},
-			{"Esc", m.text("leave", "salir")},
-			{"Backspace", m.text("delete", "borrar")},
-			{"F1", m.text("help", "ayuda")},
-			{"F2", m.text("language", "idioma")},
-			{"F3", m.text("theme", "tema")},
-		}
-	}
-	// El selector de lista sustituye al pie mientras está abierto.
-	if m.saveTo.phase != saveIdle {
-		hints := make([]playerHint, 0, 4)
-		switch m.saveTo.phase {
-		case saveChoosing:
-			hints = append(hints,
-				playerHint{"↑↓/jk", m.text("playlist", "lista")},
-				playerHint{"Enter", m.text("save", "guardar")})
-		case saveConfirming:
-			hints = append(hints, playerHint{"Enter", m.text("remove", "quitar")})
-		case saveScopeOffered:
-			hints = append(hints, playerHint{"Enter", m.text("authorize", "autorizar")})
-		}
-		return append(hints,
-			playerHint{"Esc", m.text("cancel", "cancelar")},
-			playerHint{"F1", m.text("help", "ayuda")})
-	}
-	hints := []playerHint{{"Tab", m.text("focus", "panel")}}
-	switch m.focus {
-	case playerFocusSidebar:
-		hints = append(hints,
-			playerHint{"↑↓/jk", m.text("library", "biblioteca")},
-			playerHint{"Enter", m.text("open", "abrir")},
-			playerHint{"Space", m.text("play/pause", "pausa")},
-			playerHint{"s", m.text("shuffle", "aleatorio")},
-			playerHint{"r", m.text("repeat", "repetir")},
-			playerHint{"+/-", m.text("volume", "volumen")},
-			playerHint{"/", m.text("search", "buscar")})
-	case playerFocusPlaying:
-		hints = append(hints,
-			playerHint{"Space", m.text("play/pause", "pausa")},
-			playerHint{"←→", m.text("seek", "salto")},
-			playerHint{"n/p", m.text("track", "pista")},
-			playerHint{"s", m.text("shuffle", "aleatorio")},
-			playerHint{"r", m.text("repeat", "repetir")},
-			playerHint{"+/-", m.text("volume", "volumen")},
-			playerHint{"/", m.text("search", "buscar")},
-			playerHint{"l", m.text("library", "biblioteca")})
-	default:
-		hints = append(hints,
-			playerHint{"↑↓/jk", m.text("move", "mover")},
-			playerHint{"Enter", m.text("play", "reproducir")},
-			playerHint{"Space", m.text("play/pause", "pausa")},
-			playerHint{"s", m.text("shuffle", "aleatorio")},
-			playerHint{"r", m.text("repeat", "repetir")},
-			playerHint{"+/-", m.text("volume", "volumen")},
-			playerHint{"/", m.text("search", "buscar")},
-			playerHint{"l", m.text("library", "biblioteca")})
-	}
-	if m.saveAvailable() {
-		hints = append(hints, playerHint{"a", m.text("save", "guardar")})
-	}
-	if m.removeAvailable() {
-		hints = append(hints, playerHint{"x", m.text("remove", "quitar")})
-	}
-	if m.playlistShuffleURI() != "" {
-		hints = append(hints, playerHint{"S", m.text("shuffle-list", "mezclar-lista")})
-	}
-	return append(hints,
-		playerHint{"F1", m.text("help", "ayuda")},
-		playerHint{"F2", m.text("language", "idioma")},
-		playerHint{"F3", m.text("theme", "tema")},
-		playerHint{"q", m.text("quit", "salir")},
-		playerHint{"Esc", m.text("back/quit", "volver/salir")})
-}
-
-// hintRows is the footer: the focused panel's pairs in the shared flat format.
-func (m *playerModel) hintRows(width int) []string {
-	return playerHintLines(m.hintPairs(), width)
-}
-
-func (m *playerModel) bodyRows(width int, styles playerStyles, room int) []playerRow {
-	if room <= 0 || width <= 0 {
+// playerZoneRows dibuja una caja de zona: el título vive en el borde superior,
+// las filas que no caben se recortan y la caja devuelve exactamente height
+// filas de exactamente width celdas.
+func playerZoneRows(width, height int, title string, edge, heading lipgloss.Style, rows []playerRow) []string {
+	if width < 2 || height < 2 {
 		return nil
 	}
-	if width >= playerWideWidth && m.height >= playerWideHeight {
-		return m.columnRows(width, styles, room)
+	inner := width - 2
+	label := "─ " + playerEllipsis(title, max(0, inner-3)) + " "
+	label += strings.Repeat("─", max(0, inner-lipgloss.Width(label)))
+	label = playerFit(label, inner)
+	lines := make([]string, 0, height)
+	lines = append(lines, edge.Render("┌")+heading.Render(label)+edge.Render("┐"))
+	for i := 0; i < height-2; i++ {
+		lines = append(lines, edge.Render("│")+playerCell(playerRowAt(rows, i), inner)+edge.Render("│"))
 	}
-	return m.stackedRows(width, styles, room)
+	lines = append(lines, edge.Render("└")+edge.Render(strings.Repeat("─", inner))+edge.Render("┘"))
+	return lines
 }
 
-// columnRows is the three-region layout: sidebar, a column rule, and the table.
-func (m *playerModel) columnRows(width int, styles playerStyles, room int) []playerRow {
-	sidebarWidth := min(32, max(26, width/4))
-	mainWidth := width - sidebarWidth - 1
-	if mainWidth < 1 {
+// zoneEdge acentúa el borde de la zona que tiene el foco y apaga las demás.
+func (m *playerModel) zoneEdge(panel playerPanel, styles playerStyles) lipgloss.Style {
+	if m.focus == panel {
+		return styles.accent
+	}
+	return styles.muted
+}
+
+// queueEdge acentúa la cola cuando es el contenido de la tabla con el foco: no
+// hay lista abierta, ni búsqueda, ni selector de guardado por delante.
+func (m *playerModel) queueEdge(styles playerStyles) lipgloss.Style {
+	if m.focus == playerFocusTable && m.saveTo.phase == saveIdle && !m.search.active && !m.library.open() {
+		return styles.accent
+	}
+	return styles.muted
+}
+
+// queueRows es el interior de la caja A CONTINUACIÓN: las pistas que siguen,
+// cada una con su artista en la fila de abajo, y el bloque de contexto anclado
+// al fondo de la caja.
+func (m *playerModel) queueRows(width int, styles playerStyles, room int) []playerRow {
+	if width <= 0 || room <= 0 {
 		return nil
 	}
-	side, main := m.sidebarRows(styles, sidebarWidth), m.mainRows(mainWidth, styles, room)
-	separator := styles.muted.Render("│")
+	context := []playerRow{
+		{text: m.text("CONTEXT", "CONTEXTO"), style: styles.label},
+		{text: m.queuePlaylist(), style: styles.muted},
+		{text: "⇄ " + m.shuffleMode() + " · ↻ " + m.repeatMode(), style: styles.muted},
+	}
+	if len(context) > room {
+		context = context[:room]
+	}
 	rows := make([]playerRow, 0, room)
-	for i := 0; i < room; i++ {
-		left := playerCell(playerRowAt(side, i), sidebarWidth)
-		rows = append(rows, playerRow{text: left + separator + playerCell(playerRowAt(main, i), mainWidth)})
+	if state, ok := m.queueStateRow(styles); ok {
+		rows = append(rows, state)
+	} else {
+		for i, track := range m.state.Queue {
+			if len(rows)+2+len(context) > room {
+				break
+			}
+			rows = append(rows, playerRow{text: fmt.Sprintf("%d ", i+1) + playerText(track.Title)})
+			rows = append(rows, playerRow{text: "  " + playerText(track.Artist), style: styles.muted})
+		}
 	}
-	return rows
+	for len(rows)+len(context) < room {
+		rows = append(rows, playerRow{})
+	}
+	return append(rows, context...)
 }
 
-// stackedRows is the breakpoint layout: one library switcher row above the table.
+// queuePlaylist nombra la lista que suena: la que informa Soloist y, cuando no
+// hay ninguna, la lista abierta en la biblioteca.
+func (m *playerModel) queuePlaylist() string {
+	if m.loaded && m.state.Connected {
+		if name := playerText(m.state.PlaylistContext); name != "" {
+			return name
+		}
+	}
+	if m.library.open() {
+		if name := playerText(m.library.playlist.Name); name != "" {
+			return name
+		}
+	}
+	return m.text("No playlist", "Sin lista")
+}
+
+// stackedRows is the compact breakpoint layout: one library switcher row above
+// the table.
 func (m *playerModel) stackedRows(width int, styles playerStyles, room int) []playerRow {
 	rows := []playerRow{{text: m.librarySwitcher(width), style: styles.label}}
 	return append(rows, m.mainRows(width, styles, max(1, room-1))...)
@@ -1989,20 +2893,31 @@ func (m *playerModel) librarySelection() string {
 }
 
 // librarySwitcher is the stacked one-line sidebar: it names the current
-// selection and the key that changes it.
+// selection and the zone key that changes it.
 func (m *playerModel) librarySwitcher(width int) string {
 	left := m.text("LIBRARY: ", "BIBLIOTECA: ") + m.librarySelection()
-	change := m.text("Tab: library", "Tab: biblioteca")
+	change := m.text("l library", "l biblioteca")
 	if width < playerSwitcherKey {
-		change = "Tab"
+		change = "l"
 	}
 	return playerSpread(left, change, width)
 }
 
-// sidebarRows lists playlists and ends in the state rows, so the panel is never
-// blank: loading, empty, error and unauthorized each read differently.
+// sidebarRows lista una barra lateral que ninguna banda dibuja ya: solo la usan
+// las pruebas, como fuente del título, de las filas de listas y de las filas de
+// estado. La banda compacta no la usa: dibuja su selector con librarySwitcher, y
+// libraryRows alimenta únicamente la caja de biblioteca de las bandas amplia y
+// media.
 func (m *playerModel) sidebarRows(styles playerStyles, width int) []playerRow {
 	rows := []playerRow{{text: m.text("LIBRARY", "BIBLIOTECA"), style: styles.label}}
+	return append(rows, m.libraryRows(styles, width)...)
+}
+
+// libraryRows lists playlists and ends in the state rows: loading, empty, error
+// and unauthorized each read differently. La caja escribe el título en su
+// borde, así que éstas son sus únicas filas interiores.
+func (m *playerModel) libraryRows(styles playerStyles, width int) []playerRow {
+	var rows []playerRow
 	library := m.library
 	for i, playlist := range library.playlists {
 		marker, style := "  ", lipgloss.NewStyle()
@@ -2026,30 +2941,36 @@ func (m *playerModel) sidebarRows(styles playerStyles, width int) []playerRow {
 }
 
 // libraryStateRows explains an unavailable library with the same localized
-// sentence the other panels use for that concept.
+// sentence the other panels use for that concept. Cada fila es una frase de
+// estado: la caja la dibuja entera o la promueve a todo el ancho.
 func (m *playerModel) libraryStateRows(styles playerStyles) []playerRow {
 	library := m.library
-	muted := func(text string) playerRow { return playerRow{text: text, style: styles.muted} }
+	state := func(text string, style lipgloss.Style) playerRow {
+		return playerRow{text: text, style: style, state: true}
+	}
+	muted := func(text string) playerRow { return state(text, styles.muted) }
 	switch {
 	case library.canAuthorize():
 		switch {
 		case library.authURL != "":
+			// El enlace es un dato, no una frase: se queda en la caja, recortado
+			// como hasta ahora, para no mostrar su consulta a todo el ancho.
 			return []playerRow{{text: "  " + library.authURL, style: styles.muted}}
 		case library.authorizing():
 			return []playerRow{muted(playerMarked(playerMarkNotice, m.text("Waiting for Spotify…", "Esperando a Spotify…")))}
 		case library.notice == libraryNoticeAuthFailed:
-			return []playerRow{{text: playerMarked(playerMarkFailure, m.text("Spotify unavailable; playback works. Enter: retry.",
-				"Spotify no disponible; la reproducción funciona. Enter: reintentar.")), style: styles.failure}}
+			return []playerRow{state(playerMarked(playerMarkFailure, m.text("Spotify unavailable; playback works. Enter: retry.",
+				"Spotify no disponible; la reproducción funciona. Enter: reintentar.")), styles.failure)}
 		case library.notice == libraryNoticeClientID:
-			return []playerRow{{text: playerMarked(playerMarkFailure, m.text("Restart Pulso and complete the Spotify step.",
-				"Reinicia Pulso y completa el paso de Spotify.")), style: styles.failure}}
+			return []playerRow{state(playerMarked(playerMarkFailure, m.text("Restart Pulso and complete the Spotify step.",
+				"Reinicia Pulso y completa el paso de Spotify.")), styles.failure)}
 		default:
 			return []playerRow{muted(m.markUnauthorized())}
 		}
 	case library.source == nil:
 		return []playerRow{muted(m.markEmpty())}
 	case library.notice == libraryNoticeLoadFailed && !library.loadedPlaylists:
-		return []playerRow{{text: m.markError(), style: styles.failure}}
+		return []playerRow{state(m.markError(), styles.failure)}
 	case !library.loadedPlaylists && len(library.playlists) == 0:
 		return []playerRow{muted(m.markLoading())}
 	case library.loadedPlaylists && len(library.playlists) == 0:
@@ -2146,12 +3067,22 @@ func (m *playerModel) mainRows(width int, styles playerStyles, room int) []playe
 	if width <= 0 {
 		return nil
 	}
+	rows := []playerRow{{text: m.mainTitle(), style: styles.label}}
+	return append(rows, m.tableZoneRows(width, styles, max(1, room-1))...)
+}
+
+// tableZoneRows son las filas interiores de la caja de la tabla: su encabezado,
+// su propia regla y las pistas que quepan. El nombre de la lista vive en el
+// borde de la caja, así que aquí no se repite.
+func (m *playerModel) tableZoneRows(width int, styles playerStyles, room int) []playerRow {
+	if width <= 0 || room <= 0 {
+		return nil
+	}
 	rows := []playerRow{
-		{text: m.mainTitle(), style: styles.label},
 		{text: m.tableHeader(width), style: playerLabel},
 		{text: strings.Repeat("─", width), style: styles.muted},
 	}
-	return append(rows, m.tableRows(width, styles, max(1, room-3))...)
+	return append(rows, m.tableRows(width, styles, max(0, room-2))...)
 }
 
 func (m *playerModel) tableHeader(width int) string {
@@ -2161,6 +3092,20 @@ func (m *playerModel) tableHeader(width int) string {
 		cells[i] = playerPad(column.label, column.width)
 	}
 	return strings.Join(cells, " ")
+}
+
+// queueStateRow explica por qué la cola no tiene filas que listar: la misma
+// frase en la tabla y en la caja de la cola.
+func (m *playerModel) queueStateRow(styles playerStyles) (playerRow, bool) {
+	switch {
+	case !m.loaded:
+		return playerRow{text: m.markLoading(), style: styles.muted}, true
+	case !m.state.Connected:
+		return playerRow{text: m.text("Queue unavailable", "Cola no disponible"), style: styles.muted}, true
+	case len(m.state.Queue) == 0:
+		return playerRow{text: m.markEmpty(), style: styles.muted}, true
+	}
+	return playerRow{}, false
 }
 
 func (m *playerModel) tableRows(width int, styles playerStyles, room int) []playerRow {
@@ -2173,13 +3118,8 @@ func (m *playerModel) tableRows(width int, styles playerStyles, room int) []play
 	if m.library.open() {
 		return m.libraryTableRows(width, styles, room)
 	}
-	switch {
-	case !m.loaded:
-		return []playerRow{{text: m.markLoading(), style: styles.muted}}
-	case !m.state.Connected:
-		return []playerRow{{text: m.text("Queue unavailable", "Cola no disponible"), style: styles.muted}}
-	case len(m.state.Queue) == 0:
-		return []playerRow{{text: m.markEmpty(), style: styles.muted}}
+	if state, ok := m.queueStateRow(styles); ok {
+		return []playerRow{state}
 	}
 	columns := m.tableColumns(width)
 	start := max(0, m.tableSelected-room+1)
@@ -2195,7 +3135,9 @@ func (m *playerModel) libraryTableRows(width int, styles playerStyles, room int)
 	library := m.library
 	switch {
 	case library.notice == libraryNoticeUnavailable:
-		return []playerRow{{text: m.markRestricted(), style: styles.failure}}
+		// La frase nombra `Enter` y no cabe en todas las cajas: se promueve como
+		// cualquier otra frase de estado.
+		return []playerRow{{text: m.markRestricted(), style: styles.failure, state: true}}
 	case library.notice == libraryNoticeLoadFailed:
 		return []playerRow{{text: m.markError(), style: styles.failure}}
 	case !library.loadedTracks || (library.loadingTracks && len(library.tracks) == 0):

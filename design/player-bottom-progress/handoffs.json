@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-reference.html",
+  "handoffs": {
+    "01-reference.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-28T17:21:10.441Z",
+      "startedAt": "2026-11-28T17:21:24.016Z",
+      "implementedAt": "2026-11-28T22:49:17.123Z",
+      "feature": "odd/tasks/compact-player-focus.md",
+      "note": "Tiempos y barra en la última fila interior: una fila más abajo en amplio/medio, con espacio respecto a la carátula; compacto sin cambios por falta de fila libre. Altura, contraste, carátula y foco intactos. Capturas de fixtures inspeccionadas; suite, race y whitespace pasan. Sin commit."
+    }
+  }
+}

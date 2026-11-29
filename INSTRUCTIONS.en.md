@@ -116,50 +116,75 @@ After the first approval the session is stored and refreshed automatically. You 
 
 ## Daily use
 
-The screen is one workspace:
+The screen is one workspace with three zones and the player at the bottom:
 
 - **Top bar:** search and your Spotify user.
-- **Library:** your playlists.
-- **Table:** tracks of the selected playlist, or search results, with number, title, artist and duration.
-- **Playing bar:** track, artist, album, playlist confirmed by Soloist (when space permits), progress, shuffle, repeat, volume and device.
-- **Footer:** `key action` pairs for the focused panel; `F1` opens help.
+- **Library:** your playlists, with the cursor and the `l` key that brings the focus there.
+- **Table:** tracks of the selected playlist, search results, or the queue, with number, title, artist and duration.
+- **Queue:** in wide windows a third box shows what comes next and the playback context; `c` brings the queue back into the table and gives it the focus.
+- **Player:** a box at the bottom. Its top border carries the state — playing, paused, disconnected —, shuffle, repeat and volume; inside are the cover of the playing track — or a block with its initials when there is no image —, the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together on the final interior row, leaving one blank row below the wide/medium cover and reaching the box's edge without the image indentation. The remote device appears in the top border when space permits, without hiding essential controls. Only the queue context names the playlist.
+
+Upper frames, including headings and horizontal runs, use the theme accent only with focus and muted gray otherwise. The player never takes focus: its entire frame stays gray, without a focused appearance, with `┌┐` and `└┘` corners. Upper panes and player stack directly without an extra rule or blank row; that space returns to the lists.
+
+Focus moves only with the zone keys: `l` goes to the library, `/` to search and `c` to the queue. Inside the workspace `Esc` never quits Pulso: it returns to the table or cancels what has the focus; the wizard, in turn, does quit on `Esc`. There is no focus cycle and no key hint line at the bottom either: every zone has its letter, and `?` opens help, the only key reference, which lists them by scope — global, zones, library, table and search.
+
+The window size decides the shape of the screen; the width conditions are floors and the height decides: when the height misses a band, Pulso uses the next richer shape that does fit, never the poorest. That is why 120×29 uses the medium band and 100×25 the compact one.
+
+| Size | What you see | Player | Cover |
+| --- | --- | --- | --- |
+| width ≥ 120 and height ≥ 30 | library, table and queue with its context | 8 interior rows | yes (12×6) |
+| width ≥ 100 and height ≥ 26, also above 120 columns when the height misses the wide band | library and table; the queue opens with `c` | 8 rows | yes (12×6) |
+| width ≥ 80 and height ≥ 20 | one library row above the table | 5 rows | yes (7×4) |
+| width ≥ 40 and height ≥ 12 | the library row and the player, and the table when the height leaves rows for its header | 6 rows at 40×12; varies with size | no |
+| width < 40 or height < 12 | one message with the minimum size, no frame | — | — |
+
+Current documentation snapshots omit only trailing spaces; an empty line represents one full blank row. Tests restore that padding to the declared width, reject overwide records, independently verify exact Go View dimensions, and compare complete rows byte-for-byte without normalizing visible text, internal alignment or row counts.
+
+Playback status, volume and times use the terminal's normal foreground in bold; the frame, secondary modes, separators and bar remain muted. The player never takes focus. The table is the zone that gives up rows and no row overflows the width. The cover is drawn in two sizes and the resolved band decides which: the wide and medium bands spend twelve columns by six rows and the compact band seven columns by four rows. The cover starts on interior row 0, with title, artist and album vertically centered: rows 1–3 in wide/medium and 0–2 in compact. Time and bar share row 6 in wide/medium and row 4 in compact. The minimum band spends none on artwork, however many rows its cropped box keeps; time and bar stay on separate rows when they fit. In the minimum band the player starts with the interior height for its width and crops it to fit the available rows without losing the bottom border. At 40×12 it retains six interior rows, including metadata and progress. Only the bands with zones, wide and medium, promote a session sentence that does not fit inside its box — a long authorization notice, for example — to the full width; in the compact and minimum bands the notice is an ordinary row and, when it is wider than the window, it is clipped.
 
 `a` opens the playlist chooser for the playing track: `↑` `↓` or `j` `k` choose the playlist, the panel title names the targeted playlist, `Enter` saves and `Esc` cancels. The success notice appears only once Spotify confirmed the playlist, and a failure shows as one row that does not interrupt playback.
 
 `x` asks to remove the highlighted track from the open playlist: the confirmation names the track and the playlist, `Enter` removes it and `Esc` cancels. When Spotify accepts, the notice names the track and the playlist, and the playlist is read again so the row disappears. Playback and the queue are never touched.
 
-`Tab` cycles library, table, search and playing bar. With the search field focused you can type `q`, `s`, `r`, `+` and `-` without triggering shortcuts; `Enter` searches and `Esc` leaves the field.
+When the terminal speaks the Sixel graphics protocol — foot and Windows Terminal do — the cover is drawn with the real image, scaled to the slot in pixels rather than to the number of cells, which is what removes the pixelation; without that protocol, or while the image has not arrived, the box draws the usual half blocks. Detection happens once at start and is a heuristic, so `PULSO_COVER=sixel` forces it and `PULSO_COVER=blocks` turns it off — and skips the startup query in a terminal that never answers. Every view includes the image on its last line, after the rows it covers, with no blocks underneath when encoding succeeds. Only changes to the image, absolute placement, visibility or whole rendered text rows intersecting the image invalidate the screen through Bubble Tea to restore it after the text. Time/bar-only changes below the cover do not clear the screen or repaint artwork rows. Encoded bytes are cached, not assumed delivery: discarding a view does not consume the image. Full repainting for graphic damage increases terminal output; decoded covers remain in memory without a bound until exit. Go fixture visualizations and Bubble Tea byte tests do not prove the visual result on a real terminal; that depends on the terminal's Sixel support. Without valid dimensions at startup, Pulso displays blocks. After a resize, Pulso rescales if Linux reports pixel dimensions for the current grid; without a valid measurement, it uses blocks so the cover cannot hide text.
+
+With the search field focused you can type `q`, `s`, `r`, `+` and `-` without triggering shortcuts; `Enter` searches and `Esc` leaves the field. `q` and `Ctrl+C` quit Pulso: `q` quits while no text field has the focus and `Ctrl+C` always quits.
 
 Quitting Pulso pauses playback. Soloist stays in the background with its pairing so the next launch is instant; stop that process from the system if you want it gone.
 
 ## Shortcuts
 
-| Key | Action |
-| --- | --- |
-| `Tab` / `Shift+Tab` | Change panel |
-| `↑` `↓` / `j` `k` | Move the selection |
-| `Enter` | Open a playlist, search, or play the selection |
-| `Space` | Play or pause |
-| `n` / `p` | Next or previous |
-| `←` `→` | Seek 10 seconds (playing bar) |
-| `s` | Toggle shuffle for current playback |
-| `S` | Start and shuffle the playlist selected in the library or open in the table (not search results) |
-| `a` | Save the playing track to a playlist: `↑` `↓` or `j` `k` choose, `Enter` saves, `Esc` cancels |
-| `x` | Remove the highlighted track from the open playlist: `Enter` confirms, `Esc` cancels |
-| `r` | Repeat: off, context, track |
-| `+` / `-` | Volume |
-| `/` | Search |
-| `l` | Jump to the library |
-| `F1` / `?` | Help with every control |
-| `F2` | English or Spanish |
-| `F3` | Standard, dark or light theme |
-| `q` / `Esc` | Quit |
+Every key does one thing. `?` opens help, the complete reference by scope: it repeats this table and adds the search field's own keys and `s` as a global shuffle key for the current playback.
 
-`F1`, `?`, `Esc` or `q` close help and return to the panel you came from.
+| Scope | Key | Action |
+| --- | --- | --- |
+| Global | `q` / `Ctrl+C` | Quit |
+| Global | `Space` | Play or pause |
+| Global | `n` / `b` | Next or previous track |
+| Global | `+` / `-` | Volume |
+| Global | `←` / `→` | Seek back or forward 10 seconds |
+| Global | `r` | Repeat: off, context, track |
+| Global | `d` | Discover songs similar to the playing track |
+| Global | `F2` / `F3` | Language or theme |
+| Global | `?` | Help: the only key reference |
+| Global | `Esc` | Back to the table or cancel what has the focus |
+| Zone | `l` | Library |
+| Zone | `/` | Search: `q`, `s`, `r`, `+` and `-` are text |
+| Zone | `c` | The table shows the queue and takes the focus; the wide window's column is informative only |
+| Library | `j` / `k`, `Enter` | Move the cursor, open the playlist |
+| Library | `s` | Play the selected playlist shuffled |
+| Table | `j` / `k`, `Enter` | Move the cursor, play the row |
+| Table | `a` / `x` | Save the playing track or remove the highlighted row |
 
-`S` works by playlist URI even when the tracks cannot be listed. Pulso waits for Soloist to accept playback and confirm the playlist context before sending a separate shuffle command. The first track is not guaranteed to be random, and another Spotify client can change the context between confirmation and shuffle. If confirmation does not arrive in time, Pulso does not send shuffle; the playlist may still start playing.
+The arrows `↑` `↓` move the cursor just like `j` `k`. `s` toggles shuffle for the current playback while the focus is outside the library; there it plays the selected playlist shuffled. A restricted playlist, whose tracks Spotify does not hand over, plays with `Enter`.
 
-Pulso does not change Autoplay. If it is enabled and Spotify continues playback after a playlist ends, Spotify chooses the tracks.
+`?` or `Esc` close help and return to the zone you came from.
+
+`s` in the library works by playlist URI even when the tracks cannot be listed. Pulso waits for Soloist to accept playback and confirm the playlist context before sending a separate shuffle command. The first track is not guaranteed to be random, and another Spotify client can change the context between confirmation and shuffle. If confirmation does not arrive in time, Pulso does not send shuffle; the playlist may still start playing.
+
+Pulso does not change Autoplay. Entering a playlist plays it in order and, when it ends, playback continues with what Spotify adds; `s` in the library shuffles the list and, when it runs out, continues the same way. When Autoplay is enabled and Spotify continues playback after a playlist ends, Spotify chooses the tracks.
+
+`d` asks Spotify for songs similar to the playing track and starts one of them, chosen at random, so Spotify continues from there with what it hands over next. It uses the same authorization as search and playlists: no new permission. When this Spotify app no longer has access to recommendations, Pulso explains it in one line — “This Spotify app has no access to recommendations.” — and leaves playback untouched; it neither invents a list nor retries. With no Spotify track playing, the key only says why it cannot.
 
 `a` appears only with a track playing and a Spotify catalog that can write. After `Enter`, Pulso waits for Spotify's answer: when it accepts, it shows “Saved to …” with the playlist name; on failure it shows one row such as “Could not save to …” and playback stays as it was. When Spotify answers that the write permission is missing (for example, a session approved before this action existed), Pulso offers to approve again, opens the browser, shows the approval link and retries the save once. A playlist this account cannot edit, or an approval that does not complete, gets no retry. Spotify's response text is never shown.
 
@@ -234,6 +259,7 @@ Tests use local fixtures and fake transports: no real Spotify requests and no cr
 - Search returns ten results per page and requires paging.
 - The progress bar interpolates between Soloist reports; it can drift by under a second.
 - The first pairing requires the official Spotify app once.
+- The cover uses the Sixel protocol or the half block: Kitty's and iTerm2's protocols are not used, and a terminal that does not declare Sixel at startup stays on half blocks unless `PULSO_COVER` says otherwise.
 
 ## Repository layout
 

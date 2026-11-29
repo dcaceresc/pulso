@@ -116,50 +116,75 @@ Después de la primera aprobación, la sesión queda guardada y se renueva sola.
 
 ## Uso diario
 
-La pantalla es un único espacio de trabajo:
+La pantalla es un único espacio de trabajo con tres zonas y el reproductor al pie:
 
-- **Barra superior:** búsqueda y tu usuario de Spotify.
-- **Biblioteca:** tus listas de reproducción.
-- **Tabla:** canciones de la lista elegida o resultados de búsqueda, con número, título, artista y duración.
-- **Barra de reproducción:** pista, artista, álbum, lista que confirma Soloist (si hay espacio), progreso, aleatorio, repetición, volumen y dispositivo.
-- **Pie:** pares `tecla acción` del panel activo; `F1` abre la ayuda.
+- **Barra superior:** la búsqueda y tu usuario de Spotify.
+- **Biblioteca:** tus listas de reproducción, con el cursor y la letra `l` que lleva el foco ahí.
+- **Tabla:** las canciones de la lista elegida, los resultados de la búsqueda o la cola, con número, título, artista y duración.
+- **Cola:** en las ventanas anchas una tercera caja muestra lo que sigue y el contexto de la reproducción; `c` devuelve la cola a la tabla y le da el foco.
+- **Reproductor:** una caja al pie. Su borde superior lleva el estado —reproduciendo, en pausa, sin conexión—, el aleatorio, la repetición y el volumen; dentro van la carátula de la pista en reproducción —o un bloque con sus iniciales cuando no hay imagen—, el título, el artista, el álbum, el tiempo con la forma `transcurrido / total (restante)` y la barra juntos en la última fila interior, dejando una fila de aire bajo la carátula amplia o media, hasta el borde de la caja sin el margen de la imagen. El dispositivo remoto aparece en el borde superior si cabe, sin quitar los controles esenciales. La lista solo se nombra en el contexto de la cola.
+
+Los marcos superiores, incluidos sus títulos y tramos horizontales, usan el acento del tema solo con foco; sin foco usan el gris atenuado. El reproductor no toma foco: su marco completo sigue gris, sin apariencia de foco, con esquinas `┌┐` y `└┘`. Las cajas superiores y el reproductor se apilan directamente, sin regla ni fila vacía intermedia; ese espacio vuelve a las listas.
+
+El foco se mueve solo con la letra de cada zona: `l` lleva a la biblioteca, `/` a la búsqueda y `c` a la cola. Dentro del espacio de trabajo `Esc` nunca cierra Pulso: vuelve a la tabla o cancela lo enfocado; el asistente, en cambio, sí sale con `Esc`. Tampoco hay ciclo de foco ni línea de pistas al pie: cada zona tiene su tecla y `?` abre la ayuda, la única referencia de teclas, que las enumera por ámbitos —global, zonas, biblioteca, tabla y búsqueda—.
+
+El tamaño de la ventana decide la forma de la pantalla; las condiciones de ancho son pisos y el alto decide: si el alto no alcanza para una banda, Pulso usa la forma siguiente más rica que sí quepa, nunca la más pobre. Por eso 120×29 usa la banda media y 100×25 la compacta.
+
+| Tamaño | Qué se ve | Reproductor | Carátula |
+| --- | --- | --- | --- |
+| ancho ≥ 120 y alto ≥ 30 | biblioteca, tabla y cola con su contexto | 8 filas interiores | sí (12×6) |
+| ancho ≥ 100 y alto ≥ 26, también con más de 120 columnas si el alto no llega a la banda amplia | biblioteca y tabla; la cola se abre con `c` | 8 filas | sí (12×6) |
+| ancho ≥ 80 y alto ≥ 20 | una fila con la biblioteca encima de la tabla | 5 filas | sí (7×4) |
+| ancho ≥ 40 y alto ≥ 12 | la fila de la biblioteca y el reproductor, y la tabla cuando el alto deja filas para su encabezado | 6 filas a 40×12; varía con el tamaño | no |
+| ancho < 40 o alto < 12 | un mensaje con el tamaño mínimo, sin marco | — | — |
+
+Las capturas actuales de la documentación omiten solo los espacios finales de cada fila; una línea vacía representa una fila completa. Sus pruebas reconstruyen ese relleno hasta el ancho declarado, rechazan registros más anchos, comprueban independientemente las dimensiones exactas de la vista Go y comparan las filas completas byte a byte, sin normalizar texto, alineación interior ni número de filas.
+
+Estado de reproducción, volumen y tiempos usan el primer plano normal del terminal en negrita; marco, modos secundarios, separadores y barra permanecen atenuados. El reproductor nunca toma el foco. La tabla es la que cede filas y ninguna fila desborda el ancho. La carátula se dibuja en dos tamaños y la banda resuelta decide cuál: las bandas amplia y media gastan doce columnas por seis filas y la compacta siete columnas por cuatro filas. La carátula empieza en la fila interior 0, con título, artista y álbum centrados verticalmente: filas 1–3 en amplia/media y 0–2 en compacta. Tiempo y barra comparten la fila 6 en las bandas amplia y media, y la 4 en la compacta. La banda mínima no gasta ninguna carátula y conserva tiempo y barra en filas separadas cuando caben, por muchas filas que su caja recortada conserve. En la banda mínima la caja parte de la altura interior que corresponde al ancho y la recorta según el espacio disponible para conservar el borde inferior. A 40×12 conserva seis filas interiores, con metadatos y progreso. Solo las bandas con zonas, la amplia y la media, promueven a todo el ancho una frase de estado que no cabe en su caja —un aviso de autorización largo, por ejemplo—; en la compacta y la mínima el aviso es una fila normal y, si es más ancho que la ventana, se recorta.
 
 `a` abre el selector de lista para guardar la canción que suena: `↑` `↓` o `j` `k` eligen la lista, el título del panel nombra la lista apuntada, `Enter` guarda y `Esc` cancela. El aviso de éxito aparece solo cuando Spotify confirmó la lista, y un fallo se muestra como una línea que no interrumpe la reproducción.
 
 `x` pide quitar de la lista abierta la canción marcada: la confirmación nombra la canción y la lista, `Enter` la quita y `Esc` cancela. Cuando Spotify acepta, el aviso nombra la canción y la lista, y la lista se vuelve a leer para que la fila desaparezca. La reproducción y la cola no se tocan.
 
-`Tab` recorre biblioteca, tabla, búsqueda y barra de reproducción. Con la búsqueda enfocada puedes escribir `q`, `s`, `r`, `+` y `-` sin que se disparen atajos; `Enter` busca y `Esc` sale del campo.
+Cuando el terminal habla el protocolo gráfico Sixel —foot y Windows Terminal lo hacen—, la carátula se dibuja con la imagen real, escalada al tamaño de la ranura en píxeles y no al número de celdas, que es lo que quita el pixelado; sin ese protocolo, o mientras la imagen no llega, la caja dibuja el medio bloque de siempre. La detección se hace una sola vez al arrancar y es una heurística, así que `PULSO_COVER=sixel` la fuerza y `PULSO_COVER=blocks` la apaga —y de paso evita la consulta de arranque en un terminal que no contesta—. Cada vista incluye la imagen en su última línea, después de las filas que ocupa, sin bloques debajo cuando la codificación funciona. Solo los cambios de imagen, posición absoluta, visibilidad o filas completas de texto que cubre la imagen invalidan la pantalla mediante Bubble Tea para reponerla después del texto. Los cambios de tiempo o barra por debajo de la carátula no limpian la pantalla ni repintan las filas de la imagen. Se guardan los bytes codificados, no una supuesta entrega: descartar una vista no consume la imagen. El repintado completo cuando hay daño gráfico aumenta la salida al terminal; las carátulas decodificadas siguen en memoria sin límite hasta cerrar la aplicación. Las visualizaciones de fixtures Go y las pruebas de bytes de Bubble Tea no demuestran el resultado visual en un terminal real; este depende del soporte Sixel del terminal. Sin dimensiones válidas al arrancar, Pulso muestra bloques. Al cambiar el tamaño, Pulso vuelve a calcular la escala si Linux informa las dimensiones en píxeles de la cuadrícula actual; sin una medida válida, usa bloques para no tapar el texto.
+
+Con la búsqueda enfocada puedes escribir `q`, `s`, `r`, `+` y `-` sin que se disparen atajos; `Enter` busca y `Esc` sale del campo. `q` y `Ctrl+C` cierran Pulso: `q` sale cuando ningún campo de texto tiene el foco y `Ctrl+C` sale siempre.
 
 Al cerrar Pulso, la reproducción se pausa. Soloist sigue en segundo plano con su emparejamiento para que el siguiente arranque sea inmediato; si quieres detener el proceso, termínalo desde el sistema.
 
 ## Atajos
 
-| Tecla | Acción |
-| --- | --- |
-| `Tab` / `Shift+Tab` | Cambiar de panel |
-| `↑` `↓` / `j` `k` | Mover la selección |
-| `Enter` | Abrir una lista, buscar o reproducir la selección |
-| `Espacio` | Reproducir o pausar |
-| `n` / `p` | Siguiente o anterior |
-| `←` `→` | Retroceder o avanzar 10 segundos (barra de reproducción) |
-| `s` | Alternar el aleatorio de la reproducción actual |
-| `S` | Iniciar en aleatorio la lista seleccionada en la biblioteca o abierta en la tabla (no en resultados de búsqueda) |
-| `a` | Guardar la canción en reproducción en una lista: `↑` `↓` o `j` `k` eligen, `Enter` guarda, `Esc` cancela |
-| `x` | Quitar de la lista abierta la canción marcada: `Enter` confirma, `Esc` cancela |
-| `r` | Repetición: desactivada, lista, canción |
-| `+` / `-` | Volumen |
-| `/` | Buscar |
-| `l` | Ir a la biblioteca |
-| `F1` / `?` | Ayuda con todos los controles |
-| `F2` | Inglés o español |
-| `F3` | Tema estándar, oscuro o claro |
-| `q` / `Esc` | Salir |
+Cada tecla hace una sola cosa. `?` abre la ayuda, la referencia completa por ámbitos: repite esta tabla y añade las teclas del campo de búsqueda y `s` como aleatorio global de la reproducción.
 
-`F1`, `?`, `Esc` o `q` cierran la ayuda y vuelven al panel donde estabas.
+| Ámbito | Tecla | Acción |
+| --- | --- | --- |
+| Global | `q` / `Ctrl+C` | Salir |
+| Global | `Space` | Reproducir o pausar |
+| Global | `n` / `b` | Pista siguiente o anterior |
+| Global | `+` / `-` | Volumen |
+| Global | `←` / `→` | Retroceder o avanzar 10 segundos |
+| Global | `r` | Repetir: apagado, lista, pista |
+| Global | `d` | Descubrir canciones parecidas a la que suena |
+| Global | `F2` / `F3` | Idioma o tema |
+| Global | `?` | Ayuda: la única referencia de teclas |
+| Global | `Esc` | Volver a la tabla o cancelar lo enfocado |
+| Zona | `l` | Biblioteca |
+| Zona | `/` | Búsqueda: `q`, `s`, `r`, `+` y `-` son texto |
+| Zona | `c` | La tabla muestra la cola y toma el foco; la columna de la ventana ancha solo informa |
+| Biblioteca | `j` / `k`, `Enter` | Mover el cursor, abrir la lista |
+| Biblioteca | `s` | Reproducir la lista seleccionada en aleatorio |
+| Tabla | `j` / `k`, `Enter` | Mover el cursor, reproducir la fila |
+| Tabla | `a` / `x` | Guardar la pista sonando o quitar la fila resaltada |
 
-`S` funciona con la URI de la lista aunque no se puedan consultar sus canciones. Pulso espera a que Soloist acepte la reproducción y confirme la lista antes de enviar una segunda orden para activar el aleatorio. No se garantiza que la primera canción sea aleatoria, y otro cliente de Spotify puede cambiar el contexto entre la confirmación y la segunda orden. Si la confirmación no llega a tiempo, Pulso no envía la segunda orden; la lista aún puede empezar a reproducirse.
+Las flechas `↑` `↓` mueven el cursor igual que `j` `k`. `s` alterna el aleatorio de la reproducción cuando el foco no está en la biblioteca; ahí reproduce en aleatorio la lista seleccionada. La lista restringida, cuyas canciones Spotify no entrega, se reproduce con `Enter`.
 
-Pulso no cambia Autoplay. Si está activado y Spotify continúa la reproducción al terminar una lista, Spotify elige las canciones.
+`?` o `Esc` cierran la ayuda y vuelven a la zona donde estabas.
+
+`s` en la biblioteca funciona con la URI de la lista aunque no se puedan consultar sus canciones. Pulso espera a que Soloist acepte la reproducción y confirme la lista antes de enviar una segunda orden para activar el aleatorio. No se garantiza que la primera canción sea aleatoria, y otro cliente de Spotify puede cambiar el contexto entre la confirmación y la segunda orden. Si la confirmación no llega a tiempo, Pulso no envía la segunda orden; la lista aún puede empezar a reproducirse.
+
+Pulso no cambia Autoplay. Entrar en una lista la reproduce en orden y, cuando termina, la reproducción continúa con lo que Spotify agregue; `s` en la biblioteca mezcla la lista y, al agotarse, continúa igual. Si Autoplay está activado y Spotify continúa la reproducción al terminar una lista, Spotify elige las canciones.
+
+`d` pide a Spotify canciones parecidas a la que suena y empieza a reproducir una de ellas, elegida al azar, para que Spotify siga desde ahí con lo que corresponda. Usa la misma autorización que la búsqueda y las listas: no pide un permiso nuevo. Si esta aplicación de Spotify no conserva acceso a las recomendaciones, Pulso lo explica en una línea —«Esta aplicación de Spotify no tiene acceso a las recomendaciones.»— y no toca la reproducción; tampoco inventa una lista ni reintenta. Sin una pista de Spotify sonando, la tecla solo dice por qué no puede.
 
 `a` solo aparece con una canción en reproducción y un catálogo de Spotify que puede escribir. Después de `Enter`, Pulso espera la respuesta de Spotify: si la acepta, muestra «Guardada en …» con el nombre de la lista; si falla, muestra una línea como «No se pudo guardar en …» y la reproducción sigue igual. Cuando Spotify responde que falta el permiso de escritura (por ejemplo, una sesión aprobada antes de existir esta acción), Pulso ofrece aprobar otra vez, abre el navegador, muestra el enlace de aprobación y reintenta el guardado una sola vez. Si la lista es de otra cuenta y no se puede editar, o si la aprobación no se completa, no hay reintento. El texto de la respuesta de Spotify nunca se muestra.
 
@@ -234,6 +259,7 @@ Las pruebas usan servidores y transportes locales simulados: no hacen peticiones
 - La búsqueda devuelve diez resultados por página y exige paginar.
 - La barra de progreso se interpola entre los informes de Soloist; puede desviarse menos de un segundo.
 - El emparejamiento inicial requiere la aplicación oficial de Spotify una vez.
+- La carátula usa el protocolo Sixel o el medio bloque: los protocolos de Kitty y de iTerm2 no se usan, y un terminal que no declara Sixel al arrancar se queda en el medio bloque, salvo que `PULSO_COVER` diga otra cosa.
 
 ## Estructura del repositorio
 

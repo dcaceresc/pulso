@@ -42,8 +42,8 @@ func TestRemoveActionAvailability(t *testing.T) {
 		m, out, _ := savePlayer(t, preferences{}, saveTrackState(), readOnly)
 		m, cmd := libraryOpenFirst(t, m)
 		m = librarySettle(t, m, cmd)
-		if view := ansi.Strip(m.View()); strings.Contains(view, "x remove") {
-			t.Fatalf("a read-only catalog advertised removing:\n%s", view)
+		if m.(*playerModel).removeAvailable() {
+			t.Fatal("a read-only catalog offered the removal action")
 		}
 		m, cmd = m.Update(playerViewKey("x"))
 		if cmd != nil {
@@ -64,8 +64,8 @@ func TestRemoveActionAvailability(t *testing.T) {
 			return spotify.PlaylistItemsPage{Tracks: libraryTracksFor(uri), Total: 3}, nil
 		}
 		m, out, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
-		if view := ansi.Strip(m.View()); strings.Contains(view, "x remove") {
-			t.Fatalf("a row without a snapshot advertised removing:\n%s", view)
+		if m.(*playerModel).removeAvailable() {
+			t.Fatal("a row without a snapshot offered the removal action")
 		}
 		m, cmd := m.Update(playerViewKey("x"))
 		if cmd != nil {
@@ -106,8 +106,8 @@ func TestRemoveActionAvailability(t *testing.T) {
 		m, _ = m.Update(playerViewKey("tren"))
 		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
-		if view := ansi.Strip(m.View()); strings.Contains(view, "x remove") {
-			t.Fatalf("search results advertised removing:\n%s", view)
+		if m.(*playerModel).removeAvailable() {
+			t.Fatal("search results offered the removal action")
 		}
 		m, cmd = m.Update(playerViewKey("x"))
 		if cmd != nil {
@@ -182,13 +182,13 @@ func TestRemoveConfirmsWithTrackAndPlaylist(t *testing.T) {
 	api := newSaveFake(libraryPlaylistsFixture())
 	m, out, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("j"))
-	playerViewText(t, m, ">2 Estrechez de Corazón", "x remove")
+	playerViewText(t, m, ">2 Estrechez de Corazón")
 	m, cmd := m.Update(playerViewKey("x"))
 	if cmd != nil {
 		t.Fatal("asking to remove scheduled work")
 	}
 	view := playerViewText(t, m, "Remove from playlist · Rock Chileno",
-		"Remove Estrechez de Corazón from Rock Chileno?", "Enter remove", "Esc cancel")
+		"Remove Estrechez de Corazón from Rock Chileno?")
 	if strings.Contains(view, "Removed") {
 		t.Fatalf("the prompt claimed a result:\n%s", view)
 	}
@@ -219,7 +219,7 @@ func TestRemoveConfirmsWithTrackAndPlaylist(t *testing.T) {
 	localized, _ = localized.Update(playerViewKey("j"))
 	localized, _ = localized.Update(playerViewKey("x"))
 	playerViewText(t, localized, "Quitar de la lista · Rock Chileno",
-		"¿Quitar Estrechez de Corazón de Rock Chileno?", "Enter quitar", "Esc cancelar")
+		"¿Quitar Estrechez de Corazón de Rock Chileno?")
 
 	t.Run("la confirmación no depende de la reproducción", func(t *testing.T) {
 		api := newSaveFake(libraryPlaylistsFixture())
@@ -242,6 +242,28 @@ func TestRemoveConfirmsWithTrackAndPlaylist(t *testing.T) {
 			t.Fatal("removing without a playing track sent a playback command")
 		}
 	})
+}
+
+// removeListingRows devuelve las filas de la lista abierta que dibuja la tabla:
+// las que quedan entre su encabezado y la caja del reproductor.
+func removeListingRows(t *testing.T, m tea.Model, width, height int) string {
+	t.Helper()
+	rows := playerViewRows(t, m, width, height)
+	start := -1
+	for i, row := range rows {
+		plain := ansi.Strip(row)
+		if start < 0 && strings.Contains(plain, "#") && strings.Contains(plain, "Title") {
+			start = i
+		}
+		if compactPlayerTop(plain) {
+			if start < 0 {
+				t.Fatalf("the player box came before the listing header:\n%s", strings.Join(rows, "\n"))
+			}
+			return strings.Join(rows[start:i], "\n")
+		}
+	}
+	t.Fatalf("the view drew no player box:\n%s", strings.Join(rows, "\n"))
+	return ""
 }
 
 // TestRemoveSuccessNotifiesAndReloads proves one accepted removal names the
@@ -279,6 +301,12 @@ func TestRemoveSuccessNotifiesAndReloads(t *testing.T) {
 		t.Fatalf("removed = %+v, want one removal of the chosen occurrence", got)
 	}
 	view := playerViewText(t, m, "Removed Estrechez de Corazón from Rock Chileno.")
+	// La fila quitada ya no está en la lista abierta: el nombre solo sobrevive en
+	// el aviso. Una recarga perdida volvería a dibujar la fila y esta comprobación
+	// falla, aunque el aviso siga nombrando la canción.
+	if listing := removeListingRows(t, m, 120, 40); strings.Contains(listing, "Estrechez de Corazón") {
+		t.Fatalf("the removed track is still a row of the open list:\n%s", listing)
+	}
 	if strings.Contains(view, "Estrechez de Corazón") && strings.Count(view, "Estrechez de Corazón") != 1 {
 		// La fila se fue de la tabla; el título del panel ya no la nombra.
 		t.Logf("view still names the track once:\n%s", view)
@@ -390,7 +418,7 @@ func TestRemoveStaleSnapshotReadsAgainAndAsks(t *testing.T) {
 		t.Fatalf("listing reads = %v, want the first page again", tracks)
 	}
 	// La pregunta sigue ahí y hay que confirmarla otra vez.
-	playerViewText(t, m, "Remove Estrechez de Corazón from Rock Chileno?", "Enter remove")
+	playerViewText(t, m, "Remove Estrechez de Corazón from Rock Chileno?")
 
 	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {
@@ -404,6 +432,83 @@ func TestRemoveStaleSnapshotReadsAgainAndAsks(t *testing.T) {
 	playerViewText(t, m, "Removed Estrechez de Corazón from Rock Chileno.")
 	if len(out) != 0 {
 		t.Fatal("recovering from a stale snapshot touched playback")
+	}
+}
+
+// TestRemoveAfterAddUsesTheFreshlyReadSnapshot reproduce el defecto de R1: una
+// escritura aceptada publica una versión nueva de la lista, así que las filas de
+// la lista abierta conservan el snapshot de la lectura anterior. Si la
+// aplicación no relee la lista tras guardar, la retirada siguiente viaja con un
+// snapshot viejo y Spotify la rechaza; la persona tendría que salir de la lista
+// y volver a entrar para poder quitar una pista.
+func TestRemoveAfterAddUsesTheFreshlyReadSnapshot(t *testing.T) {
+	// La lista ficticia se comporta como Spotify: cada lectura informa la versión
+	// vigente de la lista y cada escritura aceptada publica una nueva.
+	rows, version := libraryTracksFor("spotify:playlist:rock"), 0
+	snapshot := func() string { return fmt.Sprintf("snapshot-%d", version) }
+	added := libraryTrack{Name: "Nueva Canción", Artist: "Artista Nueva", DurationMS: 200000, URI: "spotify:track:new"}
+	api := newSaveFake(libraryPlaylistsFixture())
+	api.items = func(_ context.Context, _ string, _ int) (spotify.PlaylistItemsPage, error) {
+		return spotify.PlaylistItemsPage{Tracks: rows, Total: len(rows), Snapshot: snapshot()}, nil
+	}
+	api.add = func(_ int, _, trackURI string) (string, error) {
+		rows, version = append(rows, added), version+1
+		return snapshot(), nil
+	}
+	api.remove = func(_ int, _, trackURI, sent string) error {
+		// Spotify rechaza una retirada que nombra una versión que ya no es la actual.
+		if sent != snapshot() {
+			return spotify.ErrPlaylistSnapshotConflict
+		}
+		for i, track := range rows {
+			if track.URI == trackURI {
+				rows = append(rows[:i:i], rows[i+1:]...)
+				break
+			}
+		}
+		version++
+		return nil
+	}
+	state := saveTrackState()
+	state.Track = playerTrack{Title: added.Name, Artist: added.Artist, DurationMS: added.DurationMS, URI: added.URI}
+	m, out, _ := removeWorkspace(t, preferences{}, state, api)
+	playerViewText(t, m, "Tren al Sur", "Estrechez de Corazón")
+
+	// Guardar la pista en la lista abierta publica la versión 1 de Spotify.
+	m, _ = m.Update(playerViewKey("a"))
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("Enter on the chooser started no save")
+	}
+	m = librarySettle(t, m, cmd)
+	if got := api.saved(); len(got) != 1 ||
+		got[0] != (saveCall{playlistURI: "spotify:playlist:rock", trackURI: added.URI}) {
+		t.Fatalf("saved = %+v, want one add to the open playlist", got)
+	}
+	// El guardado aceptado relee la lista: la fila nueva solo existe en la página
+	// que Spotify sirve después de la escritura.
+	playerViewText(t, m, "Saved to Rock Chileno.", added.Name)
+
+	// Sin cambiar de lista, la retirada siguiente usa la lectura nueva: ni un
+	// rechazo ni una segunda pregunta.
+	m, _ = m.Update(playerViewKey("j"))
+	m, _ = m.Update(playerViewKey("x"))
+	playerViewText(t, m, "Remove Estrechez de Corazón from Rock Chileno?")
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("Enter on the confirmation started no removal")
+	}
+	m = librarySettle(t, m, cmd)
+	if got := api.removed(); len(got) != 1 || got[0] != (removeCall{
+		playlistURI: "spotify:playlist:rock", trackURI: "spotify:track:two", snapshot: "snapshot-1"}) {
+		t.Fatalf("removed = %+v, want the removal to name the listing read after the save", got)
+	}
+	view := playerViewText(t, m, "Removed Estrechez de Corazón from Rock Chileno.", added.Name, "Tren al Sur")
+	if strings.Contains(view, "from Rock Chileno?") {
+		t.Fatalf("the removal was asked again instead of using the refreshed snapshot:\n%s", view)
+	}
+	if len(out) != 0 {
+		t.Fatal("saving and removing in the same playlist touched playback")
 	}
 }
 
@@ -524,16 +629,16 @@ func TestRemoveFailuresAreQuietAndLocalized(t *testing.T) {
 	for _, tt := range []struct {
 		name, language string
 		failure        error
-		want, hint     string
+		want           string
 	}{
 		{"lista ajena", "en", spotify.ErrPlaylistNotEditable,
-			"Could not remove Estrechez de Corazón from Rock Chileno: this account cannot change that playlist.", "Enter play"},
+			"Could not remove Estrechez de Corazón from Rock Chileno: this account cannot change that playlist."},
 		{"fallo sin clasificar", "en", fmt.Errorf("%s: %w", secret, spotify.ErrSpotifyCatalog),
-			"Could not remove Estrechez de Corazón from Rock Chileno.", "Enter play"},
+			"Could not remove Estrechez de Corazón from Rock Chileno."},
 		{"lista ajena en español", "es", spotify.ErrPlaylistNotEditable,
-			"No se pudo quitar Estrechez de Corazón de Rock Chileno: esta cuenta no puede cambiar esa lista.", "Enter reproducir"},
+			"No se pudo quitar Estrechez de Corazón de Rock Chileno: esta cuenta no puede cambiar esa lista."},
 		{"fallo en español", "es", fmt.Errorf("%s: %w", secret, spotify.ErrSpotifyCatalog),
-			"No se pudo quitar Estrechez de Corazón de Rock Chileno.", "Enter reproducir"},
+			"No se pudo quitar Estrechez de Corazón de Rock Chileno."},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newSaveFake(libraryPlaylistsFixture())
@@ -543,7 +648,7 @@ func TestRemoveFailuresAreQuietAndLocalized(t *testing.T) {
 			m, _ = m.Update(playerViewKey("x"))
 			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
-			view := playerViewText(t, m, tt.want, tt.hint)
+			view := playerViewText(t, m, tt.want)
 			if strings.Contains(view, secret) {
 				t.Fatalf("the response body reached the view:\n%s", view)
 			}
@@ -639,19 +744,20 @@ func TestRemoveKeepsPreExistingKeys(t *testing.T) {
 		{"reproducir", tea.KeyMsg{Type: tea.KeySpace}, saveTrackState(), []playerCommand{{Name: "play"}}},
 		{"pausar", tea.KeyMsg{Type: tea.KeySpace}, playing, []playerCommand{{Name: "pause"}}},
 		{"siguiente", playerViewKey("n"), saveTrackState(), []playerCommand{{Name: "skip_next"}}},
-		{"anterior", playerViewKey("p"), saveTrackState(), []playerCommand{{Name: "skip_prev"}}},
+		{"anterior", playerViewKey("b"), saveTrackState(), []playerCommand{{Name: "skip_prev"}}},
 		{"más volumen", playerViewKey("+"), saveTrackState(), []playerCommand{{Name: "set_volume", Volume: 55}}},
 		{"menos volumen", playerViewKey("-"), saveTrackState(), []playerCommand{{Name: "set_volume", Volume: 45}}},
 		{"aleatorio", playerViewKey("s"), saveTrackState(), []playerCommand{{Name: "set_shuffle", Shuffle: true}, {Name: "get_state"}}},
 		{"repetición", playerViewKey("r"), saveTrackState(), []playerCommand{{Name: "set_repeat", Repeat: "context"}, {Name: "get_state"}}},
-		{"mezclar lista", playerViewKey("S"), saveTrackState(), []playerCommand{{Name: "play_playlist_shuffle", URI: "spotify:playlist:rock"}}},
-		{"reproducir la fila", tea.KeyMsg{Type: tea.KeyEnter}, saveTrackState(), []playerCommand{{Name: "play", URI: "spotify:track:one"}}},
+		{"reproducir la lista desde la fila", tea.KeyMsg{Type: tea.KeyEnter}, saveTrackState(), []playerCommand{{Name: "play", URI: "spotify:playlist:rock"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newSaveFake(libraryPlaylistsFixture())
 			m, out, _ := removeWorkspace(t, preferences{}, tt.state, api)
 			// La fila marcada puede quitarse: la tecla nueva no cambia ninguna otra.
-			playerViewText(t, m, "x remove")
+			if !m.(*playerModel).removeAvailable() {
+				t.Fatal("the highlighted row lost the removal action")
+			}
 			if _, cmd := m.Update(tt.key); cmd != nil {
 				t.Fatal("the key scheduled work instead of a playback command")
 			}
@@ -698,9 +804,9 @@ func TestRemoveKeepsPreExistingKeys(t *testing.T) {
 // TestHelpListsRemoveAction keeps the help screen honest about the new key.
 func TestHelpListsRemoveAction(t *testing.T) {
 	m, _ := playerViewModel(t, 120, 40, saveTrackState())
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m, _ = m.Update(playerViewKey("?"))
 	playerViewText(t, m, "remove the highlighted track from the open playlist")
 	es := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, preferences{Language: "es"}, nil, "", nil)
-	es, _ = es.Update(tea.KeyMsg{Type: tea.KeyF1})
+	es, _ = es.Update(playerViewKey("?"))
 	playerViewText(t, es, "quitar la pista marcada de la lista abierta")
 }
