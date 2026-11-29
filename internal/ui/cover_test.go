@@ -706,21 +706,17 @@ func TestCoverRendererChoosesOnceWithOverride(t *testing.T) {
 	}
 }
 
-// TestCoverCellSizeUsesTheMeasurementOrTheFallback fija el tamaño de celda: la
-// medida del terminal cuando llega y, cuando no contesta o contesta algo que no
-// sirve, la celda de respaldo documentada.
-func TestCoverCellSizeUsesTheMeasurementOrTheFallback(t *testing.T) {
-	if want := (coverCell{width: 10, height: 20}); coverCellFallback != want {
-		t.Fatalf("the documented fallback cell is %+v, want %+v", coverCellFallback, want)
-	}
+// TestCoverCellSizeUsesOnlyValidMeasurements fija la medida válida o desconocida.
+func TestCoverCellSizeUsesOnlyValidMeasurements(t *testing.T) {
+
 	for _, tt := range []struct {
 		name    string
 		measure func() (int, int, error)
 		want    coverCell
 	}{
 		{"the terminal reports its cell", func() (int, int, error) { return 12, 24, nil }, coverCell{width: 12, height: 24}},
-		{"no answer falls back to the documented cell", func() (int, int, error) { return 0, 0, errors.New("no terminal") }, coverCellFallback},
-		{"a report without pixels falls back", func() (int, int, error) { return 0, 20, nil }, coverCellFallback},
+		{"no answer leaves the cell unknown", func() (int, int, error) { return 0, 0, errors.New("no terminal") }, coverCell{}},
+		{"a report without pixels leaves the cell unknown", func() (int, int, error) { return 0, 20, nil }, coverCell{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := coverCellSize(tt.measure); got != tt.want {
@@ -833,6 +829,20 @@ func TestCoverSixelReplacesTheImageOnAChange(t *testing.T) {
 
 // TestCoverSixelForgetsAHiddenScreen fija que una pantalla que tapa la caja olvida
 // la imagen: al volver, el cuadro la escribe otra vez.
+func TestCoverSixelRequiresMeasuredStartupScale(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	m.sixel.cell = coverCellSize(func() (int, int, error) { return 0, 0, errors.New("no pixel report") })
+	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
+	for _, initial := range []bool{true, false} {
+		if !initial {
+			m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+		}
+		if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
+			t.Fatalf("initial=%v: a missing measurement must render blocks, not a guessed raster", initial)
+		}
+	}
+}
+
 func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
 	// El asistente puede entregar una cuadrícula válida al construir el reproductor.

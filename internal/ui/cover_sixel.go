@@ -54,13 +54,6 @@ const (
 // nítida en lugar de pixelada.
 type coverCell struct{ width, height int }
 
-// coverCellFallback es la celda que se usa cuando el terminal no responde a la
-// consulta de tamaño (XTWINOPS 16 y, si tampoco contesta, 14 y 18): diez por
-// veinte píxeles, la proporción de una fuente de terminal de paso fijo. Con ella
-// la ranura grande de veinte por diez celdas mide 200×200 píxeles y la pequeña
-// de diez por cinco mide 100×100.
-var coverCellFallback = coverCell{width: 10, height: 20}
-
 // coverSixelPlan es la imagen que este cuadro lleva y el lugar exacto del
 // terminal donde hay que dibujarla.
 type coverSixelPlan struct {
@@ -113,12 +106,11 @@ func coverTerminalOutput() bool {
 // coverSixelSupported pregunta al terminal si dibuja Sixel (DA1).
 func coverSixelSupported() bool { return sixel.IsSupported() }
 
-// coverCellSize mide la celda con la consulta del terminal y, cuando no hay
-// respuesta o la que llega no sirve, usa la celda de respaldo documentada.
+// coverCellSize solo acepta dimensiones medidas y positivas.
 func coverCellSize(measure func() (int, int, error)) coverCell {
 	width, height, err := measure()
 	if err != nil || width <= 0 || height <= 0 {
-		return coverCellFallback
+		return coverCell{}
 	}
 	return coverCell{width: width, height: height}
 }
@@ -127,7 +119,7 @@ func coverCellSize(measure func() (int, int, error)) coverCell {
 // hay Sixel, mide la celda del terminal.
 func newCoverSixel() coverGraphics {
 	renderer := coverRendererFor(os.Getenv(coverOverrideEnv), coverTerminalOutput, coverSixelSupported)
-	sixelState := coverGraphics{renderer: renderer, cell: coverCellFallback}
+	sixelState := coverGraphics{renderer: renderer}
 	if renderer == coverSixel {
 		sixelState.cell = coverCellSize(sixel.CellSize)
 		sixelState.windowCell = coverWindowCell
