@@ -123,10 +123,10 @@ The width conditions are floors and the height decides, so the first band in the
 | Wide | width ≥ 120 and height ≥ 30 | library + table + queue/context | 8 interior rows | yes (14×7) | 140×40, 120×34 |
 | Medium | width ≥ 100 and height ≥ 26, also above 120 columns when the height misses the wide band | library + table; queue with `c` | 8 rows | yes (14×7) | 100×30 |
 | Compact | width ≥ 80 and height ≥ 20 | library switcher + table | 5 rows | yes (7×4) | 80×24 |
-| Minimum | width ≥ 40 and height ≥ 12 | library switcher and the player box, and the table when the height leaves rows for its header | 6 rows | no | 40×12, 79×23 |
+| Minimum | width ≥ 40 and height ≥ 12 | library switcher and the player box, and the table when the height leaves rows for its header | 6 rows at 40×12; varies with size | no | 40×12, 79×23 |
 | Insufficient | width < 40 or height < 12 | size message, no frame | — | — | 39×11 |
 
-The status line stays on the top border. Artwork starts at interior row 0; title, artist and album are centered on rows 2–4 in wide/medium and 0–2 in compact. Combined time and progress sit on row 7 in wide/medium and row 4 in compact, after the last artwork row, reclaiming the artwork indentation. Player totals are 10 rows (8 interior) and 7 rows (5 interior), respectively. Without artwork, readable separate time/bar rows remain; a bar with fewer than four available cells is omitted. The minimum band keeps its six-row interior, including metadata and progress at 40×12. The table cedes rows first; no row overflows the width.
+The status line stays on the top border. Artwork starts at interior row 0; title, artist and album are centered on rows 2–4 in wide/medium and 0–2 in compact. Combined time and progress sit on row 7 in wide/medium and row 4 in compact, after the last artwork row, reclaiming the artwork indentation. Player totals are 10 rows (8 interior) and 7 rows (5 interior), respectively. Without artwork, readable separate time/bar rows remain; a bar with fewer than four available cells is omitted. In the minimum band, the player starts with the interior height for its width and crops it to fit the available rows. At 40×12 it retains six interior rows, including metadata and progress. The table cedes rows first; no row overflows the width.
 
 ## Controls (one key, one action)
 
