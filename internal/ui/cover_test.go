@@ -840,13 +840,17 @@ func TestCoverSixelRequiresMeasuredStartupScale(t *testing.T) {
 	}
 }
 
+func coverWideRaster(cellWidth, cellHeight int) string {
+	return fmt.Sprintf(`"1;1;%d;%d`, playerArtWide.columns*cellWidth, playerArtWide.rows*cellHeight)
+}
+
 func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
 	// El asistente puede entregar una cuadrícula válida al construir el reproductor.
 	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
 	size := tea.WindowSizeMsg{Width: 120, Height: 34}
 	m.Update(size)
-	if view := m.View(); !strings.Contains(view, `"1;1;200;200`) {
+	if view := m.View(); !strings.Contains(view, coverWideRaster(10, 20)) {
 		t.Fatal("initial size must preserve the measured startup raster")
 	}
 	m.Update(size)
@@ -868,7 +872,7 @@ func TestCoverSixelRemeasuresAfterZeroSize(t *testing.T) {
 		t.Fatal("a zero-size grid must not emit Sixel")
 	}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
-	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, `"1;1;200;200`) {
+	if view := m.View(); !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverWideRaster(10, 20)) {
 		t.Fatal("restored grid must use the newly measured raster")
 	}
 }
@@ -882,12 +886,12 @@ func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
 		}
 		return cell
 	}
-	if view := m.View(); !strings.Contains(view, `"1;1;200;200`) {
+	if view := m.View(); !strings.Contains(view, coverWideRaster(10, 20)) {
 		t.Fatal("missing startup raster")
 	}
 	size := tea.WindowSizeMsg{Width: 120, Height: 34}
 	m.Update(size)
-	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, `"1;1;200;200`) {
+	if view := m.View(); !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverWideRaster(10, 20)) {
 		t.Fatal("resize did not replace the old raster with the measured pixel size")
 	}
 	cell = coverCell{}
@@ -897,7 +901,7 @@ func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
 	}
 	cell = coverCell{width: 8, height: 16}
 	m.Update(size)
-	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, coverUpperHalf) {
+	if view := m.View(); !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverUpperHalf) {
 		t.Fatal("verified cell dimensions must restore Sixel without block art")
 	}
 }
