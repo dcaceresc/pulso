@@ -337,8 +337,8 @@ func TestDocsMatrixMatchesTheLayout(t *testing.T) {
 }
 
 // TestDocsCoverMatchesTheSlot fija que el plan y las dos INSTRUCTIONS declaren
-// las dos ranuras que el código dibuja —14×7 y 7×4 celdas, con reducciones de
-// 14×14 y 7×8 píxeles— y la regla que elige entre ellas, para que un número no se
+// las dos ranuras que el código dibuja —12×6 y 7×4 celdas, con reducciones de
+// 12×12 y 7×8 píxeles— y la regla que elige entre ellas, para que un número no se
 // quede atrás.
 func TestDocsCoverMatchesTheSlot(t *testing.T) {
 	for _, want := range []string{
@@ -358,11 +358,11 @@ func TestDocsCoverMatchesTheSlot(t *testing.T) {
 		}
 	}
 	for _, doc := range []struct{ name, phrase string }{
-		{docsSpanish, "catorce columnas por siete filas"},
+		{docsSpanish, "doce columnas por seis filas"},
 		{docsSpanish, "siete columnas por cuatro filas"},
 		{docsSpanish, "la banda resuelta decide"},
 		{docsSpanish, "La banda mínima no gasta ninguna"},
-		{docsEnglish, "fourteen columns by seven rows"},
+		{docsEnglish, "twelve columns by six rows"},
 		{docsEnglish, "seven columns by four rows"},
 		{docsEnglish, "the resolved band decides"},
 		{docsEnglish, "The minimum band spends none"},

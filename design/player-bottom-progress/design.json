@@ -1,12 +1,12 @@
 {
   "title": "Pulso: reproductor compacto y foco",
-  "brief": "Reducir carátula y reproductor aproximadamente un 30 %, centrar metadatos, quitar Lista y separador extra, unificar esquinas y colorear bordes según foco como el editor de sqlterm; mantener tiempo y barra debajo.",
+  "brief": "Refinar la propuesta elegida: carátula amplia/media 12×6, compacta 7×4; mantener 8 y 5 filas interiores. Destacar estado, volumen y tiempos con primer plano normal en negrita; conservar marco gris sin foco, modos y barra atenuados y navegación intacta.",
   "feature": "odd/tasks/compact-player-focus.md",
   "artboards": [
     {
       "file": "01-reference.html",
       "title": "Reproductor compacto y marcos según foco",
-      "tradeoff": "Más espacio para biblioteca, canciones y cola; redondeo a celdas en compacto y navegación sin cambios.",
+      "tradeoff": "Más aire alrededor de la carátula amplia y contraste selectivo, sin encoger el panel ni cambiar foco o atajos.",
       "width": 1280,
       "height": 800
     }

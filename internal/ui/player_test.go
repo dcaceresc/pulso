@@ -2134,12 +2134,12 @@ func TestPlayerBoxProgressBelowArtwork(t *testing.T) {
 			left := "  2:14 / 6:21 (-4:07)  "
 			barWidth := size.width - 2 - lipgloss.Width(left)
 			want := left + playerBarFixture(position, duration, barWidth)
-			if got := rows[size.art.rows]; got != want {
+			if got := rows[len(rows)-1]; got != want {
 				t.Fatalf("%dx%d progress row = %q, want %q", size.width, size.height, got, want)
 			}
 		})
 	}
-	// La banda amplia ocupa siete filas de carátula y una de progreso.
+	// La banda amplia deja una fila de aire entre la carátula y el progreso.
 	m, _ := playerViewModel(t, 120, 34, playerState{
 		Connected: true, Status: "playing", Volume: 37, PositionMS: position,
 		PlaylistContext: "Rock Chileno",
@@ -2150,10 +2150,16 @@ func TestPlayerBoxProgressBelowArtwork(t *testing.T) {
 	if len(rows) != playerBoxWide {
 		t.Fatalf("the wide box draws %d interior rows, want %d", len(rows), playerBoxWide)
 	}
-	for i, row := range rows {
+	for i, row := range rows[:playerArtWide.rows] {
 		if strings.TrimSpace(row) == "" {
 			t.Fatalf("interior row %d of the wide box stays empty:\n%s", i, strings.Join(rows, "\n"))
 		}
+	}
+	if strings.TrimSpace(rows[playerArtWide.rows]) != "" {
+		t.Fatal("wide player must keep a breathing row before progress")
+	}
+	if !strings.HasPrefix(rows[playerBoxWide-1], "  2:14 / 6:21 (-4:07)  ") {
+		t.Fatal("wide player must keep progress on its final interior row")
 	}
 }
 

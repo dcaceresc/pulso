@@ -174,7 +174,7 @@ func TestE6CapturesMatchTheRecord(t *testing.T) {
 }
 
 // TestE6CoverCaptureDrawsTheCover fija que la quinta captura muestra la imagen y
-// no las iniciales: siete filas de catorce medios bloques con color de 24 bits.
+// no las iniciales: seis filas de doce medios bloques con color de 24 bits.
 func TestE6CoverCaptureDrawsTheCover(t *testing.T) {
 	block := e6Captures(t)[4]
 	m := coverSlotPlayer(t, coverFixtureURL, coverSlotSolid(t))

@@ -327,13 +327,13 @@ Buscar: escribe para buscar                                                     
 │                       │ │                                                             │ │⇄ activado · ↻ todo         │
 └───────────────────────┘ └─────────────────────────────────────────────────────────────┘ └────────────────────────────┘
 ┌─ ▶ Reproduciendo  ▸  ⇄ activado  ▸  ↻ todo  ▸  Volumen 85% ──────────────────────────────────────────────────────────┐
-│  ┌────────────┐                                                                                                      │
-│  │            │                                                                                                      │
-│  │            │  Estrechez de Corazón                                                                                │
-│  │     EC     │  Los Prisioneros                                                                                     │
-│  │            │  La Cultura de la Basura                                                                             │
-│  │            │                                                                                                      │
-│  └────────────┘                                                                                                      │
+│  ┌──────────┐                                                                                                        │
+│  │          │  Estrechez de Corazón                                                                                  │
+│  │          │  Los Prisioneros                                                                                       │
+│  │    EC    │  La Cultura de la Basura                                                                               │
+│  │          │                                                                                                        │
+│  └──────────┘                                                                                                        │
+│                                                                                                                      │
 │  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -369,7 +369,7 @@ Rock Chileno · 42 canciones
 
 ### Después con carátula — 120×34
 
-La carátula real sustituye al bloque de iniciales dentro de la misma ranura. Las pruebas comprueban las siete filas de catorce medios bloques `▀` con primer plano y fondo de 24 bits. El título, artista y álbum están centrados en las filas 2–4 de la imagen; tiempo y barra van juntos debajo, sin repetir la lista. Las capturas «Después» reflejan la geometría actual de `compact-player-focus.md` y los marcos apilados directamente; las capturas «Antes» se conservan sin cambios. Son vistas deterministas del código Go, no prueba visual de un terminal Sixel real.
+La carátula real sustituye al bloque de iniciales dentro de la misma ranura. Las pruebas comprueban las seis filas de doce medios bloques `▀` con primer plano y fondo de 24 bits. El título, artista y álbum están centrados en las filas 1–3 de la imagen; tiempo y barra van juntos debajo, sin repetir la lista. Las capturas «Después» reflejan la geometría actual de `compact-player-focus.md` y los marcos apilados directamente; las capturas «Antes» se conservan sin cambios. Son vistas deterministas del código Go, no prueba visual de un terminal Sixel real.
 
 ```
 Pulso                                                                                                            playing
@@ -397,13 +397,13 @@ Search: type to search                                                          
 │                       │ │                                                             │ │⇄ off · ↻ off               │
 └───────────────────────┘ └─────────────────────────────────────────────────────────────┘ └────────────────────────────┘
 ┌─ ▶ Playing  ▸  ⇄ off  ▸  ↻ off  ▸  Volume 37% ───────────────────────────────────────────────────────────────────────┐
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  Estrechez de Corazón                                                                                │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  Los Prisioneros                                                                                     │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  La Cultura de la Basura                                                                             │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
-│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                      │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                        │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀  Estrechez de Corazón                                                                                  │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀  Los Prisioneros                                                                                       │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀  La Cultura de la Basura                                                                               │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                        │
+│  ▀▀▀▀▀▀▀▀▀▀▀▀                                                                                                        │
+│                                                                                                                      │
 │  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
