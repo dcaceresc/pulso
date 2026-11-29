@@ -1,0 +1,14 @@
+{
+  "title": "Pulso: progreso bajo la carátula",
+  "brief": "Distribución del reproductor basada en Spotatui.png: carátula y metadatos arriba, tiempos y barra abajo; conservar los controles y las bandas actuales.",
+  "feature": "odd/tasks/player-bottom-progress.md",
+  "artboards": [
+    {
+      "file": "01-reference.html",
+      "title": "Reproductor con progreso inferior",
+      "tradeoff": "Conserva las carátulas grandes y el espacio de biblioteca actual; evita repintar las filas gráficas con el tiempo y la barra.",
+      "width": 1280,
+      "height": 800
+    }
+  ]
+}

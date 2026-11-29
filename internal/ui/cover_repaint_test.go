@@ -94,11 +94,17 @@ type coverRenderChange struct {
 	state   playerState
 	discard bool
 }
+type coverRenderTick time.Time
+
 type coverRenderModel struct{ player *playerModel }
 
 func (m *coverRenderModel) Init() tea.Cmd { return nil }
 func (m *coverRenderModel) View() string  { return m.player.View() }
 func (m *coverRenderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if tick, ok := msg.(coverRenderTick); ok {
+		m.player.clock = func() time.Time { return time.Time(tick) }
+		msg = playerTickMsg{}
+	}
 	if change, ok := msg.(coverRenderChange); ok {
 		m.player.pending = true
 		_, cmd := m.player.Update(playerViewState{state: change.state, ok: true})
@@ -128,6 +134,8 @@ func coverRenderPayload(t *testing.T, view string) string {
 // La prueba observa bytes volcados por tea.Program, no solo el resultado de View.
 func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 40)
+	anchor := time.Unix(1234, 0)
+	m.clock = func() time.Time { return anchor }
 	const alternateURI = "spotify:track:alternate"
 	const alternateURL = "https://i.scdn.co/alternate-cover.png"
 	alternate := coverBytesMsg{url: alternateURL, data: coverImagePNG(t, 40, 40, color.RGBA{R: 255, A: 255})}
@@ -179,12 +187,22 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	send(state, payloadB)
 	state.Track.URI, state.Track.Album = coverFixtureURI, "Album updated 3"
 	send(state, payloadA)
-	state.PositionMS = 62000
-	send(state, payloadA)
-	if !strings.Contains(output.snapshot(), "1:02") {
-		t.Fatal("renderer did not flush the updated time")
-	}
 	start := len(output.snapshot())
+	state.PositionMS, state.Speed, state.AnchorAt = 62000, 1, anchor
+	program.Send(coverRenderChange{state: state, discard: true})
+	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "1:02") })
+	timeFrame := output.snapshot()[start:]
+	if strings.Contains(timeFrame, "\x1b[2J") || strings.Contains(timeFrame, state.Track.Album) || strings.Contains(timeFrame, state.Track.Title) || strings.Contains(timeFrame, payloadA) {
+		t.Fatal("time-only update cleared the screen or repainted artwork rows")
+	}
+	start = len(output.snapshot())
+	program.Send(coverRenderTick(anchor.Add(time.Second)))
+	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "1:03") })
+	tickFrame := output.snapshot()[start:]
+	if strings.Contains(tickFrame, "\x1b[2J") || strings.Contains(tickFrame, state.Track.Album) || strings.Contains(tickFrame, state.Track.Title) || strings.Contains(tickFrame, payloadA) {
+		t.Fatal("playhead tick cleared the screen or repainted artwork rows")
+	}
+	start = len(output.snapshot())
 	for i := 0; i < 20; i++ {
 		state.Track.URI, state.Track.Album = alternateURI, "Burst B"
 		program.Send(coverRenderChange{state: state, discard: true})
@@ -216,12 +234,17 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	}
 	start = len(output.snapshot())
 	program.Send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	output.wait(t, func(s string) bool { return strings.Contains(s[start:], payloadA) })
+	// La vuelta desde 60 columnas provoca también el redimensionado del
+	// renderizador: se espera el marco completo, no solo su imagen intermedia.
+	output.wait(t, func(s string) bool {
+		s = s[start:]
+		return strings.Contains(s, state.Track.Album) && strings.Contains(s, payloadA+"\x1b[40;1H")
+	})
 	start = len(output.snapshot())
 	program.Send(coverRenderChange{state: playerState{}})
 	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "Disconnected") })
 	if coverSixelImages(output.snapshot()[start:]) != 0 {
-		t.Fatal("an unavailable slot emitted a graphic")
+		t.Fatalf("an unavailable slot emitted a graphic: %q", output.snapshot()[start:])
 	}
 	state.Track.Album = "Restored A"
 	send(state, payloadA)

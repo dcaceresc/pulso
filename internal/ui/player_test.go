@@ -2097,12 +2097,9 @@ func TestPlayerTimeAndBar(t *testing.T) {
 	}
 }
 
-// TestPlayerBoxTimeUnderTheAlbumAndBarToTheEdge fija R3 en la matriz: las doce
-// filas interiores de las bandas amplia y media y las ocho de la compacta, el
-// tiempo justo debajo del álbum con la forma `transcurrido / total (restante)`, la
-// barra en la fila siguiente llegando hasta el borde interior y ninguna fila
-// interior vacía en la banda amplia.
-func TestPlayerBoxTimeUnderTheAlbumAndBarToTheEdge(t *testing.T) {
+// TestPlayerBoxProgressBelowArtwork fija el tiempo y la barra juntos debajo
+// de la carátula, conservando las alturas y el contexto al final.
+func TestPlayerBoxProgressBelowArtwork(t *testing.T) {
 	const position, duration = 134000, 381000
 	for _, size := range []struct {
 		width, height, interior int
@@ -2123,9 +2120,8 @@ func TestPlayerBoxTimeUnderTheAlbumAndBarToTheEdge(t *testing.T) {
 			if len(rows) != size.interior {
 				t.Fatalf("the %dx%d box declares %d interior rows, want %d", size.width, size.height, len(rows), size.interior)
 			}
-			// El orden: título, artista, álbum, tiempo y barra, con el contexto al
-			// final de la caja.
-			for row, want := range []string{"Estrechez de Corazón", "Los Prisioneros", "La Cultura de la Basura", "2:14 / 6:21 (-4:07)"} {
+			// Los metadatos quedan al lado de la carátula desde la fila cero.
+			for row, want := range []string{"Estrechez de Corazón", "Los Prisioneros", "La Cultura de la Basura"} {
 				if !strings.Contains(rows[row], want) {
 					t.Fatalf("%dx%d interior row %d = %q, want %q", size.width, size.height, row, rows[row], want)
 				}
@@ -2133,27 +2129,16 @@ func TestPlayerBoxTimeUnderTheAlbumAndBarToTheEdge(t *testing.T) {
 			if want := "Rock Chileno"; !strings.Contains(rows[size.interior-1], want) {
 				t.Fatalf("the context line is not the last interior row: %q", rows[size.interior-1])
 			}
-			// La barra empieza donde empieza el texto y no deja margen derecho: ocupa
-			// todas las celdas que quedan hasta el borde interior.
-			left := "  "
-			if size.art.ok() {
-				left = playerArtIndent(size.art)
-			}
+			// La línea inferior libera el margen de la imagen; la barra llega al borde.
+			left := "  2:14 / 6:21 (-4:07)  "
 			barWidth := size.width - 2 - lipgloss.Width(left)
-			bar := playerBarFixture(position, duration, barWidth)
-			if !strings.HasSuffix(rows[4], bar) {
-				t.Fatalf("%dx%d bar row = %q, want it to end with %q", size.width, size.height, rows[4], bar)
-			}
-			if got, want := lipgloss.Width(rows[4][:len(rows[4])-len(bar)]), lipgloss.Width(left); got != want {
-				t.Fatalf("the bar starts at column %d, want the text column at %d", got, want)
-			}
-			if got := lipgloss.Width(rows[4]); got != size.width-2 {
-				t.Fatalf("the bar row measures %d cells, want the %d of the box interior", got, size.width-2)
+			want := left + playerBarFixture(position, duration, barWidth)
+			if got := rows[size.art.rows]; got != want {
+				t.Fatalf("%dx%d progress row = %q, want %q", size.width, size.height, got, want)
 			}
 		})
 	}
-	// La banda amplia no deja ninguna fila interior vacía: la carátula ocupa de la
-	// uno a la diez, el título la cero y el contexto la once.
+	// La banda amplia ocupa diez filas de carátula, una de progreso y el contexto.
 	m, _ := playerViewModel(t, 120, 34, playerState{
 		Connected: true, Status: "playing", Volume: 37, PositionMS: position,
 		PlaylistContext: "Rock Chileno",

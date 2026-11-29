@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pulso — progreso bajo la carátula</title>
+<style>
+/* Los colores de acento y texto atenuado proceden de la paleta dark; el lienzo lo decide el terminal. */
+:root{color-scheme:dark;--accent:#60a5fa;--muted:#9ca3af;--accent-text:#101827}
+body{margin:2ch;background:Canvas;color:CanvasText;font:14px/1.4 monospace}h1,p{font:inherit;margin:0 0 1lh}h1{color:var(--accent);font-weight:bold}main{width:max-content;max-width:100%;overflow:auto}pre{font:inherit;margin:0;white-space:pre}strong{color:var(--accent)}.note{color:var(--muted);max-width:100ch}button{font:inherit;background:Canvas;color:CanvasText;border:1px solid var(--muted);margin:0 1ch 1lh 0}button:focus-visible{outline:2px solid var(--accent)}
+</style>
+<h1>Pulso · Reproductor basado en la distribución de Spotatui</h1>
+<p class="note">Esquema en celdas: carátula y metadatos arriba; tiempo y barra debajo. El recuadro «carátula» identifica la ranura gráfica, no representa una captura del programa.</p>
+<button type="button" onclick="draw(120)">120 columnas</button><button type="button" onclick="draw(80)">80 columnas</button>
+<main aria-label="Distribución propuesta de Pulso"><pre id="screen"></pre></main>
+<p class="note">Se conservan los tamaños de la carátula y los atajos actuales. Las filas que cambian con la reproducción ya no atraviesan la imagen; el contexto de la lista permanece al final.</p>
+<script>
+const target=document.getElementById('screen');
+function pad(s,w){return s.length>w?s.slice(0,w-1)+'…':s.padEnd(w,' ')}
+function draw(w){const compact=w<100,cols=compact?10:20,artRows=compact?5:10,inside=compact?8:12,rows=[];rows.push(pad('Pulso'+ ' '.repeat(w-24)+'Reproduciendo',w));rows.push(pad('Buscar: Cloud Nine',w));rows.push('─'.repeat(w));rows.push(pad('Listas                 Canciones',w));rows.push(pad('▸ Melodic Death Metal  ▸ Age of Errors                 The Duskfall',w));rows.push(pad('  Cloud Nine             Firestone                     Kygo, Conrad Sewell',w));rows.push('─'.repeat(w));rows.push('├'+pad('─ ▶ Reproduciendo · ⇄ apagado · ↻ apagado · Volumen 100% ',w-2).replace(/ +$/g,m=>'─'.repeat(m.length))+'┤');
+for(let y=0;y<inside;y++){let text='';if(y<artRows){const art=y===0?'┌'+'─'.repeat(cols-2)+'┐':y===artRows-1?'└'+'─'.repeat(cols-2)+'┘':'│'+pad(y===Math.floor(artRows/2)?'carátula':'',cols-2)+'│';const info=['Age of Errors','The Duskfall','Frailty and Source (Bonus Track Version)'][y]||'';text='  '+art+'  '+info}else if(y===artRows){const time='0:25 / 3:17 (-2:52) ';const n=w-2-time.length;text=time+'━'.repeat(Math.floor(n*.13))+'─'.repeat(n-Math.floor(n*.13))}else if(y===inside-1){text='Lista: Melodic Death Metal'}rows.push('│'+pad(text,w-2)+'│')}
+rows.push('└'+'─'.repeat(w-2)+'┘');target.textContent=rows.join('\n')}
+draw(120);
+</script></html>

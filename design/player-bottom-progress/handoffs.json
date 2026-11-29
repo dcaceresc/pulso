@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-reference.html",
+  "handoffs": {
+    "01-reference.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-28T16:38:23.349Z",
+      "startedAt": "2026-11-28T16:38:43.337Z",
+      "implementedAt": "2026-11-28T16:55:36.218Z",
+      "feature": "odd/tasks/player-bottom-progress.md",
+      "note": "Distribución implementada y comprobada en capturas de fixtures a 80×24, 120×34 y 180×50. Tiempos y barra bajo la carátula; ticks sin limpiar la pantalla. Suite, race, verificación independiente y comparación con la base aprobadas. Pendientes: validación en el terminal real y revisión nativa por configuración de modelos."
+    }
+  }
+}
