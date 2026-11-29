@@ -73,9 +73,10 @@ type coverSixelPlan struct {
 // coverGraphics es el estado de la carátula gráfica: el modo decidido una vez,
 // la medida vigente de la celda y la codificación cacheada, sin asumir su entrega.
 type coverGraphics struct {
-	renderer   coverRenderer
-	cell       coverCell
-	windowCell func(columns, rows int) coverCell
+	renderer     coverRenderer
+	cell         coverCell
+	windowCell   func(columns, rows int) coverCell
+	sizeNotified bool
 	// encodedKey identifica los bytes codificados, no una imagen ya entregada.
 	encodedKey string
 	encoded    []byte
@@ -134,11 +135,23 @@ func newCoverSixel() coverGraphics {
 	return sixelState
 }
 
-// resize no conserva la escala anterior cuando falta una medición vigente.
-func (s *coverGraphics) resize(columns, rows int) {
-	if s.windowCell != nil {
-		s.cell = s.windowCell(columns, rows)
+// resize conserva la escala de arranque únicamente al confirmar la primera
+// cuadrícula. Una notificación vacía también cuenta: la siguiente debe medir.
+func (s *coverGraphics) resize(columns, rows int, initialGrid bool) {
+	if s.windowCell == nil {
+		return
 	}
+	first := !s.sizeNotified
+	s.sizeNotified = true
+	if columns <= 0 || rows <= 0 {
+		s.cell = coverCell{}
+		return
+	}
+	measured := s.windowCell(columns, rows)
+	if first && initialGrid && (measured.width <= 0 || measured.height <= 0) {
+		return
+	}
+	s.cell = measured
 }
 
 // active distingue el modo gráfico del medio bloque.

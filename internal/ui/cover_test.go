@@ -835,7 +835,7 @@ func TestCoverSixelReplacesTheImageOnAChange(t *testing.T) {
 // la imagen: al volver, el cuadro la escribe otra vez.
 func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
-	m.width, m.height = 0, 0
+	// El asistente puede entregar una cuadrícula válida al construir el reproductor.
 	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
 	size := tea.WindowSizeMsg{Width: 120, Height: 34}
 	m.Update(size)
@@ -845,6 +845,24 @@ func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 	m.Update(size)
 	if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
 		t.Fatal("a later unmeasured resize must fall back to blocks")
+	}
+}
+
+func TestCoverSixelRemeasuresAfterZeroSize(t *testing.T) {
+	m := coverSixelPlayer(t, 120, 34)
+	m.sixel.windowCell = func(columns, rows int) coverCell {
+		if columns == 120 && rows == 34 {
+			return coverCell{width: 8, height: 16}
+		}
+		return coverCell{}
+	}
+	m.Update(tea.WindowSizeMsg{})
+	if view := m.View(); coverSixelImages(view) != 0 {
+		t.Fatal("a zero-size grid must not emit Sixel")
+	}
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+	if view := m.View(); !strings.Contains(view, `"1;1;160;160`) || strings.Contains(view, `"1;1;200;200`) {
+		t.Fatal("restored grid must use the newly measured raster")
 	}
 }
 
