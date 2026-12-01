@@ -38,7 +38,7 @@ Al ejecutar `pulso` sin argumentos se abre el asistente a pantalla completa. Com
 
 1. Si Soloist está instalado y responde en su WebSocket local.
 2. Si falta, ofrece descargar el binario oficial de Spotify para tu sistema y arquitectura. Nada se descarga sin que confirmes con `Y`.
-3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo.
+3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo. La primera vez que la clave arranca Soloist, el asistente pregunta si guardarla; si aceptas, la reutiliza en los siguientes arranques y no vuelve a pedirla. Si la rechazas, no guarda nada y borra la que hubiera guardada.
 4. Si la sesión de Spotify está guardada y vigente, entra directo al reproductor.
 
 ## Emparejar Soloist
@@ -53,6 +53,8 @@ El emparejamiento lo autoriza Spotify desde su aplicación; no ocurre dentro de 
 Si el dispositivo no aparece, revisa que no haya una red de invitados, aislamiento de clientes o una VPN bloqueando el descubrimiento local.
 
 Si el emparejamiento no avanza porque la clave quedó mal escrita, pulsa `b`: vuelves al paso de la clave con el campo vacío. Al enviar la nueva, Pulso detiene el Soloist que había arrancado con la clave anterior y lo inicia otra vez; `Enter` solo vuelve a comprobar el estado.
+
+Después de que una clave recién escrita arranca Soloist, Pulso pregunta si guardarla: `Enter` la guarda para no volver a pedirla y `n` no la guarda (y borra la que hubiera guardada). Una clave que no empieza por `spak_` se avisa en pantalla y no arranca el daemon ni se guarda.
 
 ### Diagnóstico del emparejamiento
 
@@ -196,7 +198,7 @@ Pulso no cambia Autoplay. Entrar en una lista la reproduce en orden y, cuando te
 
 ## Dónde se guardan los datos
 
-Todo vive en la carpeta de configuración de tu usuario (`%APPDATA%\pulso` en Windows, `~/.config/pulso` en Linux):
+Los archivos viven en la carpeta de configuración de tu usuario (`%APPDATA%\pulso` en Windows, `~/.config/pulso` en Linux):
 
 | Archivo | Contenido |
 | --- | --- |
@@ -205,7 +207,9 @@ Todo vive en la carpeta de configuración de tu usuario (`%APPDATA%\pulso` en Wi
 | `preferences.json` | Idioma y tema |
 | `bin/soloist.exe` o `bin/soloist` | Copia de Soloist descargada por Pulso |
 
-Los archivos se crean con permisos privados. Pulso nunca escribe tokens en registros ni en la salida. El audio y el emparejamiento los guarda Soloist en su propio directorio: `%LOCALAPPDATA%\soloist\data` en Windows, o `$XDG_DATA_HOME/soloist` (con `~/.local/share/soloist` por defecto) en Linux.
+Los archivos se crean con permisos privados. Pulso nunca escribe tokens en registros ni en la salida.
+
+La clave de Soloist se guarda aparte y solo después de que la aceptes: en Windows queda en el **Administrador de credenciales** como una credencial genérica (`pulso:soloist-key`, usuario `pulso`), visible en «Credenciales de Windows»; en Linux y demás Unix se guarda como archivo `soloist-key` en la misma carpeta de configuración, con permisos `0600`. El audio y el emparejamiento los guarda Soloist en su propio directorio: `%LOCALAPPDATA%\soloist\data` en Windows, o `$XDG_DATA_HOME/soloist` (con `~/.local/share/soloist` por defecto) en Linux.
 
 ## Desinstalar
 

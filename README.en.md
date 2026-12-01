@@ -17,6 +17,7 @@ It is not trying to be the best Spotify client or to compete with other projects
 - English and Spanish, and standard, dark and light themes.
 - Soloist installation and updates from the app itself, without administrator rights.
 - A privately stored Spotify session: no repeated Client ID or browser approval.
+- The Soloist key stored with your consent in the system's secure store (Credential Manager on Windows, a `0600` file on Linux), so it is not requested again.
 
 ## Platforms
 
@@ -31,7 +32,7 @@ go install ./cmd/pulso
 pulso
 ```
 
-On first launch the wizard checks whether Soloist is installed, offers to download it from Spotify, guides you through creating the Soloist key and pairs the device from the Spotify app on your phone. It then asks once for the Client ID of your own Spotify app to search and list playlists.
+On first launch the wizard checks whether Soloist is installed, offers to download it from Spotify, guides you through creating the Soloist key and pairs the device from the Spotify app on your phone. When the key starts Soloist, it asks whether to save it so it is not requested again. It then asks once for the Client ID of your own Spotify app to search and list playlists.
 
 Read the [full instructions](INSTRUCTIONS.en.md) for pairing, the Spotify app, shortcuts, themes and troubleshooting.
 

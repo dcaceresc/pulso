@@ -261,13 +261,20 @@ func TestSetupBackToKeyFromPairing(t *testing.T) {
 			if cmd != nil || starts != 0 {
 				t.Fatal("an empty key must not be submitted")
 			}
-			model, _ = model.Update(setupRunes("second-key"))
+			model, _ = model.Update(setupRunes("spak_second-key"))
 			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 			model, cmd = runSetupCmd(t, model, cmd)
-			model, _ = runSetupCmd(t, model, cmd)
-			if starts != 1 || gotKey != "second-key" {
+			if cmd != nil || starts != 1 || gotKey != "spak_second-key" {
 				t.Fatalf("starts=%d key=%q; want one start with the new key", starts, gotKey)
 			}
+			expectSetupText(t, model.View(), "Save this key so Pulso stops asking for it?", "Enter: save | n: do not save")
+			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd != nil {
+				t.Fatal("saving should not schedule a command")
+			}
+			expectSetupText(t, model.View(), "Key saved. Pulso will reuse it on the next start.", "Enter: continue")
+			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, _ = runSetupCmd(t, model, cmd)
 			if model.View() != "Now Playing" {
 				t.Fatalf("view after the new key = %q", model.View())
 			}
@@ -278,7 +285,7 @@ func TestSetupBackToKeyFromPairing(t *testing.T) {
 func TestSetupMaskingRetryAndPairing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	const first, second = "fake-key", "another-key"
+	const first, second = "spak_fake-key", "spak_another-key"
 	var checks, starts int
 	model := NewSetupModel(ctx, SetupService{
 		Inspect: func(context.Context) (SetupState, error) {
@@ -340,10 +347,19 @@ func TestSetupMaskingRetryAndPairing(t *testing.T) {
 	model, _ = model.Update(setupRunes(second))
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	model, cmd = runSetupCmd(t, model, cmd)
-	if checks != 1 || starts != 2 {
-		t.Fatal("start retry should run once before rechecking")
+	if cmd != nil || checks != 1 || starts != 2 {
+		t.Fatal("start retry should run once before consent")
 	}
-	expectSetupView(t, model, "Checking Soloist...", "Esc: quit")
+	expectSetupView(t, model, "Save this key so Pulso stops asking for it?", "Enter: save | n: do not save | Esc: quit")
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		t.Fatal("saving should not schedule a command")
+	}
+	expectSetupView(t, model, "Key saved. Pulso will reuse it on the next start.", "Enter: continue | Esc: quit")
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil || checks != 1 || starts != 2 {
+		t.Fatal("continuing after consent should recheck once")
+	}
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd != nil || checks != 2 {
 		t.Fatal("successful start should recheck once, without polling")
@@ -493,7 +509,7 @@ func TestSetupInstallFailureActions(t *testing.T) {
 }
 
 func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
-	const key = "fixture-key"
+	const key = "spak_fixture-key"
 	checks, starts, handoffs := 0, 0, 0
 	var saved []preferences
 	model := NewSetupModelWithPreferences(context.Background(), SetupService{
@@ -559,6 +575,16 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	model, _ = model.Update(setupRunes(key))
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	model, cmd = runSetupCmd(t, model, cmd)
+	if cmd != nil || handoffs != 0 || checks != 1 || starts != 2 {
+		t.Fatal("successful start failed to ask for consent")
+	}
+	expectSetupText(t, model.View(), "¿Guardo la clave para no volver a pedirla?", "Enter: guardar | n: no guardar | Esc: salir")
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		t.Fatal("guardar should not schedule a command")
+	}
+	expectSetupText(t, model.View(), "Clave guardada. Pulso la reutilizará en el próximo arranque.", "Enter: continuar | Esc: salir")
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd != nil || handoffs != 0 || checks != 2 || starts != 2 {
 		t.Fatal("successful start failed to enter pairing without opening the player")
@@ -572,6 +598,212 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	if want := []preferences{{Language: "en", Theme: "light"}, {Language: "es", Theme: "light"}}; !slices.Equal(saved, want) {
 		t.Fatalf("saved preferences = %+v, want %+v", saved, want)
 	}
+}
+
+func TestSetupConsentSavesKey(t *testing.T) {
+	const key = "spak_fixture-key"
+	checks, starts := 0, 0
+	var saved string
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) {
+			checks++
+			switch checks {
+			case 1:
+				return SetupNeedsKey, nil
+			case 2:
+				return SetupAwaitPairing, nil
+			default:
+				return SetupReady, nil
+			}
+		},
+		Start: func(_ context.Context, got string) error {
+			starts++
+			if got != key {
+				t.Fatalf("start key = %q, want %q", got, key)
+			}
+			return nil
+		},
+		SaveKey: func(got string) error {
+			saved = got
+			return nil
+		},
+	})
+	model, _ = runSetupCmd(t, model, model.Init())
+	model, _ = model.Update(setupRunes(key))
+	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd = runSetupCmd(t, model, cmd)
+	if cmd != nil || starts != 1 || saved != "" {
+		t.Fatal("successful start should ask for consent before saving")
+	}
+	expectSetupText(t, model.View(), "Save this key so Pulso stops asking for it?", "Enter: save | n: do not save | Esc: quit")
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil || saved != key {
+		t.Fatalf("Enter should save the submitted key: saved=%q", saved)
+	}
+	expectSetupText(t, model.View(), "Key saved. Pulso will reuse it on the next start.", "Enter: continue | Esc: quit")
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, _ = runSetupCmd(t, model, cmd)
+	if checks != 2 || starts != 1 {
+		t.Fatalf("checks=%d starts=%d", checks, starts)
+	}
+	expectSetupText(t, model.View(), "Waiting for pairing")
+}
+
+func TestSetupConsentRejectDeletesStoredKey(t *testing.T) {
+	const key = "spak_fixture-key"
+	checks, starts, deletes := 0, 0, 0
+	saved := ""
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) {
+			checks++
+			switch checks {
+			case 1:
+				return SetupNeedsKey, nil
+			case 2:
+				return SetupAwaitPairing, nil
+			default:
+				return SetupReady, nil
+			}
+		},
+		Start:     func(_ context.Context, got string) error { starts++; return nil },
+		SaveKey:   func(got string) error { saved = got; return nil },
+		DeleteKey: func() error { deletes++; return nil },
+	})
+	model, _ = runSetupCmd(t, model, model.Init())
+	model, _ = model.Update(setupRunes(key))
+	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd = runSetupCmd(t, model, cmd)
+	expectSetupText(t, model.View(), "Save this key so Pulso stops asking for it?", "Enter: save | n: do not save | Esc: quit")
+	model, cmd = model.Update(setupRunes("n"))
+	if cmd != nil || deletes != 1 || saved != "" {
+		t.Fatalf("n should delete the stored key and not save: deletes=%d saved=%q", deletes, saved)
+	}
+	expectSetupText(t, model.View(), "Key not saved. Delete the stored key and reach Spotify to revoke it.", "Enter: continue | Esc: quit")
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, _ = runSetupCmd(t, model, cmd)
+	if checks != 2 || starts != 1 {
+		t.Fatalf("checks=%d starts=%d", checks, starts)
+	}
+	expectSetupText(t, model.View(), "Waiting for pairing")
+}
+
+func TestSetupAutoLoadsStoredKey(t *testing.T) {
+	const key = "spak_stored-key"
+	checks, starts := 0, 0
+	var startedKey string
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) {
+			checks++
+			if checks == 1 {
+				return SetupNeedsKey, nil
+			}
+			return SetupAwaitPairing, nil
+		},
+		LoadKey: func() string { return key },
+		Start: func(_ context.Context, got string) error {
+			starts++
+			startedKey = got
+			return nil
+		},
+	})
+	model, cmd := runSetupCmd(t, model, model.Init())
+	if cmd == nil {
+		t.Fatal("a stored key should start Soloist without asking")
+	}
+	model, cmd = runSetupCmd(t, model, cmd)
+	if cmd == nil || checks != 1 || starts != 1 || startedKey != key {
+		t.Fatalf("auto-start: cmd=%v checks=%d starts=%d key=%q", cmd, checks, starts, startedKey)
+	}
+	if strings.Contains(model.View(), "Save this key") {
+		t.Fatal("a stored key must not ask for consent again")
+	}
+	model, _ = runSetupCmd(t, model, cmd)
+	if checks != 2 || starts != 1 {
+		t.Fatalf("checks=%d starts=%d", checks, starts)
+	}
+	expectSetupText(t, model.View(), "Waiting for pairing")
+}
+
+func TestSetupRejectsKeyWithoutSpakPrefix(t *testing.T) {
+	starts := 0
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
+		Start:   func(context.Context, string) error { starts++; return nil },
+	})
+	model, _ = runSetupCmd(t, model, model.Init())
+	model, cmd := model.Update(setupRunes("not-a-soloist-key"))
+	if cmd != nil {
+		t.Fatal("typing a key should not start Soloist")
+	}
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil || starts != 0 {
+		t.Fatal("a key without spak_ must not start Soloist")
+	}
+	expectSetupText(t, model.View(), "A Soloist key starts with spak_.", "Enter: start | Esc: quit")
+	model, cmd = model.Update(setupRunes("x"))
+	if cmd != nil {
+		t.Fatal("editing a key should not start Soloist")
+	}
+	if strings.Contains(model.View(), "starts with spak_") {
+		t.Fatal("editing did not clear the spak_ warning")
+	}
+}
+
+func TestSetupIgnoresStoredKeyWithoutSpakPrefix(t *testing.T) {
+	starts := 0
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
+		LoadKey: func() string { return "legacy-key" },
+		Start:   func(context.Context, string) error { starts++; return nil },
+	})
+	model, cmd := runSetupCmd(t, model, model.Init())
+	if cmd != nil || starts != 0 {
+		t.Fatalf("a stored key without spak_ must not start Soloist: cmd=%v starts=%d", cmd, starts)
+	}
+	expectSetupText(t, model.View(), "Enter: start", "Waiting for key")
+}
+
+func TestSetupConsentSaveFailureIsReported(t *testing.T) {
+	const key = "spak_fixture-key"
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
+		Start:   func(context.Context, string) error { return nil },
+		SaveKey: func(string) error { return errors.New("credential store unavailable") },
+	})
+	model, _ = runSetupCmd(t, model, model.Init())
+	model, _ = model.Update(setupRunes(key))
+	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, _ = runSetupCmd(t, model, cmd)
+	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		t.Fatal("a failed save should not advance")
+	}
+	view := model.View()
+	if strings.Contains(view, "Key saved.") {
+		t.Fatal("a failed save must not claim the key was saved")
+	}
+	expectSetupText(t, view, "Could not save the key in the system credential store.")
+}
+
+func TestSetupConsentDeleteFailureIsReported(t *testing.T) {
+	const key = "spak_fixture-key"
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
+		Start:   func(context.Context, string) error { return nil },
+		SaveKey: func(string) error { return nil },
+		DeleteKey: func() error {
+			return errors.New("credential store unavailable")
+		},
+	})
+	model, _ = runSetupCmd(t, model, model.Init())
+	model, _ = model.Update(setupRunes(key))
+	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, _ = runSetupCmd(t, model, cmd)
+	model, cmd = model.Update(setupRunes("n"))
+	if cmd != nil {
+		t.Fatal("a failed delete should not advance")
+	}
+	expectSetupText(t, model.View(), "Could not delete the stored key.")
 }
 
 func TestSetupThemeCyclesAndPersists(t *testing.T) {

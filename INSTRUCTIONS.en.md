@@ -38,7 +38,7 @@ Running `pulso` with no arguments opens the full-screen wizard. It checks, in or
 
 1. Whether Soloist is installed and answering on its local WebSocket.
 2. If missing, it offers Spotify's official build for your system. Nothing downloads without your `Y`.
-3. If Soloist is installed but stopped, it asks for the Soloist key to start it.
+3. If Soloist is installed but stopped, it asks for the Soloist key to start it. The first time the key starts Soloist, the wizard asks whether to save it; if you accept, it reuses it on the next launches and stops asking. If you decline, it saves nothing and deletes any stored key.
 4. If a stored Spotify session is still valid, it goes straight to the player.
 
 ## Pairing Soloist
@@ -53,6 +53,8 @@ Spotify authorizes the pairing from its own app; it does not happen inside Pulso
 If the device does not appear, check for guest Wi-Fi, client isolation or a VPN blocking local discovery.
 
 If pairing does not advance because the key was mistyped, press `b`: the wizard returns to the key step with an empty field. Submitting the new key makes Pulso stop the Soloist instance it had started with the previous key and start it again; `Enter` only rechecks the status.
+
+After a freshly typed key starts Soloist, Pulso asks whether to save it: `Enter` saves it so it is not requested again, and `n` does not save it (and deletes any stored key). A key that does not start with `spak_` is flagged on screen and neither starts the daemon nor gets saved.
 
 ### Pairing diagnostics
 
@@ -196,7 +198,7 @@ Pulso does not change Autoplay. Entering a playlist plays it in order and, when 
 
 ## Where data lives
 
-Everything lives under your user configuration directory (`%APPDATA%\pulso` on Windows, `~/.config/pulso` on Linux):
+The files live under your user configuration directory (`%APPDATA%\pulso` on Windows, `~/.config/pulso` on Linux):
 
 | File | Contents |
 | --- | --- |
@@ -205,7 +207,9 @@ Everything lives under your user configuration directory (`%APPDATA%\pulso` on W
 | `preferences.json` | Language and theme |
 | `bin/soloist.exe` or `bin/soloist` | Soloist copy downloaded by Pulso |
 
-Files are created with private permissions. Pulso never writes tokens to logs or output. Audio and pairing belong to Soloist, which keeps them in its own directory: `%LOCALAPPDATA%\soloist\data` on Windows, or `$XDG_DATA_HOME/soloist` (`~/.local/share/soloist` by default) on Linux.
+Files are created with private permissions. Pulso never writes tokens to logs or output.
+
+The Soloist key is stored separately and only after you accept it: on Windows it lives in **Credential Manager** as a generic credential (`pulso:soloist-key`, user `pulso`), visible under “Windows Credentials”; on Linux and other Unix it is stored as the `soloist-key` file in the same configuration directory, with `0600` permissions. Audio and pairing belong to Soloist, which keeps them in its own directory: `%LOCALAPPDATA%\soloist\data` on Windows, or `$XDG_DATA_HOME/soloist` (`~/.local/share/soloist` by default) on Linux.
 
 ## Uninstalling
 

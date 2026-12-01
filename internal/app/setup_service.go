@@ -18,6 +18,7 @@ import (
 	"github.com/dcaceresc/pulso/internal/config"
 	"github.com/dcaceresc/pulso/internal/firewall"
 	"github.com/dcaceresc/pulso/internal/netcheck"
+	"github.com/dcaceresc/pulso/internal/secret"
 	"github.com/dcaceresc/pulso/internal/soloist"
 	"github.com/dcaceresc/pulso/internal/spotify"
 	"github.com/dcaceresc/pulso/internal/ui"
@@ -72,6 +73,11 @@ func runSetup(stdout io.Writer) error {
 			return authorizeSpotifyCatalog(ctx, clientID, openAndShow(showURL))
 		},
 		ClientID: firstNonEmpty(os.Getenv("PULSO_SPOTIFY_CLIENT_ID"), spotify.LoadClientID()),
+		// La clave de Soloist se carga antes de arrancar y se guarda o borra
+		// según lo que el usuario confirme en la fase de consentimiento.
+		LoadKey:   secret.Load,
+		SaveKey:   secret.Save,
+		DeleteKey: secret.Delete,
 		// A saved session means the Spotify step never appears; any failure
 		// falls through to the interactive flow.
 		Restore:  restoreSpotifyCatalog,
