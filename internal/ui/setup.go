@@ -80,6 +80,11 @@ type SetupService struct {
 	Authorize             func(context.Context, string, func(string)) (CatalogAPI, error)
 	Restore               func(context.Context) (CatalogAPI, bool)
 	ClientID              string
+	// LoadKey devuelve la clave guardada, o "" cuando no hay ninguna. Con una
+	// clave guardada y Soloist en SetupNeedsKey, el asistente arranca sin pedirla.
+	LoadKey func() string
+	// SaveKey guarda la clave automáticamente tras un arranque correcto (S2).
+	SaveKey func(string) error
 	// Diagnose y Apply son opcionales: sin Diagnose el paso de emparejamiento
 	// se muestra exactamente como antes y no aparece ninguna tecla nueva.
 	Diagnose func(context.Context) (PairingDiagnosis, error)
@@ -175,8 +180,18 @@ type setupModel struct {
 	clientIssue      bool
 	save             func(preferences) error
 	saveFailed       bool
-	width            int
-	height           int
+	// keyIssue marca una clave pegada que no empieza por spak_ (S7).
+	keyIssue bool
+	// startedKey conserva la clave recién usada hasta guardarla tras un arranque
+	// correcto; keyLoaded distingue una clave cargada del almacén, que no se
+	// vuelve a guardar.
+	startedKey string
+	keyLoaded  bool
+	// keySaveFailed avisa en el emparejamiento de que el almacén rechazó la clave
+	// recién escrita (S3).
+	keySaveFailed bool
+	width         int
+	height        int
 }
 
 func NewSetupModel(ctx context.Context, service SetupService) tea.Model {
@@ -339,6 +354,8 @@ func (m *setupModel) cancelPairing() {
 func (m *setupModel) backToKey() {
 	m.cancelPairing()
 	m.clearKey()
+	m.startedKey, m.keyLoaded, m.keyIssue = "", false, false
+	m.keySaveFailed = false
 	m.pairingState, m.deviceName = setupPairingWaiting, ""
 	m.progress, m.phase = SetupNeedsKey, setupEnterKey
 }
@@ -535,6 +552,15 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case SetupMissing:
 					m.phase = setupConfirmInstall
 				case SetupNeedsKey:
+					// Con una clave guardada y válida, arranca sin volver a pedirla (S5, S7).
+					if m.service.LoadKey != nil && m.service.Start != nil {
+						if key := m.service.LoadKey(); strings.HasPrefix(key, "spak_") {
+							m.startedKey, m.keyLoaded = key, true
+							m.phase = setupStarting
+							start, ctx := m.service.Start, m.ctx
+							return m, func() tea.Msg { return setupStarted(start(ctx, key) == nil) }
+						}
+					}
 					m.phase = setupEnterKey
 				case SetupAwaitPairing:
 					return m, m.beginPairing(false)
@@ -581,8 +607,18 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case setupStarted:
 		if m.phase == setupStarting {
 			if msg {
+				// Tras un arranque correcto la clave recién escrita se guarda sola
+				// (S2). Un fallo se avisa en el emparejamiento sin bloquearlo (S3);
+				// la clave cargada del almacén no se vuelve a guardar (S5).
+				if !m.keyLoaded && m.startedKey != "" && m.service.SaveKey != nil {
+					if err := m.service.SaveKey(m.startedKey); err != nil {
+						m.keySaveFailed = true
+					}
+				}
+				m.startedKey = ""
 				return m, m.recheck()
 			}
+			m.startedKey, m.keyLoaded = "", false
 			m.phase = setupStartFailed
 		}
 	case setupSpotifyRestored:
@@ -650,6 +686,7 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	if msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC {
 		m.clearKey()
+		m.startedKey = ""
 		m.cancelPairing()
 		m.phase = setupQuit
 		return tea.Quit
@@ -755,20 +792,30 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 					m.key = append(m.key, r)
 				}
 			}
+			m.keyIssue = false
 		case tea.KeyBackspace:
 			if n := len(m.key); n != 0 {
 				m.key[n-1] = 0
 				m.key = m.key[:n-1]
 			}
 		case tea.KeyEnter:
-			if len(m.key) != 0 {
-				key := string(m.key)
-				m.clearKey()
-				m.phase = setupStarting
-				start, ctx := m.service.Start, m.ctx
-				// Only the command receives the submitted key; its result is sanitized.
-				return func() tea.Msg { return setupStarted(start(ctx, key) == nil) }
+			if len(m.key) == 0 {
+				return nil
 			}
+			key := string(m.key)
+			// Una clave de Soloist siempre empieza por spak_; antes de arrancar
+			// el daemon se avisa y no se guarda nada (S7).
+			if !strings.HasPrefix(key, "spak_") {
+				m.keyIssue = true
+				return nil
+			}
+			m.keyIssue = false
+			m.clearKey()
+			m.startedKey, m.keyLoaded = key, false
+			m.phase = setupStarting
+			start, ctx := m.service.Start, m.ctx
+			// Only the command receives the submitted key; its result is sanitized.
+			return func() tea.Msg { return setupStarted(start(ctx, key) == nil) }
 		}
 	}
 	return nil
@@ -830,12 +877,16 @@ func (m *setupModel) screen() setupScreen {
 				"\nNo se pudo iniciar Soloist. Introduce tu clave para reintentar.")
 		}
 		screen.keyPrompt = true
+		if m.keyIssue {
+			screen.reason = m.text("A Soloist key starts with spak_. Check the value you pasted.",
+				"Una clave de Soloist empieza por spak_. Revisa el valor que pegaste.")
+		}
 		screen.hints = []string{m.text("Enter: start", "Enter: iniciar")}
 	case setupStarting:
 		screen.action, screen.status = m.text("Starting Soloist...", "Iniciando Soloist..."), m.text("Working", "Trabajando")
 	case setupPairing:
-		deviceStep := m.text("4. Select Pulso or your existing Soloist device name.\n",
-			"4. Selecciona Pulso o el nombre de tu dispositivo Soloist.\n")
+		deviceStep := m.text("4. Select pulso-<host> or your existing Soloist device name.\n",
+			"4. Selecciona pulso-<equipo> o el nombre de tu dispositivo Soloist.\n")
 		if m.deviceName != "" {
 			deviceStep = m.text("4. Select the device shown below.\n", "4. Selecciona el dispositivo que aparece abajo.\n")
 			screen.device = m.text("Device: ", "Dispositivo: ") + m.deviceName
@@ -853,7 +904,13 @@ func (m *setupModel) screen() setupScreen {
 		screen.status = m.text("Waiting for pairing", "Esperando el emparejamiento")
 		if m.pairingState == setupPairingReconnecting {
 			screen.status = m.text("Reconnecting to Soloist", "Reconectando con Soloist")
-			screen.reason = m.text("Run pulso doctor if it does not reconnect.", "Ejecuta pulso doctor si no se reconecta.")
+			if !m.keySaveFailed {
+				screen.reason = m.text("Run pulso doctor if it does not reconnect.", "Ejecuta pulso doctor si no se reconecta.")
+			}
+		}
+		if m.keySaveFailed {
+			screen.reason = m.text("Could not save the Soloist key in the system credential store. Enter it again next time.",
+				"No se pudo guardar la clave de Soloist en el almacén de credenciales del sistema. La próxima vez vas a tener que escribirla de nuevo.")
 		}
 		screen.hints = []string{m.text("Enter: recheck", "Enter: volver a comprobar"), m.text("b: back to the key", "b: volver a la clave")}
 		if m.service.Diagnose != nil {

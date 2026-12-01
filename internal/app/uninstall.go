@@ -11,9 +11,11 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/dcaceresc/pulso/internal/config"
+	"github.com/dcaceresc/pulso/internal/secret"
 	"github.com/dcaceresc/pulso/internal/soloist"
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
@@ -21,11 +23,19 @@ import (
 const (
 	soloistExitTimeout = 5 * time.Second
 	soloistExitPause   = 50 * time.Millisecond
+	// removeRetryTimeout y removeRetryPause acotan el reintento del borrado
+	// cuando Windows todavía retiene el archivo (sharing violation o access
+	// denied) justo después de cerrar Soloist.
+	removeRetryTimeout = 2 * time.Second
+	removeRetryPause   = 50 * time.Millisecond
 	// uninstallWord es la confirmación escrita que exige el comando. Un Enter
 	// vacío nunca borra nada.
 	uninstallWord = "uninstall"
 	// cancelledUninstall es el único cierre que comparten todas las negativas.
 	cancelledUninstall = "Cancelled; nothing was deleted.\n"
+	// unlockHint acompaña al error Failed cuando el objetivo sigue bloqueado por
+	// otro proceso y el reintento no lo liberó.
+	unlockHint = "Close any running Soloist and run pulso uninstall again."
 )
 
 var (
@@ -41,42 +51,68 @@ type uninstallTarget struct {
 	kind string
 }
 
+// uninstallCredential es una credencial del almacén que la desinstalación borra.
+// No es una ruta, así que no pasa por guardUninstallTarget.
+type uninstallCredential struct {
+	label string // texto identificador que se muestra en la salida
+	name  string // nombre conocido en internal/secret
+	kind  string // tipo legible
+}
+
 // uninstallPlan reúne los objetivos resueltos y el directorio de datos que el
 // inspector de procesos necesita para saber si Soloist está corriendo.
 type uninstallPlan struct {
-	dataDir string
-	targets []uninstallTarget
+	dataDir     string
+	targets     []uninstallTarget
+	credentials []uninstallCredential
 }
 
 // uninstallDeps inyecta todo lo que toca el sistema: resolución de rutas,
 // inspección de procesos, terminación y borrado.
 type uninstallDeps struct {
-	plan        func() (uninstallPlan, error)
-	executable  func() (string, error)
-	cwd         func() (string, error)
-	home        func() (string, error)
-	running     func(context.Context, string) (int, bool, error)
-	image       func(int) string
-	terminate   func(int) error
-	alive       func(int) bool
-	remove      func(string) error
-	exitTimeout time.Duration
-	exitPause   time.Duration
+	plan       func() (uninstallPlan, error)
+	executable func() (string, error)
+	cwd        func() (string, error)
+	home       func() (string, error)
+	running    func(context.Context, string) (int, bool, error)
+	image      func(int) string
+	terminate  func(int) error
+	alive      func(int) bool
+	remove     func(string) error
+	// soloistProcesses enumera los procesos cuya imagen es el binario de Soloist
+	// gestionado. En Windows usa Toolhelp; en otros sistemas devuelve solo el PID
+	// del marcador. Las pruebas lo sustituyen por un fake determinista.
+	soloistProcesses func(ctx context.Context, dataDir string) ([]int, error)
+	// loadCredential y deleteCredential operan sobre el almacén de credenciales
+	// por nombre, no sobre rutas; las pruebas los sustituyen para no tocar el real.
+	loadCredential   func(name string) string
+	deleteCredential func(name string) error
+	exitTimeout      time.Duration
+	exitPause        time.Duration
+	// removeTimeout y removePause acotan el reintento de borrado ante bloqueos
+	// de Windows; las pruebas los reducen para no esperar de verdad.
+	removeTimeout time.Duration
+	removePause   time.Duration
 }
 
 func newUninstallDeps() uninstallDeps {
 	return uninstallDeps{
-		plan:        func() (uninstallPlan, error) { return uninstallPlanFor(runtime.GOOS, os.Getenv) },
-		executable:  os.Executable,
-		cwd:         os.Getwd,
-		home:        os.UserHomeDir,
-		running:     soloist.Running,
-		image:       soloistProcessImage,
-		terminate:   terminateSoloistProcess,
-		alive:       soloistProcessAlive,
-		remove:      os.RemoveAll,
-		exitTimeout: soloistExitTimeout,
-		exitPause:   soloistExitPause,
+		plan:             func() (uninstallPlan, error) { return uninstallPlanFor(runtime.GOOS, os.Getenv) },
+		executable:       os.Executable,
+		cwd:              os.Getwd,
+		home:             os.UserHomeDir,
+		running:          soloist.Running,
+		image:            soloistProcessImage,
+		terminate:        terminateSoloistProcess,
+		alive:            soloistProcessAlive,
+		remove:           os.RemoveAll,
+		soloistProcesses: listSoloistProcesses,
+		loadCredential:   secret.Load,
+		deleteCredential: secret.Delete,
+		exitTimeout:      soloistExitTimeout,
+		exitPause:        soloistExitPause,
+		removeTimeout:    removeRetryTimeout,
+		removePause:      removeRetryPause,
 	}
 }
 
@@ -107,14 +143,21 @@ func uninstallPlanFor(goos string, getenv func(string) string) (uninstallPlan, e
 	if err != nil {
 		return uninstallPlan{}, err
 	}
-	return uninstallPlan{dataDir: dataDir, targets: []uninstallTarget{
-		{path: binary, kind: "managed Soloist binary"},
-		{path: clientID, kind: "Spotify Client ID"},
-		{path: session, kind: "saved Spotify session"},
-		{path: preferences, kind: "Pulso preferences"},
-		{path: dataDir, kind: "Soloist data directory (pairing and cache)"},
-		{path: cacheDir, kind: "Soloist cache directory"},
-	}}, nil
+	return uninstallPlan{
+		dataDir: dataDir,
+		targets: []uninstallTarget{
+			{path: binary, kind: "managed Soloist binary"},
+			{path: clientID, kind: "Spotify Client ID"},
+			{path: session, kind: "saved Spotify session"},
+			{path: preferences, kind: "Pulso preferences"},
+			{path: dataDir, kind: "Soloist data directory (pairing and cache)"},
+			{path: cacheDir, kind: "Soloist cache directory"},
+		},
+		credentials: []uninstallCredential{
+			{label: "credential:pulso:soloist-key", name: secret.NameSoloistKey, kind: "Soloist key"},
+			{label: "credential:pulso:spotify-client-id", name: secret.NameSpotifyClientID, kind: "Spotify Client ID"},
+		},
+	}, nil
 }
 
 // soloistCacheDir replica la convención de soloistDataDir para la caché del
@@ -166,6 +209,9 @@ func runUninstall(stdin io.Reader, stdout, stderr io.Writer, deps uninstallDeps)
 	for _, target := range plan.targets {
 		fmt.Fprintf(stdout, "  %s  %s\n", target.path, target.kind)
 	}
+	for _, credential := range plan.credentials {
+		fmt.Fprintf(stdout, "  %s  %s\n", credential.label, credential.kind)
+	}
 
 	reader := bufio.NewReader(stdin)
 	fmt.Fprintf(stdout, "Type %s to continue: ", uninstallWord)
@@ -174,12 +220,17 @@ func runUninstall(stdin io.Reader, stdout, stderr io.Writer, deps uninstallDeps)
 		return 1
 	}
 
-	pid, running, err := deps.running(context.Background(), plan.dataDir)
+	markerPID, running, err := deps.running(context.Background(), plan.dataDir)
 	if err != nil {
 		fmt.Fprintf(stderr, "Could not check whether Soloist is running: %v\nNothing was deleted.\n", err)
 		return 1
 	}
-	if running {
+	processes, err := deps.soloistProcesses(context.Background(), plan.dataDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "Could not check whether Soloist is running: %v\nNothing was deleted.\n", err)
+		return 1
+	}
+	if running || len(processes) > 0 {
 		fmt.Fprintln(stdout, "Soloist is running.")
 		fmt.Fprint(stdout, "Close it and continue? [y/N] ")
 		answer, _ := reader.ReadString('\n')
@@ -189,21 +240,41 @@ func runUninstall(stdin io.Reader, stdout, stderr io.Writer, deps uninstallDeps)
 			fmt.Fprint(stdout, cancelledUninstall)
 			return 1
 		}
-		if pid <= 0 {
-			fmt.Fprintf(stderr, "%v\nNothing was deleted.\n", errDaemonPID)
-			return 1
-		}
 		// Un marcador de PID puede nombrar cualquier proceso: solo se termina
 		// cuando su imagen es Soloist, y sin comprobar su vida en caso contrario.
-		if image := deps.image(pid); !isSoloistImage(image) {
-			fmt.Fprintf(stderr, "Refusing to stop process %d: its image is %s, not Soloist.\nNothing was deleted.\n", pid, describeProcessImage(image))
-			return 1
+		toStop := make([]int, 0, 1+len(processes))
+		seen := make(map[int]bool)
+		if running {
+			if markerPID <= 0 {
+				fmt.Fprintf(stderr, "%v\nNothing was deleted.\n", errDaemonPID)
+				return 1
+			}
+			if image := deps.image(markerPID); !isSoloistImage(image) {
+				fmt.Fprintf(stderr, "Refusing to stop process %d: its image is %s, not Soloist.\nNothing was deleted.\n", markerPID, describeProcessImage(image))
+				return 1
+			}
+			seen[markerPID] = true
+			toStop = append(toStop, markerPID)
 		}
-		if err := deps.terminate(pid); err != nil {
-			fmt.Fprintf(stderr, "Could not stop Soloist: %v\nNothing was deleted.\n", err)
-			return 1
+		// La enumeración trae todas las instancias de Soloist; una imagen ajena
+		// (por ejemplo un PID reutilizado) nunca se termina y se omite.
+		for _, pid := range processes {
+			if seen[pid] || pid <= 0 {
+				continue
+			}
+			if image := deps.image(pid); !isSoloistImage(image) {
+				continue
+			}
+			seen[pid] = true
+			toStop = append(toStop, pid)
 		}
-		if !waitForSoloistExit(deps.alive, pid, deps.exitTimeout, deps.exitPause) {
+		for _, pid := range toStop {
+			if err := deps.terminate(pid); err != nil {
+				fmt.Fprintf(stderr, "Could not stop Soloist: %v\nNothing was deleted.\n", err)
+				return 1
+			}
+		}
+		if !waitForSoloistProcesses(deps.alive, toStop, deps.exitTimeout, deps.exitPause) {
 			fmt.Fprintf(stderr, "Soloist did not exit.\nNothing was deleted.\n")
 			return 1
 		}
@@ -211,15 +282,33 @@ func runUninstall(stdin io.Reader, stdout, stderr io.Writer, deps uninstallDeps)
 
 	complete := true
 	for _, target := range plan.targets {
-		switch err := removeUninstallTarget(deps.remove, target.path); {
+		switch err := removeUninstallTarget(deps.remove, target.path, deps.removeTimeout, deps.removePause); {
 		case os.IsNotExist(err):
 			fmt.Fprintf(stdout, "Absent  %s  %s\n", target.path, target.kind)
 		case err != nil:
-			fmt.Fprintf(stdout, "Failed  %s  %s: %v\n", target.path, target.kind, err)
+			if isUninstallLockError(err) {
+				fmt.Fprintf(stdout, "Failed  %s  %s: %v. %s\n", target.path, target.kind, strings.TrimRight(err.Error(), "."), unlockHint)
+			} else {
+				fmt.Fprintf(stdout, "Failed  %s  %s: %v\n", target.path, target.kind, err)
+			}
 			complete = false
 		default:
 			fmt.Fprintf(stdout, "Removed %s  %s\n", target.path, target.kind)
 		}
+	}
+	// Las credenciales no son rutas y no pasan por guardUninstallTarget; solo se
+	// borran los dos nombres conocidos que el plan trae resueltos.
+	for _, credential := range plan.credentials {
+		if deps.loadCredential(credential.name) == "" {
+			fmt.Fprintf(stdout, "Absent  %s  %s\n", credential.label, credential.kind)
+			continue
+		}
+		if err := deps.deleteCredential(credential.name); err != nil {
+			fmt.Fprintf(stdout, "Failed  %s  %s: %v\n", credential.label, credential.kind, err)
+			complete = false
+			continue
+		}
+		fmt.Fprintf(stdout, "Removed %s  %s\n", credential.label, credential.kind)
 	}
 	printPulsoBinary(stdout, deps.executable)
 	if !complete {
@@ -307,20 +396,67 @@ func containsPath(root, cwd string) bool {
 }
 
 // removeUninstallTarget borra la ruta sin seguir enlaces simbólicos: un enlace
-// se elimina como enlace y su destino queda intacto.
-func removeUninstallTarget(remove func(string) error, path string) error {
+// se elimina como enlace y su destino queda intacto. Cuando el borrado falla por
+// un bloqueo de Windows (otro proceso retiene el archivo) reintenta un tiempo
+// acotado y da el objetivo por borrado si desaparece por sí solo.
+func removeUninstallTarget(remove func(string) error, path string, timeout, pause time.Duration) error {
 	if _, err := os.Lstat(path); err != nil {
 		return err
 	}
-	return remove(path)
-}
-
-// waitForSoloistExit espera a que el proceso desaparezca. Nunca fuerza la
-// salida: si sigue vivo al agotarse la espera, el llamador aborta.
-func waitForSoloistExit(alive func(int) bool, pid int, timeout, pause time.Duration) bool {
+	err := remove(path)
+	if err == nil {
+		return nil
+	}
+	if !isUninstallLockError(err) {
+		return err
+	}
+	// Un archivo de solo lectura también se ve como acceso denegado al borrarlo:
+	// se limpia el atributo antes de reintentar.
+	_ = clearReadOnlyAttribute(path)
 	deadline := time.Now().Add(timeout)
 	for {
-		if !alive(pid) {
+		if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return err
+		}
+		time.Sleep(pause)
+		err = remove(path)
+		if err == nil {
+			return nil
+		}
+		if !isUninstallLockError(err) {
+			return err
+		}
+	}
+}
+
+// isUninstallLockError informa si err corresponde a un archivo bloqueado en
+// Windows: sharing violation o access denied. Fuera de Windows no hay reintento.
+func isUninstallLockError(err error) bool {
+	if runtime.GOOS != "windows" {
+		return false
+	}
+	return errors.Is(err, syscall.Errno(5)) || errors.Is(err, syscall.Errno(32))
+}
+
+// waitForSoloistProcesses espera a que ninguno de los procesos siga vivo. Nunca
+// fuerza la salida: si alguno sigue vivo al agotarse la espera, el llamador aborta.
+func waitForSoloistProcesses(alive func(int) bool, pids []int, timeout, pause time.Duration) bool {
+	if len(pids) == 0 {
+		return true
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		anyAlive := false
+		for _, pid := range pids {
+			if alive(pid) {
+				anyAlive = true
+				break
+			}
+		}
+		if !anyAlive {
 			return true
 		}
 		if !time.Now().Before(deadline) {

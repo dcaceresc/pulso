@@ -18,6 +18,7 @@ import (
 	"github.com/dcaceresc/pulso/internal/config"
 	"github.com/dcaceresc/pulso/internal/firewall"
 	"github.com/dcaceresc/pulso/internal/netcheck"
+	"github.com/dcaceresc/pulso/internal/secret"
 	"github.com/dcaceresc/pulso/internal/soloist"
 	"github.com/dcaceresc/pulso/internal/spotify"
 	"github.com/dcaceresc/pulso/internal/ui"
@@ -72,6 +73,10 @@ func runSetup(stdout io.Writer) error {
 			return authorizeSpotifyCatalog(ctx, clientID, openAndShow(showURL))
 		},
 		ClientID: firstNonEmpty(os.Getenv("PULSO_SPOTIFY_CLIENT_ID"), spotify.LoadClientID()),
+		// La clave de Soloist se carga antes de arrancar y se guarda automáticamente
+		// tras un arranque correcto (S2, S5).
+		LoadKey: func() string { return secret.Load(secret.NameSoloistKey) },
+		SaveKey: func(key string) error { return secret.Save(secret.NameSoloistKey, key) },
 		// A saved session means the Spotify step never appears; any failure
 		// falls through to the interactive flow.
 		Restore:  restoreSpotifyCatalog,
@@ -268,7 +273,11 @@ func (s *localSetup) start(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	cmd := s.command(path, "--device-name", "Pulso", "--api-key", key, "--ws", "127.0.0.1:0", "--data-dir", dir)
+	deviceName := "Pulso"
+	if host, err := os.Hostname(); err == nil && host != "" {
+		deviceName = "pulso-" + host
+	}
+	cmd := s.command(path, "--device-name", deviceName, "--api-key", key, "--ws", "127.0.0.1:0", "--data-dir", dir)
 	// Don't attach the daemon's output to the terminal or include it in errors.
 	if err := cmd.Start(); err != nil {
 		return errSoloistStart
