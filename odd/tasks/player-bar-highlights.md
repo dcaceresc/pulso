@@ -36,3 +36,7 @@ L2 (implementación y decisiones):
 - El volumen se destaca con un instante (`volumeShownAt`) comparado contra el reloj del modelo (`m.clock()`), que las pruebas ya sustituyen: sin esperas reales. Vence a los 3 s y cada cambio reinicia el plazo.
 - `playerBoxStateStyled` pasó de función libre a método para poder leer el estado; el texto y los espacios se conservan iguales entre destacado y reposo, y una prueba compara el ancho en los tres temas y los dos idiomas.
 - `TestPlayerRefinementContrast` se actualizó: el volumen dejó de ser un valor primario permanente y ahora se exige atenuado en reposo.
+
+L3 (pedido de seguimiento, literal): "quedo perfecto lo unico que si agregaria seria que cuando el usuario cambia un ajuste aparece un mensaje de preferencias guardadaes ese mensaje despues de unos segundos deberia desaparecer"
+
+L4 (implementación): el aviso «Preferences saved. / Preferencias guardadas.» vivía en un booleano (`m.saved`) que quedaba fijo hasta el siguiente cambio. Ahora se guarda también el instante (`savedAt`) y el aviso se muestra solo mientras no venza `playerPreferencesFlashFor` (3 s); el latido del modelo se mantiene mientras esté vigente, para que se apague solo incluso en pausa.

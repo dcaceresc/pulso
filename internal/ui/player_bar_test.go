@@ -159,3 +159,33 @@ func TestPlayerBarVolumeFlashKeepsTickingWhilePaused(t *testing.T) {
 		t.Fatal("vencido el destacado, el latido vuelve a depender de la reproducción")
 	}
 }
+
+// TestPlayerPreferencesNoticeExpires fija que el aviso de preferencias guardadas
+// aparezca al cambiar un ajuste y se apague solo a los pocos segundos.
+func TestPlayerPreferencesNoticeExpires(t *testing.T) {
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	now := at
+	m := barModel(t, "en", "standard", time.Time{})
+	m.ctx = context.Background()
+	m.state.Status = "paused"
+	m.clock = func() time.Time { return now }
+	m.save = func(preferences) error { return nil }
+
+	if notice := m.playerNoticeText(); strings.Contains(notice, "Preferences saved") {
+		t.Fatal("el aviso aparece antes de cambiar un ajuste")
+	}
+	m.changePreferences(false)
+	if notice := m.playerNoticeText(); !strings.Contains(notice, "Preferences saved.") {
+		t.Fatalf("el aviso no aparece tras guardar: %q", notice)
+	}
+	if !m.tickWanted() {
+		t.Fatal("con el aviso vigente y en pausa, el latido debe seguir para apagarlo")
+	}
+	now = at.Add(playerPreferencesFlashFor + time.Second)
+	if notice := m.playerNoticeText(); strings.Contains(notice, "Preferences saved") {
+		t.Fatalf("el aviso no se apagó a los pocos segundos: %q", notice)
+	}
+	if m.tickWanted() {
+		t.Fatal("vencido el aviso, el latido vuelve a depender de la reproducción")
+	}
+}

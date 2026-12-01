@@ -41,6 +41,8 @@ const (
 	playerTickEvery   = time.Second
 	// playerVolumeFlashFor es lo que dura el destacado del volumen tras cambiarlo.
 	playerVolumeFlashFor = 3 * time.Second
+	// playerPreferencesFlashFor es lo que dura el aviso de preferencias guardadas.
+	playerPreferencesFlashFor = 3 * time.Second
 )
 
 // Las bandas de la matriz de tamaños. La primera que cumple manda: la mínima
@@ -355,6 +357,9 @@ type playerModel struct {
 	// volumeShownAt marca cuándo se cambió el volumen: la barra lo destaca unos
 	// segundos y vuelve al estilo normal sin que quede brillando para siempre.
 	volumeShownAt time.Time
+	// savedAt marca cuándo se guardaron las preferencias, para que el aviso se
+	// apague solo en lugar de quedar fijo bajo la caja del reproductor.
+	savedAt time.Time
 	// save guarda la pista en reproducción en una lista elegida. Solo tiene
 	// sentido con un catálogo que puede escribir; el resto del tiempo la acción
 	// no se anuncia ni responde.
@@ -1645,10 +1650,21 @@ func (m *playerModel) changePreferences(language bool) tea.Cmd {
 	}
 	m.preferences = m.preferences.Normalized()
 	m.saved = false
+	m.savedAt = time.Time{}
 	if m.save != nil && m.save(m.preferences) == nil {
 		m.saved = true
+		m.savedAt = m.clock()
 	}
 	return nil
+}
+
+// preferencesNoticeVisible informa si el aviso de preferencias guardadas sigue
+// vigente. Dura unos segundos y se apaga solo, sin quedar pegado a la vista.
+func (m *playerModel) preferencesNoticeVisible() bool {
+	if m.savedAt.IsZero() {
+		return false
+	}
+	return m.clock().Sub(m.savedAt) < playerPreferencesFlashFor
 }
 
 var playerLabel = lipgloss.NewStyle().Bold(true)
@@ -1696,9 +1712,11 @@ func (m *playerModel) tick() tea.Cmd {
 }
 
 func (m *playerModel) tickWanted() bool {
-	// El latido también corre mientras el volumen recién cambiado sigue
-	// destacado: sin él, en pausa el destacado no vencería hasta la próxima tecla.
-	return m.ctx.Err() == nil && m.state.Connected && (playerPlaying(m.state.Status) || m.volumeHighlighted())
+	// El latido también corre mientras el volumen recién cambiado o el aviso de
+	// preferencias siguen vigentes: sin él, en pausa no vencerían hasta la próxima
+	// tecla.
+	return m.ctx.Err() == nil && m.state.Connected &&
+		(playerPlaying(m.state.Status) || m.volumeHighlighted() || m.preferencesNoticeVisible())
 }
 
 func (m *playerModel) nextTick() tea.Cmd {
@@ -2594,7 +2612,7 @@ func (m *playerModel) playerNoticeText() string {
 	if m.busy {
 		notice = m.text("Controls busy; try again.", "Controles ocupados; inténtalo de nuevo.")
 	}
-	if m.saved {
+	if m.saved && m.preferencesNoticeVisible() {
 		notice = m.text("Preferences saved.", "Preferencias guardadas.")
 	}
 	return notice
