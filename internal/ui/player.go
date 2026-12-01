@@ -39,6 +39,8 @@ const (
 	playerMinBodyRoom = 4   // Content wins over separator rules in short windows.
 	playerSeekStepMS  = 10_000
 	playerTickEvery   = time.Second
+	// playerVolumeFlashFor es lo que dura el destacado del volumen tras cambiarlo.
+	playerVolumeFlashFor = 3 * time.Second
 )
 
 // Las bandas de la matriz de tamaños. La primera que cumple manda: la mínima
@@ -350,6 +352,9 @@ type playerModel struct {
 	help bool
 	// clock is the source of the interpolated playhead; tests replace it.
 	clock func() time.Time
+	// volumeShownAt marca cuándo se cambió el volumen: la barra lo destaca unos
+	// segundos y vuelve al estilo normal sin que quede brillando para siempre.
+	volumeShownAt time.Time
 	// save guarda la pista en reproducción en una lista elegida. Solo tiene
 	// sentido con un catálogo que puede escribir; el resto del tiempo la acción
 	// no se anuncia ni responde.
@@ -746,6 +751,7 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 	}
 	if m.send(command) && command.Name == "set_volume" {
 		m.state.Volume = command.Volume
+		m.volumeShownAt = m.clock()
 	}
 	return nil
 }
@@ -1690,7 +1696,9 @@ func (m *playerModel) tick() tea.Cmd {
 }
 
 func (m *playerModel) tickWanted() bool {
-	return m.ctx.Err() == nil && m.state.Connected && playerPlaying(m.state.Status)
+	// El latido también corre mientras el volumen recién cambiado sigue
+	// destacado: sin él, en pausa el destacado no vencería hasta la próxima tecla.
+	return m.ctx.Err() == nil && m.state.Connected && (playerPlaying(m.state.Status) || m.volumeHighlighted())
 }
 
 func (m *playerModel) nextTick() tea.Cmd {
@@ -2229,7 +2237,9 @@ func playerEllipsis(text string, width int) string {
 // aleatorio, repetición y volumen. El dispositivo remoto usa el hueco disponible
 // del mismo borde, sin quitar espacio a los controles esenciales.
 func (m *playerModel) playerBoxState(width int) string {
-	glyph := "⏸"
+	// La pausa usa el mismo bloque macizo que el resto de los íconos: el glifo
+	// de pausa tradicional llega con presentación de emoji y descuadra la barra.
+	glyph := "❚❚"
 	word := m.text("Paused", "En pausa")
 	switch m.playerBoxCondition() {
 	case playerBoxLoading:
@@ -2280,37 +2290,66 @@ func (m *playerModel) playerBoxState(width int) string {
 	return playerEllipsis(options[len(options)-1], width)
 }
 
-// playerBoxStateStyled conserva el texto y sus espacios; solo estado y volumen
-// usan el primer plano normal del terminal. El dispositivo y los modos siguen
-// atenuados, incluso cuando el encabezado usa su forma abreviada.
-func playerBoxStateStyled(state string, styles playerStyles) string {
+// playerBoxStateStyled conserva el texto y sus espacios: el estado usa el primer
+// plano normal, el aleatorio y la repetición se destacan mientras están activos,
+// y el volumen solo mientras dura su cambio. El dispositivo y los modos en
+// reposo siguen atenuados, incluso cuando el encabezado usa su forma abreviada.
+func (m *playerModel) playerBoxStateStyled(state string, styles playerStyles) string {
 	primary := lipgloss.NewStyle().Bold(true)
-	emphasize := func(text string) string {
+	// paint cambia solo el color y el peso: los espacios que rodean al valor se
+	// conservan iguales, así el texto y el ancho de la barra no dependen del estado.
+	paint := func(text string, active bool) string {
 		value := strings.TrimSpace(text)
 		if value == "" {
 			return text
 		}
 		start := strings.Index(text, value)
-		return text[:start] + primary.Render(value) + text[start+len(value):]
+		shown := styles.muted.Render(value)
+		if active {
+			shown = primary.Render(value)
+		}
+		return text[:start] + shown + text[start+len(value):]
 	}
 	parts := strings.SplitN(state, "▸", 4)
 	glyph, word, found := strings.Cut(parts[0], " ")
 	parts[0] = primary.Render(glyph)
 	if found {
-		parts[0] += " " + emphasize(word)
+		parts[0] += " " + paint(word, true)
 	}
 	for i := 1; i < len(parts); i++ {
-		if i == 3 {
+		switch i {
+		case 1:
+			parts[i] = paint(parts[i], m.shuffleWanted())
+		case 2:
+			parts[i] = paint(parts[i], m.repeatActive())
+		case 3:
 			volume, remote, hasRemote := strings.Cut(parts[i], " · ")
-			parts[i] = emphasize(volume)
+			parts[i] = paint(volume, m.volumeHighlighted())
 			if hasRemote {
 				parts[i] += styles.muted.Render(" · " + remote)
 			}
-		} else {
-			parts[i] = styles.muted.Render(parts[i])
 		}
 	}
 	return strings.Join(parts, styles.muted.Render("▸"))
+}
+
+// repeatActive informa si la repetición está en cualquier modo distinto de off,
+// que es cuando la barra la destaca.
+func (m *playerModel) repeatActive() bool {
+	switch m.repeatWanted() {
+	case "context", "track":
+		return true
+	}
+	return false
+}
+
+// volumeHighlighted informa si el volumen se cambió hace instantes. Mide contra
+// el reloj del modelo, que las pruebas sustituyen para no esperar de verdad.
+func (m *playerModel) volumeHighlighted() bool {
+	if m.volumeShownAt.IsZero() {
+		return false
+	}
+	return m.clock().Sub(m.volumeShownAt) < playerVolumeFlashFor
 }
 
 // playerBoxArtLines devuelve las filas de la ranura: la imagen ya decodificada a
@@ -2395,7 +2434,7 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 
 	state := m.playerBoxState(max(1, inner-4))
 	// El marco conserva su gris sin envolver ni recolorear los valores primarios.
-	border := edge.Render("─ ") + playerBoxStateStyled(state, styles) + edge.Render(" ")
+	border := edge.Render("─ ") + m.playerBoxStateStyled(state, styles) + edge.Render(" ")
 	border += edge.Render(strings.Repeat("─", max(0, inner-lipgloss.Width(border))))
 	rows = append(rows, edge.Render("┌")+playerFit(border, inner)+edge.Render("┐"))
 
