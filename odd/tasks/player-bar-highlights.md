@@ -40,3 +40,7 @@ L2 (implementación y decisiones):
 L3 (pedido de seguimiento, literal): "quedo perfecto lo unico que si agregaria seria que cuando el usuario cambia un ajuste aparece un mensaje de preferencias guardadaes ese mensaje despues de unos segundos deberia desaparecer"
 
 L4 (implementación): el aviso «Preferences saved. / Preferencias guardadas.» vivía en un booleano (`m.saved`) que quedaba fijo hasta el siguiente cambio. Ahora se guarda también el instante (`savedAt`) y el aviso se muestra solo mientras no venza `playerPreferencesFlashFor` (3 s); el latido del modelo se mantiene mientras esté vigente, para que se apague solo incluso en pausa.
+
+L5 (pedido del usuario, literal): "ahora no veo en mensaje y para el volumen no es necesario es para cuando se agregue o quita una cancion para la lista o cuando se haga aleatorio y se haga repetir"
+
+L6 (implementación): los avisos de acción ahora usan un mecanismo único con vencimiento (`playerFlashFor` = 3 s): aleatorio («Shuffle on./off.», «Aleatorio activado./desactivado.»), repetición («Repeat: all./one./off.») y la escritura de lista («Saved to X.» / «Removed X from Y.»), que antes quedaba fijo hasta la próxima acción. Los fallos de escritura siguen permanentes: el vencimiento aplica solo a la confirmación. El latido del modelo se mantiene mientras alguno de esos avisos está vigente. El destacado del volumen queda como estaba.

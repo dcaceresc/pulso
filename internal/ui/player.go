@@ -39,10 +39,8 @@ const (
 	playerMinBodyRoom = 4   // Content wins over separator rules in short windows.
 	playerSeekStepMS  = 10_000
 	playerTickEvery   = time.Second
-	// playerVolumeFlashFor es lo que dura el destacado del volumen tras cambiarlo.
-	playerVolumeFlashFor = 3 * time.Second
-	// playerPreferencesFlashFor es lo que dura el aviso de preferencias guardadas.
-	playerPreferencesFlashFor = 3 * time.Second
+	// playerFlashFor es lo que duran los avisos y destacados que se apagan solos.
+	playerFlashFor = 3 * time.Second
 )
 
 // Las bandas de la matriz de tamaños. La primera que cumple manda: la mínima
@@ -197,9 +195,12 @@ type savePanel struct {
 	// reloading marca que un snapshot viejo obligó a releer la lista: mientras
 	// tanto la retirada espera el snapshot nuevo en vez de adivinar.
 	reloading bool
-	work      context.Context
-	cancel    context.CancelFunc
-	events    <-chan saveAuthMsg
+	// noticeAt marca cuándo se completó la escritura: el aviso de «guardada» o
+	// «quitada» se apaga solo, mientras que los fallos quedan hasta la próxima.
+	noticeAt time.Time
+	work     context.Context
+	cancel   context.CancelFunc
+	events   <-chan saveAuthMsg
 
 	notice      saveNotice
 	noticeName  string
@@ -360,6 +361,10 @@ type playerModel struct {
 	// savedAt marca cuándo se guardaron las preferencias, para que el aviso se
 	// apague solo en lugar de quedar fijo bajo la caja del reproductor.
 	savedAt time.Time
+	// actionNotice es el aviso de una acción reciente (aleatorio, repetición): se
+	// muestra unos segundos y se apaga solo, igual que el volumen.
+	actionNotice   string
+	actionNoticeAt time.Time
 	// save guarda la pista en reproducción en una lista elegida. Solo tiene
 	// sentido con un catálogo que puede escribir; el resto del tiempo la acción
 	// no se anuncia ni responde.
@@ -799,9 +804,11 @@ func (m *playerModel) handlePlayingKey(key tea.KeyMsg) bool {
 			// for a fresh snapshot so a lost event cannot leave the toggle stuck.
 			wanted := command.Shuffle
 			m.wantShuffle = &wanted
+			m.setActionNotice(m.shuffleNotice(wanted))
 			m.send(playerCommand{Name: "get_state"})
 		case "set_repeat":
 			m.wantRepeat = command.Repeat
+			m.setActionNotice(m.repeatNotice())
 			m.send(playerCommand{Name: "get_state"})
 		}
 	}
@@ -1163,7 +1170,7 @@ func (m *playerModel) openRemove() tea.Cmd {
 	m.saveTo.removeTrackURI, m.saveTo.removeTrackName = track.URI, playerText(track.Name)
 	m.saveTo.removeSnapshot, m.saveTo.reloading = track.Snapshot, false
 	m.saveTo.authURL = ""
-	m.saveTo.notice, m.saveTo.noticeName = saveNoticeNone, ""
+	m.saveTo.notice, m.saveTo.noticeName, m.saveTo.noticeAt = saveNoticeNone, "", time.Time{}
 	m.saveTo.noticeTrack = m.saveTo.removeTrackName
 	m.saveTo.retried = false
 	return nil
@@ -1438,6 +1445,7 @@ func (m *playerModel) updateSave(msg tea.Msg) tea.Cmd {
 		case msg.err == nil:
 			m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeSaved, discoverNoticeNone
 			m.saveTo.noticeName = msg.name
+			m.saveTo.noticeAt = m.clock()
 			// Cualquier escritura aceptada cambia el snapshot de la lista: se relee
 			// para que las filas queden con la versión que Spotify ya conoce. En una
 			// retirada además hace desaparecer la fila.
@@ -1593,6 +1601,10 @@ func (m *playerModel) saveNoticeText() string {
 	name, track := m.saveTo.noticeName, m.removeTrackLabel()
 	switch m.saveTo.notice {
 	case saveNoticeSaved:
+		// El aviso de la escritura aceptada se apaga solo: los fallos quedan.
+		if !m.flashVisible(m.saveTo.noticeAt) {
+			return ""
+		}
 		if removed {
 			return fmt.Sprintf(m.text("Removed %s from %s.", "Se quitó %s de %s."), track, name)
 		}
@@ -1661,10 +1673,32 @@ func (m *playerModel) changePreferences(language bool) tea.Cmd {
 // preferencesNoticeVisible informa si el aviso de preferencias guardadas sigue
 // vigente. Dura unos segundos y se apaga solo, sin quedar pegado a la vista.
 func (m *playerModel) preferencesNoticeVisible() bool {
-	if m.savedAt.IsZero() {
+	return m.flashVisible(m.savedAt)
+}
+
+// flashVisible informa si un aviso registrado en ese instante todavía se muestra.
+func (m *playerModel) flashVisible(at time.Time) bool {
+	if at.IsZero() {
 		return false
 	}
-	return m.clock().Sub(m.savedAt) < playerPreferencesFlashFor
+	return m.clock().Sub(at) < playerFlashFor
+}
+
+// setActionNotice registra el aviso de una acción reciente: se muestra unos
+// segundos y se apaga solo, sin que quede fijo bajo la caja del reproductor.
+func (m *playerModel) setActionNotice(text string) {
+	m.actionNotice, m.actionNoticeAt = text, m.clock()
+}
+
+func (m *playerModel) shuffleNotice(on bool) string {
+	if on {
+		return m.text("Shuffle on.", "Aleatorio activado.")
+	}
+	return m.text("Shuffle off.", "Aleatorio desactivado.")
+}
+
+func (m *playerModel) repeatNotice() string {
+	return fmt.Sprintf(m.text("Repeat: %s.", "Repetición: %s."), m.repeatMode())
 }
 
 var playerLabel = lipgloss.NewStyle().Bold(true)
@@ -1712,11 +1746,12 @@ func (m *playerModel) tick() tea.Cmd {
 }
 
 func (m *playerModel) tickWanted() bool {
-	// El latido también corre mientras el volumen recién cambiado o el aviso de
-	// preferencias siguen vigentes: sin él, en pausa no vencerían hasta la próxima
-	// tecla.
+	// El latido también corre mientras algún aviso o destacado sigue vigente: sin
+	// él, en pausa no vencería hasta la próxima tecla.
+	actions := m.actionNotice != "" && m.flashVisible(m.actionNoticeAt)
+	saved := m.saveTo.notice == saveNoticeSaved && m.flashVisible(m.saveTo.noticeAt)
 	return m.ctx.Err() == nil && m.state.Connected &&
-		(playerPlaying(m.state.Status) || m.volumeHighlighted() || m.preferencesNoticeVisible())
+		(playerPlaying(m.state.Status) || m.volumeHighlighted() || m.preferencesNoticeVisible() || actions || saved)
 }
 
 func (m *playerModel) nextTick() tea.Cmd {
@@ -2364,10 +2399,7 @@ func (m *playerModel) repeatActive() bool {
 // volumeHighlighted informa si el volumen se cambió hace instantes. Mide contra
 // el reloj del modelo, que las pruebas sustituyen para no esperar de verdad.
 func (m *playerModel) volumeHighlighted() bool {
-	if m.volumeShownAt.IsZero() {
-		return false
-	}
-	return m.clock().Sub(m.volumeShownAt) < playerVolumeFlashFor
+	return m.flashVisible(m.volumeShownAt)
 }
 
 // playerBoxArtLines devuelve las filas de la ranura: la imagen ya decodificada a
@@ -2614,6 +2646,9 @@ func (m *playerModel) playerNoticeText() string {
 	}
 	if m.saved && m.preferencesNoticeVisible() {
 		notice = m.text("Preferences saved.", "Preferencias guardadas.")
+	}
+	if m.actionNotice != "" && m.flashVisible(m.actionNoticeAt) {
+		notice = m.actionNotice
 	}
 	return notice
 }

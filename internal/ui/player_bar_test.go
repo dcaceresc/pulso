@@ -75,7 +75,7 @@ func TestPlayerBarVolumeHighlightExpires(t *testing.T) {
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	never := barModel(t, "en", "standard", time.Time{})
 	recent := barModel(t, "en", "standard", at.Add(-time.Second))
-	stale := barModel(t, "en", "standard", at.Add(-playerVolumeFlashFor-time.Second))
+	stale := barModel(t, "en", "standard", at.Add(-playerFlashFor-time.Second))
 
 	neverStyled, _ := barStyled(never)
 	recentStyled, recentPlain := barStyled(recent)
@@ -154,7 +154,7 @@ func TestPlayerBarVolumeFlashKeepsTickingWhilePaused(t *testing.T) {
 	if !m.tickWanted() {
 		t.Fatal("el destacado del volumen debe mantener el latido mientras dura")
 	}
-	m.volumeShownAt = at.Add(-playerVolumeFlashFor - time.Second)
+	m.volumeShownAt = at.Add(-playerFlashFor - time.Second)
 	if m.tickWanted() {
 		t.Fatal("vencido el destacado, el latido vuelve a depender de la reproducción")
 	}
@@ -181,11 +181,70 @@ func TestPlayerPreferencesNoticeExpires(t *testing.T) {
 	if !m.tickWanted() {
 		t.Fatal("con el aviso vigente y en pausa, el latido debe seguir para apagarlo")
 	}
-	now = at.Add(playerPreferencesFlashFor + time.Second)
+	now = at.Add(playerFlashFor + time.Second)
 	if notice := m.playerNoticeText(); strings.Contains(notice, "Preferences saved") {
 		t.Fatalf("el aviso no se apagó a los pocos segundos: %q", notice)
 	}
 	if m.tickWanted() {
 		t.Fatal("vencido el aviso, el latido vuelve a depender de la reproducción")
+	}
+}
+
+// TestPlayerPreferencesNoticeReachesTheView fija que el aviso llegue a la vista y
+// no solo al texto del aviso: es lo que el usuario mira.
+func TestPlayerPreferencesNoticeReachesTheView(t *testing.T) {
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	m := e6DeclaredWorkspace(t).(*playerModel)
+	m.width, m.height = 120, 34
+	m.preferences.Language = "en"
+	m.clock = func() time.Time { return at }
+	m.save = func(preferences) error { return nil }
+	m.changePreferences(true)
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "Preferences saved.") && !strings.Contains(view, "Preferencias guardadas.") {
+		t.Fatalf("la vista no muestra el aviso de preferencias guardadas:\n%s", view)
+	}
+}
+
+// TestPlayerActionNoticesExpire fija los avisos de aleatorio, repetición y
+// escritura de lista: aparecen con la acción y se apagan solos a los segundos.
+func TestPlayerActionNoticesExpire(t *testing.T) {
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	now := at
+	m := barModel(t, "en", "standard", time.Time{})
+	m.ctx = context.Background()
+	m.state.Status = "paused"
+	m.clock = func() time.Time { return now }
+
+	if got := m.shuffleNotice(true); got != "Shuffle on." {
+		t.Fatalf("aviso de aleatorio activo = %q", got)
+	}
+	if got := m.shuffleNotice(false); got != "Shuffle off." {
+		t.Fatalf("aviso de aleatorio apagado = %q", got)
+	}
+	m.state.Repeat = "context"
+	if got := m.repeatNotice(); got != "Repeat: all." {
+		t.Fatalf("aviso de repetición = %q", got)
+	}
+
+	m.setActionNotice(m.shuffleNotice(true))
+	if notice := m.playerNoticeText(); notice != "Shuffle on." {
+		t.Fatalf("el aviso de la acción no se muestra: %q", notice)
+	}
+	if !m.tickWanted() {
+		t.Fatal("con el aviso vigente y en pausa, el latido debe seguir para apagarlo")
+	}
+	now = at.Add(playerFlashFor + time.Second)
+	if notice := m.playerNoticeText(); strings.Contains(notice, "Shuffle on") {
+		t.Fatalf("el aviso de la acción no se apagó: %q", notice)
+	}
+
+	m.saveTo.notice, m.saveTo.noticeName, m.saveTo.noticeAt = saveNoticeSaved, "Mi lista", now
+	m.saveTo.notice, m.saveTo.noticeName, m.saveTo.noticeAt = saveNoticeSaved, "Mi lista", now
+	if notice := m.playerNoticeText(); !strings.Contains(notice, "Saved to Mi lista.") {
+		t.Fatalf("el aviso de la lista no se muestra: %q", notice)
+	}
+	now = now.Add(playerFlashFor + time.Second)
+	if notice := m.playerNoticeText(); strings.Contains(notice, "Saved to") {
+		t.Fatalf("el aviso de la lista no se apagó: %q", notice)
 	}
 }
