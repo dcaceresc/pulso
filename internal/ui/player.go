@@ -525,8 +525,7 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		initialGrid := m.width <= 0 || m.height <= 0 || (msg.Width == m.width && msg.Height == m.height)
-		m.sixel.resize(msg.Width, msg.Height, initialGrid)
+		m.sixel.resize(msg.Width, msg.Height)
 		m.width, m.height = msg.Width, msg.Height
 		// Una ventana que crece hasta la ranura de la carátula pide lo que antes
 		// no cabía; mientras no quepa, la petición no se hace.
