@@ -635,6 +635,54 @@ func TestPlayerTrackURI(t *testing.T) {
 	}
 }
 
+// TestPlayerContextURI fija que la URI del contexto viaja separada del texto
+// visible: Library compara por URI cuando está y un evento sin contexto limpia
+// ambos campos.
+func TestPlayerContextURI(t *testing.T) {
+	var event playerEvent
+	state := State{Connected: true}
+	apply := func(raw string) {
+		t.Helper()
+		// Un evento nuevo no hereda campos del anterior: el context ausente debe
+		// quedar nulo, como en el lector real.
+		event = playerEvent{}
+		if err := json.Unmarshal([]byte(raw), &event); err != nil {
+			t.Fatal(err)
+		}
+		if !state.apply(event) {
+			t.Fatal("the event was not applied")
+		}
+	}
+
+	// Nombre y URI conviven: el texto no cambia y la URI queda para comparar.
+	apply(`{"type":"playback_state","item":` + playerTestItem + `,"context":{"uri":"spotify:playlist:Rock","entity_type":"playlist","decorations":{"identity":{"name":"Rock Chileno"}}}}`)
+	if state.PlaylistContext != "Rock Chileno" || state.PlaylistContextURI != "spotify:playlist:Rock" {
+		t.Fatalf("named context = label %q uri %q, want Rock Chileno / spotify:playlist:Rock", state.PlaylistContext, state.PlaylistContextURI)
+	}
+
+	// Un evento sin contexto limpia la marca y su URI.
+	apply(`{"type":"playback_state","item":` + playerTestItem + `}`)
+	if state.PlaylistContext != "" || state.PlaylistContextURI != "" {
+		t.Fatalf("context-less event left label %q uri %q", state.PlaylistContext, state.PlaylistContextURI)
+	}
+
+	// Un contexto que no es lista tampoco marca: la URI queda vacía.
+	apply(`{"type":"context_changed","context":{"uri":"spotify:album:Other","entity_type":"album"}}`)
+	if state.PlaylistContext != "" || state.PlaylistContextURI != "" {
+		t.Fatalf("non-playlist context left label %q uri %q", state.PlaylistContext, state.PlaylistContextURI)
+	}
+
+	// El dispositivo inactivo limpia ambos campos igual que el texto.
+	apply(`{"type":"playback_state","is_active":true,"item":` + playerTestItem + `,"context":{"uri":"spotify:playlist:Rock","entity_type":"playlist"}}`)
+	if state.PlaylistContextURI != "spotify:playlist:Rock" {
+		t.Fatalf("reported uri = %q, want spotify:playlist:Rock", state.PlaylistContextURI)
+	}
+	apply(`{"type":"playback_state","is_active":false,"item":` + playerTestItem + `}`)
+	if state.PlaylistContext != "" || state.PlaylistContextURI != "" {
+		t.Fatalf("inactive device left label %q uri %q", state.PlaylistContext, state.PlaylistContextURI)
+	}
+}
+
 func TestPauseSoloistOnExit(t *testing.T) {
 	dir := t.TempDir()
 	got := make(chan bool, 1)

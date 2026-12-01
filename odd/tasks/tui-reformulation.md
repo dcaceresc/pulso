@@ -245,7 +245,7 @@ Pulso                                                                           
 Search: type to search                                                                                             @user
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 LIBRARY                       │Rock Chileno · 42 tracks                                                                 
-> Rock Chileno · ana          │#  Title                                  Artist                                 Duration
+> ♪ Rock Chileno · ana        │#  Title                                  Artist                                 Duration
   Jazz · beto                 │─────────────────────────────────────────────────────────────────────────────────────────
                               │>1 Tren al Sur                            Los Prisioneros                        5:36    
                               │ 2 Estrechez de Corazón                   Los Prisioneros                        6:21    
@@ -306,7 +306,7 @@ Pulso                                                                           
 Buscar: escribe para buscar                                                                                     @usuario
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ BIBLIOTECA ──────────┐ ┌─ Rock Chileno · 42 canciones ───────────────────────────────┐ ┌─ A CONTINUACIÓN ───────────┐
-│> Rock Chileno · ana   │ │#  Título                   Artista                  Duración│ │1 Huelga de Dolores         │
+│> ♪ Rock Chileno · ana │ │#  Título                   Artista                  Duración│ │1 Huelga de Dolores         │
 │  Jazz · beto          │ │─────────────────────────────────────────────────────────────│ │  Los Miserables            │
 │                       │ │>1 Tren al Sur              Los Prisioneros          5:36    │ │                            │
 │                       │ │ 2 Estrechez de Corazón     Los Prisioneros          6:21    │ │                            │
@@ -344,7 +344,7 @@ Buscar: escribe para buscar                                                     
 Pulso                                                                    playing
 Buscar: escribe para buscar                                             @usuario
 ────────────────────────────────────────────────────────────────────────────────
-BIBLIOTECA: Rock Chileno                                            l biblioteca
+BIBLIOTECA: ♪ Rock Chileno                                          l biblioteca
 Rock Chileno · 42 canciones
 #  Título                            Artista                            Duración
 ────────────────────────────────────────────────────────────────────────────────

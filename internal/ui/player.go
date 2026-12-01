@@ -39,6 +39,8 @@ const (
 	playerMinBodyRoom = 4   // Content wins over separator rules in short windows.
 	playerSeekStepMS  = 10_000
 	playerTickEvery   = time.Second
+	// playerFlashFor es lo que duran los avisos y destacados que se apagan solos.
+	playerFlashFor = 3 * time.Second
 )
 
 // Las bandas de la matriz de tamaños. La primera que cumple manda: la mínima
@@ -193,9 +195,12 @@ type savePanel struct {
 	// reloading marca que un snapshot viejo obligó a releer la lista: mientras
 	// tanto la retirada espera el snapshot nuevo en vez de adivinar.
 	reloading bool
-	work      context.Context
-	cancel    context.CancelFunc
-	events    <-chan saveAuthMsg
+	// noticeAt marca cuándo se completó la escritura: el aviso de «guardada» o
+	// «quitada» se apaga solo, mientras que los fallos quedan hasta la próxima.
+	noticeAt time.Time
+	work     context.Context
+	cancel   context.CancelFunc
+	events   <-chan saveAuthMsg
 
 	notice      saveNotice
 	noticeName  string
@@ -350,6 +355,16 @@ type playerModel struct {
 	help bool
 	// clock is the source of the interpolated playhead; tests replace it.
 	clock func() time.Time
+	// volumeShownAt marca cuándo se cambió el volumen: la barra lo destaca unos
+	// segundos y vuelve al estilo normal sin que quede brillando para siempre.
+	volumeShownAt time.Time
+	// savedAt marca cuándo se guardaron las preferencias, para que el aviso se
+	// apague solo en lugar de quedar fijo bajo la caja del reproductor.
+	savedAt time.Time
+	// actionNotice es el aviso de una acción reciente (aleatorio, repetición): se
+	// muestra unos segundos y se apaga solo, igual que el volumen.
+	actionNotice   string
+	actionNoticeAt time.Time
 	// save guarda la pista en reproducción en una lista elegida. Solo tiene
 	// sentido con un catálogo que puede escribir; el resto del tiempo la acción
 	// no se anuncia ni responde.
@@ -525,8 +540,7 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		initialGrid := m.width <= 0 || m.height <= 0 || (msg.Width == m.width && msg.Height == m.height)
-		m.sixel.resize(msg.Width, msg.Height, initialGrid)
+		m.sixel.resize(msg.Width, msg.Height)
 		m.width, m.height = msg.Width, msg.Height
 		// Una ventana que crece hasta la ranura de la carátula pide lo que antes
 		// no cabía; mientras no quepa, la petición no se hace.
@@ -747,6 +761,7 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 	}
 	if m.send(command) && command.Name == "set_volume" {
 		m.state.Volume = command.Volume
+		m.volumeShownAt = m.clock()
 	}
 	return nil
 }
@@ -789,9 +804,11 @@ func (m *playerModel) handlePlayingKey(key tea.KeyMsg) bool {
 			// for a fresh snapshot so a lost event cannot leave the toggle stuck.
 			wanted := command.Shuffle
 			m.wantShuffle = &wanted
+			m.setActionNotice(m.shuffleNotice(wanted))
 			m.send(playerCommand{Name: "get_state"})
 		case "set_repeat":
 			m.wantRepeat = command.Repeat
+			m.setActionNotice(m.repeatNotice())
 			m.send(playerCommand{Name: "get_state"})
 		}
 	}
@@ -1153,7 +1170,7 @@ func (m *playerModel) openRemove() tea.Cmd {
 	m.saveTo.removeTrackURI, m.saveTo.removeTrackName = track.URI, playerText(track.Name)
 	m.saveTo.removeSnapshot, m.saveTo.reloading = track.Snapshot, false
 	m.saveTo.authURL = ""
-	m.saveTo.notice, m.saveTo.noticeName = saveNoticeNone, ""
+	m.saveTo.notice, m.saveTo.noticeName, m.saveTo.noticeAt = saveNoticeNone, "", time.Time{}
 	m.saveTo.noticeTrack = m.saveTo.removeTrackName
 	m.saveTo.retried = false
 	return nil
@@ -1428,6 +1445,7 @@ func (m *playerModel) updateSave(msg tea.Msg) tea.Cmd {
 		case msg.err == nil:
 			m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeSaved, discoverNoticeNone
 			m.saveTo.noticeName = msg.name
+			m.saveTo.noticeAt = m.clock()
 			// Cualquier escritura aceptada cambia el snapshot de la lista: se relee
 			// para que las filas queden con la versión que Spotify ya conoce. En una
 			// retirada además hace desaparecer la fila.
@@ -1583,6 +1601,10 @@ func (m *playerModel) saveNoticeText() string {
 	name, track := m.saveTo.noticeName, m.removeTrackLabel()
 	switch m.saveTo.notice {
 	case saveNoticeSaved:
+		// El aviso de la escritura aceptada se apaga solo: los fallos quedan.
+		if !m.flashVisible(m.saveTo.noticeAt) {
+			return ""
+		}
 		if removed {
 			return fmt.Sprintf(m.text("Removed %s from %s.", "Se quitó %s de %s."), track, name)
 		}
@@ -1640,10 +1662,43 @@ func (m *playerModel) changePreferences(language bool) tea.Cmd {
 	}
 	m.preferences = m.preferences.Normalized()
 	m.saved = false
+	m.savedAt = time.Time{}
 	if m.save != nil && m.save(m.preferences) == nil {
 		m.saved = true
+		m.savedAt = m.clock()
 	}
 	return nil
+}
+
+// preferencesNoticeVisible informa si el aviso de preferencias guardadas sigue
+// vigente. Dura unos segundos y se apaga solo, sin quedar pegado a la vista.
+func (m *playerModel) preferencesNoticeVisible() bool {
+	return m.flashVisible(m.savedAt)
+}
+
+// flashVisible informa si un aviso registrado en ese instante todavía se muestra.
+func (m *playerModel) flashVisible(at time.Time) bool {
+	if at.IsZero() {
+		return false
+	}
+	return m.clock().Sub(at) < playerFlashFor
+}
+
+// setActionNotice registra el aviso de una acción reciente: se muestra unos
+// segundos y se apaga solo, sin que quede fijo bajo la caja del reproductor.
+func (m *playerModel) setActionNotice(text string) {
+	m.actionNotice, m.actionNoticeAt = text, m.clock()
+}
+
+func (m *playerModel) shuffleNotice(on bool) string {
+	if on {
+		return m.text("Shuffle on.", "Aleatorio activado.")
+	}
+	return m.text("Shuffle off.", "Aleatorio desactivado.")
+}
+
+func (m *playerModel) repeatNotice() string {
+	return fmt.Sprintf(m.text("Repeat: %s.", "Repetición: %s."), m.repeatMode())
 }
 
 var playerLabel = lipgloss.NewStyle().Bold(true)
@@ -1691,7 +1746,12 @@ func (m *playerModel) tick() tea.Cmd {
 }
 
 func (m *playerModel) tickWanted() bool {
-	return m.ctx.Err() == nil && m.state.Connected && playerPlaying(m.state.Status)
+	// El latido también corre mientras algún aviso o destacado sigue vigente: sin
+	// él, en pausa no vencería hasta la próxima tecla.
+	actions := m.actionNotice != "" && m.flashVisible(m.actionNoticeAt)
+	saved := m.saveTo.notice == saveNoticeSaved && m.flashVisible(m.saveTo.noticeAt)
+	return m.ctx.Err() == nil && m.state.Connected &&
+		(playerPlaying(m.state.Status) || m.volumeHighlighted() || m.preferencesNoticeVisible() || actions || saved)
 }
 
 func (m *playerModel) nextTick() tea.Cmd {
@@ -2230,7 +2290,9 @@ func playerEllipsis(text string, width int) string {
 // aleatorio, repetición y volumen. El dispositivo remoto usa el hueco disponible
 // del mismo borde, sin quitar espacio a los controles esenciales.
 func (m *playerModel) playerBoxState(width int) string {
-	glyph := "⏸"
+	// La pausa usa el mismo bloque macizo que el resto de los íconos: el glifo
+	// de pausa tradicional llega con presentación de emoji y descuadra la barra.
+	glyph := "❚❚"
 	word := m.text("Paused", "En pausa")
 	switch m.playerBoxCondition() {
 	case playerBoxLoading:
@@ -2281,37 +2343,63 @@ func (m *playerModel) playerBoxState(width int) string {
 	return playerEllipsis(options[len(options)-1], width)
 }
 
-// playerBoxStateStyled conserva el texto y sus espacios; solo estado y volumen
-// usan el primer plano normal del terminal. El dispositivo y los modos siguen
-// atenuados, incluso cuando el encabezado usa su forma abreviada.
-func playerBoxStateStyled(state string, styles playerStyles) string {
+// playerBoxStateStyled conserva el texto y sus espacios: el estado usa el primer
+// plano normal, el aleatorio y la repetición se destacan mientras están activos,
+// y el volumen solo mientras dura su cambio. El dispositivo y los modos en
+// reposo siguen atenuados, incluso cuando el encabezado usa su forma abreviada.
+func (m *playerModel) playerBoxStateStyled(state string, styles playerStyles) string {
 	primary := lipgloss.NewStyle().Bold(true)
-	emphasize := func(text string) string {
+	// paint cambia solo el color y el peso: los espacios que rodean al valor se
+	// conservan iguales, así el texto y el ancho de la barra no dependen del estado.
+	paint := func(text string, active bool) string {
 		value := strings.TrimSpace(text)
 		if value == "" {
 			return text
 		}
 		start := strings.Index(text, value)
-		return text[:start] + primary.Render(value) + text[start+len(value):]
+		shown := styles.muted.Render(value)
+		if active {
+			shown = primary.Render(value)
+		}
+		return text[:start] + shown + text[start+len(value):]
 	}
 	parts := strings.SplitN(state, "▸", 4)
 	glyph, word, found := strings.Cut(parts[0], " ")
 	parts[0] = primary.Render(glyph)
 	if found {
-		parts[0] += " " + emphasize(word)
+		parts[0] += " " + paint(word, true)
 	}
 	for i := 1; i < len(parts); i++ {
-		if i == 3 {
+		switch i {
+		case 1:
+			parts[i] = paint(parts[i], m.shuffleWanted())
+		case 2:
+			parts[i] = paint(parts[i], m.repeatActive())
+		case 3:
 			volume, remote, hasRemote := strings.Cut(parts[i], " · ")
-			parts[i] = emphasize(volume)
+			parts[i] = paint(volume, m.volumeHighlighted())
 			if hasRemote {
 				parts[i] += styles.muted.Render(" · " + remote)
 			}
-		} else {
-			parts[i] = styles.muted.Render(parts[i])
 		}
 	}
 	return strings.Join(parts, styles.muted.Render("▸"))
+}
+
+// repeatActive informa si la repetición está en cualquier modo distinto de off,
+// que es cuando la barra la destaca.
+func (m *playerModel) repeatActive() bool {
+	switch m.repeatWanted() {
+	case "context", "track":
+		return true
+	}
+	return false
+}
+
+// volumeHighlighted informa si el volumen se cambió hace instantes. Mide contra
+// el reloj del modelo, que las pruebas sustituyen para no esperar de verdad.
+func (m *playerModel) volumeHighlighted() bool {
+	return m.flashVisible(m.volumeShownAt)
 }
 
 // playerBoxArtLines devuelve las filas de la ranura: la imagen ya decodificada a
@@ -2396,7 +2484,7 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 
 	state := m.playerBoxState(max(1, inner-4))
 	// El marco conserva su gris sin envolver ni recolorear los valores primarios.
-	border := edge.Render("─ ") + playerBoxStateStyled(state, styles) + edge.Render(" ")
+	border := edge.Render("─ ") + m.playerBoxStateStyled(state, styles) + edge.Render(" ")
 	border += edge.Render(strings.Repeat("─", max(0, inner-lipgloss.Width(border))))
 	rows = append(rows, edge.Render("┌")+playerFit(border, inner)+edge.Render("┐"))
 
@@ -2556,8 +2644,11 @@ func (m *playerModel) playerNoticeText() string {
 	if m.busy {
 		notice = m.text("Controls busy; try again.", "Controles ocupados; inténtalo de nuevo.")
 	}
-	if m.saved {
+	if m.saved && m.preferencesNoticeVisible() {
 		notice = m.text("Preferences saved.", "Preferencias guardadas.")
+	}
+	if m.actionNotice != "" && m.flashVisible(m.actionNoticeAt) {
+		notice = m.actionNotice
 	}
 	return notice
 }
@@ -2882,7 +2973,11 @@ func playerCell(row playerRow, width int) string {
 // that stands in for an unavailable library in the stacked summary.
 func (m *playerModel) librarySelection() string {
 	if playlist, ok := m.library.selectedPlaylist(); ok {
-		if name := playerText(playlist.Name); name != "" {
+		name := playerText(playlist.Name)
+		if name != "" {
+			if m.playingPlaylist(playlist) {
+				return "♪ " + name
+			}
 			return name
 		}
 	}
@@ -2913,6 +3008,20 @@ func (m *playerModel) sidebarRows(styles playerStyles, width int) []playerRow {
 	return append(rows, m.libraryRows(styles, width)...)
 }
 
+// playingPlaylist informa si la lista es la que Soloist reporta como contexto
+// en reproducción: por URI cuando está disponible y solo por nombre exacto
+// cuando no. Nunca marca por coincidencia parcial ni dos listas a la vez.
+func (m *playerModel) playingPlaylist(playlist libraryPlaylist) bool {
+	if !m.loaded || !m.state.Connected {
+		return false
+	}
+	if uri := playerText(m.state.PlaylistContextURI); uri != "" {
+		return playerText(playlist.URI) == uri
+	}
+	name := playerText(m.state.PlaylistContext)
+	return name != "" && playerText(playlist.Name) == name
+}
+
 // libraryRows lists playlists and ends in the state rows: loading, empty, error
 // and unauthorized each read differently. La caja escribe el título en su
 // borde, así que éstas son sus únicas filas interiores.
@@ -2920,18 +3029,25 @@ func (m *playerModel) libraryRows(styles playerStyles, width int) []playerRow {
 	var rows []playerRow
 	library := m.library
 	for i, playlist := range library.playlists {
-		marker, style := "  ", lipgloss.NewStyle()
+		playing := m.playingPlaylist(playlist)
+		marker := "  "
 		if i == library.sidebarSelected {
 			marker = "> "
-			if m.focus == playerFocusSidebar {
-				style = styles.accent
-			}
+		}
+		style := lipgloss.NewStyle()
+		if playing {
+			style = styles.accent
+		} else if i == library.sidebarSelected && m.focus == playerFocusSidebar {
+			style = styles.accent
 		}
 		name := playerText(playlist.Name)
 		if name == "" {
 			name = m.text("Untitled playlist", "Lista sin título")
 		}
 		text := marker + name
+		if playing {
+			text = marker + "♪ " + name
+		}
 		if owner := playerText(playlist.Owner); owner != "" && lipgloss.Width(text)+lipgloss.Width(owner)+3 <= width {
 			text += " · " + owner
 		}

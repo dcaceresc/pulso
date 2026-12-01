@@ -854,8 +854,8 @@ func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 		t.Fatal("initial size must preserve the measured startup raster")
 	}
 	m.Update(size)
-	if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
-		t.Fatal("a later unmeasured resize must fall back to blocks")
+	if view := m.View(); coverSixelImages(view) != 1 || !strings.Contains(view, coverWideRaster(10, 20)) || strings.Contains(view, coverUpperHalf) {
+		t.Fatal("a later unmeasured resize must keep the startup raster and Sixel active")
 	}
 }
 
@@ -894,15 +894,17 @@ func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
 	if view := m.View(); !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverWideRaster(10, 20)) {
 		t.Fatal("resize did not replace the old raster with the measured pixel size")
 	}
+	// Un resize que no puede medir conserva la última celda válida: Sixel sigue
+	// activo y la carátula no cae al raster de medios bloques.
 	cell = coverCell{}
 	m.Update(size)
-	if view := m.View(); coverSixelImages(view) != 0 || !strings.Contains(view, coverUpperHalf) {
-		t.Fatal("unmeasured resize must fall back to blocks")
+	if view := m.View(); coverSixelImages(view) != 1 || !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverUpperHalf) {
+		t.Fatal("an unmeasured resize must keep the last cell and Sixel active")
 	}
-	cell = coverCell{width: 8, height: 16}
+	cell = coverCell{width: 9, height: 18}
 	m.Update(size)
-	if view := m.View(); !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverUpperHalf) {
-		t.Fatal("verified cell dimensions must restore Sixel without block art")
+	if view := m.View(); !strings.Contains(view, coverWideRaster(9, 18)) || strings.Contains(view, coverWideRaster(8, 16)) {
+		t.Fatal("a verified cell replaces the preserved raster with the new measurement")
 	}
 }
 

@@ -77,8 +77,14 @@ func TestPlayerRefinementContrast(t *testing.T) {
 				if status == "playing" {
 					word = m.text("Playing", "Reproduciendo")
 				}
-				for _, value := range []string{word, m.text("Volume 85%", "Volumen 85%")} {
+				for _, value := range []string{word} {
 					playerRefinementPrimary(t, header, value)
+				}
+				// El volumen ya no es un valor primario: se destaca solo mientras dura
+				// su cambio, así que en reposo queda atenuado.
+				volume := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), 85)
+				if !strings.Contains(header, m.styles().muted.Render(volume)) {
+					t.Fatalf("el volumen en reposo debe quedar atenuado: %q", header)
 				}
 				if !strings.HasPrefix(header, m.styles().muted.Render("┌")) || !strings.HasSuffix(header, m.styles().muted.Render("┐")) {
 					t.Fatal("frame must remain muted")

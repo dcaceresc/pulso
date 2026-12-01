@@ -15,7 +15,7 @@ import (
 func compactPlayerTop(row string) bool {
 	plain := ansi.Strip(row)
 	return strings.HasSuffix(plain, "┐") &&
-		(strings.HasPrefix(plain, "┌─ ▶ ") || strings.HasPrefix(plain, "┌─ ⏸ "))
+		(strings.HasPrefix(plain, "┌─ ▶ ") || strings.HasPrefix(plain, "┌─ ❚❚ "))
 }
 
 func TestCompactPlayerGeometry(t *testing.T) {

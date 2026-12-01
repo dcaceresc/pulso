@@ -24,7 +24,7 @@ Pulso                                                                           
 Buscar: escribe para buscar                                                                                     @usuario
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ┌─ BIBLIOTECA ──────────┐ ┌─ Rock Chileno · 42 canciones ───────────────────────────────┐ ┌─ A CONTINUACIÓN ───────────┐
-│> Rock Chileno · ana   │ │#  Título                   Artista                  Duración│ │1 Huelga de Dolores         │
+│> ♪ Rock Chileno · ana │ │#  Título                   Artista                  Duración│ │1 Huelga de Dolores         │
 │  Jazz · beto          │ │─────────────────────────────────────────────────────────────│ │  Los Miserables            │
 │                       │ │>1 Tren al Sur              Los Prisioneros          5:36    │ │                            │
 │                       │ │ 2 Estrechez de Corazón     Los Prisioneros          6:21    │ │                            │
@@ -68,7 +68,7 @@ From 80 columns and 20 rows: no boxes. A one-row library switcher names the curr
 Pulso                                                                    playing
 Buscar: escribe para buscar                                             @usuario
 ────────────────────────────────────────────────────────────────────────────────
-BIBLIOTECA: Rock Chileno                                            l biblioteca
+BIBLIOTECA: ♪ Rock Chileno                                          l biblioteca
 Rock Chileno · 42 canciones
 #  Título                            Artista                            Duración
 ────────────────────────────────────────────────────────────────────────────────
@@ -99,7 +99,7 @@ From 40 columns and 12 rows: the library switcher and the player box, and the ta
 Pulso                            playing
 Buscar: escribe para buscar     @usuario
 ────────────────────────────────────────
-BIBLIOTECA: Rock Chileno    l biblioteca
+BIBLIOTECA: ♪ Rock Chileno  l biblioteca
 ┌─ ▶ ▸ ⇄ activado ▸ ↻ todo ▸ 85% ──────┐
 │  Estrechez de Corazón                │
 │  Los Prisioneros                     │
