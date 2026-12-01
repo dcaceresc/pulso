@@ -21,7 +21,7 @@ func useTestStore(t *testing.T) {
 func linkStore(t *testing.T) string {
 	t.Helper()
 	useTestStore(t)
-	path, err := keyPath()
+	path, err := keyPath(NameSoloistKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,23 +40,23 @@ func linkStore(t *testing.T) string {
 
 func TestStoreLoadIgnoresSymlink(t *testing.T) {
 	linkStore(t)
-	if got := Load(); got != "" {
+	if got := Load(NameSoloistKey); got != "" {
 		t.Fatalf("Load through a symlink = %q, want \"\"", got)
 	}
 }
 
 func TestStoreSaveReplacesSymlinkWithoutFollowing(t *testing.T) {
 	outside := linkStore(t)
-	if err := Save("spak_fixture-key"); err != nil {
+	if err := Save(NameSoloistKey, "spak_fixture-key"); err != nil {
 		t.Fatal(err)
 	}
-	if got := Load(); got != "spak_fixture-key" {
+	if got := Load(NameSoloistKey); got != "spak_fixture-key" {
 		t.Fatalf("Load after Save = %q", got)
 	}
 	if data, err := os.ReadFile(outside); err != nil || string(data) != "spak_outside" {
 		t.Fatalf("symlink target was modified: %q, %v", data, err)
 	}
-	path, err := keyPath()
+	path, err := keyPath(NameSoloistKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,10 +67,10 @@ func TestStoreSaveReplacesSymlinkWithoutFollowing(t *testing.T) {
 
 func TestStoreFilePermissions(t *testing.T) {
 	useTestStore(t)
-	if err := Save("spak_fixture-key"); err != nil {
+	if err := Save(NameSoloistKey, "spak_fixture-key"); err != nil {
 		t.Fatal(err)
 	}
-	path, err := keyPath()
+	path, err := keyPath(NameSoloistKey)
 	if err != nil {
 		t.Fatal(err)
 	}

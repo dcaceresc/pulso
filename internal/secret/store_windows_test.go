@@ -7,15 +7,17 @@ import (
 	"testing"
 )
 
-// useTestStore dirige el almacén a una credencial genérica de prueba con nombre
-// único y la borra al terminar, para no tocar la credencial real de Pulso.
+// useTestStore dirige el almacén a credenciales genéricas de prueba con nombre
+// único y las borra al terminar, para no tocar las credenciales reales de Pulso.
 func useTestStore(t *testing.T) {
 	t.Helper()
-	unique := fmt.Sprintf("pulso:soloist-key-test-%s", t.Name())
 	previous := target
-	target = func() string { return unique }
+	target = func(name string) string {
+		return fmt.Sprintf("pulso:%s-test-%s", name, t.Name())
+	}
 	t.Cleanup(func() {
-		_ = deleteKey()
+		_ = deleteSecret(NameSoloistKey)
+		_ = deleteSecret(NameSpotifyClientID)
 		target = previous
 	})
 }

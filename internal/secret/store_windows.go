@@ -13,8 +13,6 @@ const (
 	credTypeGeneric = 1
 	// credPersistLocalMachine corresponde a CRED_PERSIST_LOCAL_MACHINE.
 	credPersistLocalMachine = 2
-	// targetName es el nombre de la credencial genérica (S4).
-	targetName = "pulso:soloist-key"
 	// userName identifica al dueño de la credencial dentro del administrador (S4).
 	userName = "pulso"
 )
@@ -28,9 +26,10 @@ var (
 	procCredFree    = advapi32.NewProc("CredFree")
 )
 
-// target resuelve el TargetName de la credencial. Es una variable para que las
-// pruebas usen una credencial de prueba y no toquen la real.
-var target = func() string { return targetName }
+// target resuelve el TargetName de la credencial a partir de su nombre. Es una
+// variable para que las pruebas usen credenciales de prueba y no toquen las
+// reales.
+var target = func(name string) string { return "pulso:" + name }
 
 // filetime replica FILETIME de Windows.
 type filetime struct {
@@ -54,8 +53,8 @@ type credentialW struct {
 	userName           *uint16
 }
 
-func saveKey(key string) error {
-	targetPtr, err := syscall.UTF16PtrFromString(target())
+func saveSecret(name, value string) error {
+	targetPtr, err := syscall.UTF16PtrFromString(target(name))
 	if err != nil {
 		return err
 	}
@@ -63,7 +62,7 @@ func saveKey(key string) error {
 	if err != nil {
 		return err
 	}
-	blob := []byte(key)
+	blob := []byte(value)
 	var blobPtr *byte
 	if len(blob) > 0 {
 		blobPtr = &blob[0]
@@ -78,13 +77,13 @@ func saveKey(key string) error {
 	}
 	r, _, _ := procCredWriteW.Call(uintptr(unsafe.Pointer(&cred)), 0)
 	if r == 0 {
-		return errors.New("Windows could not store the Soloist key")
+		return errors.New("Windows could not store the credential")
 	}
 	return nil
 }
 
-func loadKey() string {
-	targetPtr, err := syscall.UTF16PtrFromString(target())
+func loadSecret(name string) string {
+	targetPtr, err := syscall.UTF16PtrFromString(target(name))
 	if err != nil {
 		return ""
 	}
@@ -105,8 +104,8 @@ func loadKey() string {
 	return string(unsafe.Slice(out.credentialBlob, int(out.credentialBlobSize)))
 }
 
-func deleteKey() error {
-	targetPtr, err := syscall.UTF16PtrFromString(target())
+func deleteSecret(name string) error {
+	targetPtr, err := syscall.UTF16PtrFromString(target(name))
 	if err != nil {
 		return err
 	}
@@ -118,5 +117,5 @@ func deleteKey() error {
 	if errno, ok := callErr.(syscall.Errno); ok && errno == syscall.ERROR_NOT_FOUND {
 		return nil
 	}
-	return errors.New("Windows could not delete the stored Soloist key")
+	return errors.New("Windows could not delete the credential")
 }

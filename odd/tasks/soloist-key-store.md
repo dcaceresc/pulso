@@ -7,13 +7,11 @@ Estado: en curso. Ramas: `feat/soloist-key-store`.
 
 S1. Pulso no crea ni automatiza la clave de Soloist: no navega `developer.spotify.com/dashboard/soloist`, no reutiliza la sesión del panel y no envía credenciales a ese panel. La clave se sigue generando a mano en el panel oficial. (Investigación: no existe API pública y los términos del desarrollador prohíben el acceso automatizado.)
 
-S2. Solo después de que la clave arranca Soloist, Pulso pregunta si guardarla. Sin respuesta afirmativa no se guarda nada.
+S2. Al enviar una clave de Soloist, si el daemon arranca, la clave se guarda automáticamente en el almacén del sistema: no hay pregunta de consentimiento ni paso extra. Si el guardado falla, la pantalla lo informa en lugar de mostrarlo como guardado.
 
-S3. Textos visibles, inglés y español:
-   - EN: "Save this key so Pulso stops asking for it?" / ES: "¿Guardo la clave para no volver a pedirla?"
-   - EN: "Enter: save | n: do not save" / ES: "Enter: guardar | n: no guardar"
-   - EN: "Key saved. Pulso will reuse it on the next start." / ES: "Clave guardada. Pulso la reutilizará en el próximo arranque."
-   - EN: "Key not saved. Delete the stored key and reach Spotify to revoke it." / ES: "Clave no guardada. Borrá la guardada y revocá la clave en Spotify."
+S3. Texto visible del único aviso nuevo, inglés y español:
+   - EN: "Could not save the Soloist key in the system credential store. Enter it again next time." / ES: "No se pudo guardar la clave de Soloist en el almacén de credenciales del sistema. La próxima vez vas a tener que escribirla de nuevo."
+   - El resto de la pantalla de emparejamiento se mantiene igual: sin pantallas ni pasos nuevos.
 
 S4. Almacenamiento por sistema operativo, sin dependencias nuevas:
    - Windows: Administrador de credenciales de Windows (credencial genérica, visible en "Credenciales de Windows"), vía `advapi32.dll` `CredWriteW`/`CredReadW`/`CredDeleteW` con `TargetName` = `pulso:soloist-key` y `UserName` = `pulso`. DPAPI de usuario es el cifrado de fondo del vault; no se usa un archivo propio.
@@ -22,11 +20,17 @@ S4. Almacenamiento por sistema operativo, sin dependencias nuevas:
 
 S4b. Pulso no automatiza la creación de la clave bajo ninguna forma (ver S1). Si la clave guardada falta, se pide como hoy.
 
-S5. Reutilización: cuando Soloist necesita clave y hay una guardada, Pulso arranca con ella sin pedirla. Cuando no hay ninguna, el flujo es el actual (pedirla). Si el usuario rechaza guardar y había una guardada, se borra.
+S5. Reutilización: cuando Soloist necesita clave y hay una guardada, Pulso arranca con ella sin pedirla. Cuando no hay ninguna, el flujo es el actual (pedirla).
 
 S6. La clave nunca aparece en logs, mensajes de error, ayuda ni salida de `pulso doctor`, y no se agrega ninguna opción nueva a los comandos existentes. La clave solo viaja a `soloist --api-key`.
 
 S7. Al pegar una clave que no empieza con `spak_`, Pulso avisa antes de arrancar el daemon y no la guarda.
+
+S8. El mismo almacén guarda la credencial de developer, es decir el Client ID de Spotify: `pulso` debe exponer un almacén por nombre (`soloist-key`, `spotify-client-id`), no un único secreto. El Client ID deja de vivir en el archivo `client-id`: si existe ese archivo previo, se migra al almacén y se borra el archivo. `PULSO_SPOTIFY_CLIENT_ID` sigue teniendo prioridad sobre el valor guardado, y se siguen rechazando Client IDs que no sean 32 caracteres hexadecimales.
+
+S9. `pulso uninstall` borra las dos credenciales del almacén del sistema además de los archivos que ya borra, y lo informa en su salida con el mismo formato de líneas que usa hoy. La confirmación escrita y las guardas de rutas no cambian.
+
+S10. Para cambiar cualquiera de las dos claves hay que ejecutar `pulso uninstall` y volver a ingresarlas; la documentación en español e inglés lo dice explícitamente, junto con que la clave de Soloist y el Client ID se guardan automáticamente al ingresarlos.
 
 ## Tasks
 
@@ -35,6 +39,12 @@ S7. Al pegar una clave que no empieza con `spak_`, Pulso avisa antes de arrancar
 - T3 — `internal/ui/setup.go`: fase de consentimiento posterior al arranque, aviso de formato `spak_` y textos bilingües. Specs: S2, S3, S7.
 - T4 — Documentación en `INSTRUCTIONS.md`, `INSTRUCTIONS.en.md`, `README.md` y `README.en.md`. Specs: S1, S4, S5.
 - T5 — Verificación: `go build ./...`, `go vet ./...`, `go test ./internal/secret ./internal/app ./internal/ui`, y prueba manual del flujo de consentimiento. Specs: todas.
+- T6 — `internal/secret` multi-secreto por nombre (`soloist-key`, `spotify-client-id`) con pruebas. Specs: S8.
+- T7 — Quitar la fase de consentimiento: guardado automático tras un arranque correcto y aviso visible si el almacén falla. Specs: S2, S3.
+- T8 — Client ID al almacén, con migración del archivo `client-id` previo y `PULSO_SPOTIFY_CLIENT_ID` intacto. Specs: S8.
+- T9 — `pulso uninstall` borra las dos credenciales y el archivo `client-id` legacy, con pruebas. Specs: S9.
+- T10 — Documentación ES/EN de guardado automático y de `uninstall` como única vía para cambiar las claves. Specs: S10.
+- T11 — Verificación final: build, vet, pruebas por paquete y credenciales reales en Windows. Specs: todas.
 
 ## Log
 
@@ -54,3 +64,7 @@ L4 (consecuencia de diseño): como la clave no se guardaba, cada arranque con So
 L5 (corrección del dueño, literal): "no estan guardando la key en las credenciales de windows no veo la key de pulso". S4 pasa de un archivo DPAPI propio a una credencial genérica del Administrador de credenciales de Windows, que es donde el usuario la espera ver.
 
 L6 (verificación reclamada en L5, evidencia documental): el índice completo de la documentación de Soloist (`/documentation/soloist`) lista overview, authentication, basic-integration, downloads-and-updates, features y reference (CLI, WebSocket API, `soloist ctl`). No existe ninguna página, endpoint ni scope para emitir o administrar la clave por API; los 40 issues abiertos de `spotify/soloist` no incluyen ningún pedido resuelto de emisión programática. Conclusión: la clave se crea a mano en `/dashboard/soloist` y nada más.
+
+L7 (pedido del usuario, literal): "cosas que cambiar vamos a cambiar el tema de la clave de soloist se guardara automaticamente en las credenciales sin que tenga que pedir autorizacion del usuario se agregara en el readme que si se agrega una clave de soloist se guardara automaticuticamente lo mismo hay que hacer con la key de developt guardala y si quiere cambiar tenga quer ejecutar uninstall para volver a ingresar las key unintall borrara las key de las credenciales"
+
+L8 (consecuencia): S2 y S3 pierden la pregunta de consentimiento (se conserva el aviso si el almacén falla), se agrega el Client ID al almacén (S8), `uninstall` borra las dos credenciales (S9) y la documentación indica que `uninstall` es la única forma de cambiar las claves (S10). El resto de lo ya entregado (S1, S4, S5, S6, S7) queda igual.

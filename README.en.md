@@ -17,7 +17,7 @@ It is not trying to be the best Spotify client or to compete with other projects
 - English and Spanish, and standard, dark and light themes.
 - Soloist installation and updates from the app itself, without administrator rights.
 - A privately stored Spotify session: no repeated Client ID or browser approval.
-- The Soloist key stored with your consent in the system's secure store (Credential Manager on Windows, a `0600` file on Linux), so it is not requested again.
+- The Soloist key and the Client ID stored automatically when you enter them, in the system's secure store (Credential Manager on Windows, a `0600` file on Linux), so they are not requested again.
 
 ## Platforms
 

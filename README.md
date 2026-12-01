@@ -17,7 +17,7 @@ No pretende ser el mejor cliente de Spotify ni competir con otros proyectos. Su 
 - Inglés y español, y temas estándar, oscuro y claro.
 - Instalación y actualización de Soloist desde la propia aplicación, sin permisos de administrador.
 - Sesión de Spotify guardada de forma privada: no repites el Client ID ni la aprobación del navegador en cada arranque.
-- Clave de Soloist guardada con tu consentimiento en el almacén seguro del sistema (Administrador de credenciales en Windows, archivo `0600` en Linux), para no volver a pedirla.
+- Clave de Soloist y Client ID guardados automáticamente al ingresarlos en el almacén seguro del sistema (Administrador de credenciales en Windows, archivo `0600` en Linux), para no volver a pedirlos.
 
 ## Plataformas
 

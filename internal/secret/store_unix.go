@@ -10,9 +10,6 @@ import (
 // secretReadLimit acota la lectura para no aceptar archivos ajenos de gran tamaño.
 const secretReadLimit = 4096
 
-// fileName es el nombre del archivo 0600 del almacén (S4).
-const fileName = "soloist-key"
-
 // dir resuelve el directorio base del almacén. Es una variable para que las
 // pruebas la sustituyan por un directorio temporal.
 var dir = defaultDir
@@ -26,37 +23,37 @@ func defaultDir() (string, error) {
 	return filepath.Join(base, "pulso"), nil
 }
 
-func saveKey(key string) error {
-	path, err := keyPath()
+func saveSecret(name, value string) error {
+	path, err := keyPath(name)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, []byte(key))
+	return writeFileAtomic(path, []byte(value))
 }
 
-func loadKey() string {
-	path, err := keyPath()
+func loadSecret(name string) string {
+	path, err := keyPath(name)
 	if err != nil {
 		return ""
 	}
 	return string(readSecretFile(path))
 }
 
-func deleteKey() error {
-	path, err := keyPath()
+func deleteSecret(name string) error {
+	path, err := keyPath(name)
 	if err != nil {
 		return err
 	}
 	return deleteAt(path)
 }
 
-// keyPath junta el directorio base con el nombre de archivo.
-func keyPath() (string, error) {
+// keyPath junta el directorio base con el nombre de la credencial.
+func keyPath(name string) (string, error) {
 	base, err := dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, fileName), nil
+	return filepath.Join(base, name), nil
 }
 
 func deleteAt(path string) error {
@@ -67,13 +64,13 @@ func deleteAt(path string) error {
 }
 
 // writeFileAtomic escribe junto a su destino y renombra, para que un fallo no
-// deje una clave a medias.
+// deje un valor a medias.
 func writeFileAtomic(path string, data []byte) error {
 	base := filepath.Dir(path)
 	if err := os.MkdirAll(base, 0700); err != nil {
 		return err
 	}
-	stage, err := os.CreateTemp(base, ".soloist-key-*")
+	stage, err := os.CreateTemp(base, ".pulso-*")
 	if err != nil {
 		return err
 	}

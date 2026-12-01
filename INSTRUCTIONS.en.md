@@ -38,7 +38,7 @@ Running `pulso` with no arguments opens the full-screen wizard. It checks, in or
 
 1. Whether Soloist is installed and answering on its local WebSocket.
 2. If missing, it offers Spotify's official build for your system. Nothing downloads without your `Y`.
-3. If Soloist is installed but stopped, it asks for the Soloist key to start it. The first time the key starts Soloist, the wizard asks whether to save it; if you accept, it reuses it on the next launches and stops asking. If you decline, it saves nothing and deletes any stored key.
+3. If Soloist is installed but stopped, it asks for the Soloist key to start it. When the key starts Soloist, it is stored automatically in the system store and reused on the next launches; if saving fails, the pairing screen says so and you will have to type it again next time.
 4. If a stored Spotify session is still valid, it goes straight to the player.
 
 ## Pairing Soloist
@@ -54,7 +54,7 @@ If the device does not appear, check for guest Wi-Fi, client isolation or a VPN 
 
 If pairing does not advance because the key was mistyped, press `b`: the wizard returns to the key step with an empty field. Submitting the new key makes Pulso stop the Soloist instance it had started with the previous key and start it again; `Enter` only rechecks the status.
 
-After a freshly typed key starts Soloist, Pulso asks whether to save it: `Enter` saves it so it is not requested again, and `n` does not save it (and deletes any stored key). A key that does not start with `spak_` is flagged on screen and neither starts the daemon nor gets saved.
+When a freshly typed key starts Soloist, Pulso stores it automatically in the system store. If saving fails, the pairing screen shows the “Could not save the Soloist key…” notice without blocking the flow. A key that does not start with `spak_` is flagged on screen and neither starts the daemon nor gets saved.
 
 ### Pairing diagnostics
 
@@ -111,7 +111,7 @@ Search, playlist listing and adding or removing a track in a playlist use the **
 
 1. Create a free app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and copy its **Client ID**. It is 32 hex characters; it is not the Soloist key.
 2. In that app's settings, add exactly `http://127.0.0.1:8888/callback` as a redirect URI. Spotify requires the explicit port for local addresses.
-3. The wizard asks for the Client ID once and stores it. You can also set `PULSO_SPOTIFY_CLIENT_ID` before launching.
+3. The wizard asks for the Client ID once and stores it automatically in the system store. You can also set `PULSO_SPOTIFY_CLIENT_ID` before launching.
 4. Approve access in the browser Pulso opens. Port 8888 must be free; if something else uses it, close that and retry.
 
 After the first approval the session is stored and refreshed automatically. You only approve again if you revoke the app in Spotify or delete the session file. Adding or removing a track also needs write permission: an older approval that only allowed reading does not have it, and Pulso offers to approve again at the moment you add or remove. When Spotify rejects the change without a recognizable cause, Pulso offers that same single approval instead of claiming the playlist cannot be changed; only when Spotify clearly states that the account cannot change that particular playlist does the notice repeat it. Playback never depends on this authorization: if it fails or you skip it with `s`, controls and audio keep working.
@@ -202,22 +202,22 @@ The files live under your user configuration directory (`%APPDATA%\pulso` on Win
 
 | File | Contents |
 | --- | --- |
-| `client-id` | Public Client ID of your Spotify app |
+| `client-id` | Previous Client ID file; it is migrated to the store and removed |
 | `spotify-session.json` | Spotify session: access token, refresh token and expiry |
 | `preferences.json` | Language and theme |
 | `bin/soloist.exe` or `bin/soloist` | Soloist copy downloaded by Pulso |
 
 Files are created with private permissions. Pulso never writes tokens to logs or output.
 
-The Soloist key is stored separately and only after you accept it: on Windows it lives in **Credential Manager** as a generic credential (`pulso:soloist-key`, user `pulso`), visible under “Windows Credentials”; on Linux and other Unix it is stored as the `soloist-key` file in the same configuration directory, with `0600` permissions. Audio and pairing belong to Soloist, which keeps them in its own directory: `%LOCALAPPDATA%\soloist\data` on Windows, or `$XDG_DATA_HOME/soloist` (`~/.local/share/soloist` by default) on Linux.
+The Soloist key and the Client ID are stored automatically when you enter them in the system's secure store. On Windows they live in **Credential Manager** as generic credentials (`pulso:soloist-key` and `pulso:spotify-client-id`, user `pulso`), visible under “Windows Credentials”; on Linux and other Unix they are stored as the `soloist-key` and `spotify-client-id` files in the same configuration directory, with `0600` permissions. The previous `client-id` file is migrated to the store the first time and then removed. Audio and pairing belong to Soloist, which keeps them in its own directory: `%LOCALAPPDATA%\soloist\data` on Windows, or `$XDG_DATA_HOME/soloist` (`~/.local/share/soloist` by default) on Linux.
 
 ## Uninstalling
 
 `pulso uninstall` deletes what Pulso and Soloist keep in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
 
-When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` checks that the pid in the marker really is Soloist and, when it is, asks the daemon to stop and waits for it to exit; if it is still alive after the wait, the command aborts without deleting anything. When it cannot confirm that process is Soloist it sends no signal at all and aborts. It never sends `SIGKILL`; on Windows it uses the platform's process termination.
+When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` enumerates every process whose image is the managed Soloist binary and asks them all to stop, then waits until none remain; if any is still alive after the wait, the command aborts without deleting anything. It never terminates a process whose image is not Soloist, and it never sends `SIGKILL`; on Windows it uses the platform's process termination.
 
-It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Client ID, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
+It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Soloist key and the Client ID from the credential store, the previous `client-id` file, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
 
 Each target is reported as `Removed`, `Absent` or `Failed` with the error. A target that is already gone is not a problem: running the command twice finishes well. If one deletion fails, it is reported and the command continues with the rest, but the exit code is 1; it is 0 only when every target was removed or absent.
 
@@ -238,7 +238,7 @@ On Windows the binary is `pulso.exe` in the same folder. If a path does not belo
 | --- | --- |
 | The device does not appear in Spotify | Same local network, no VPN or guest isolation; on Windows, check the pairing diagnostics |
 | No sound | System audio output; on Linux, PipeWire or PulseAudio |
-| The Client ID is requested again | Check `client-id`; it must be 32 hex characters |
+| The Client ID is requested again | No Client ID is stored; enter a 32-hex Client ID |
 | Spotify rejects the redirect URI | It must be exactly `http://127.0.0.1:8888/callback` |
 | Port 8888 is busy | Close whatever uses it and retry |
 | Authorization error | Revoke the app in Spotify, delete `spotify-session.json` and approve again |
@@ -280,9 +280,9 @@ Contributor and agent rules live in [AGENTS.md](AGENTS.md).
 
 `pulso uninstall` deletes what Pulso and Soloist keep in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
 
-When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` checks that the pid in the marker really is Soloist and, when it is, asks the daemon to stop and waits for it to exit; if it is still alive after the wait, the command aborts without deleting anything. When it cannot confirm that process is Soloist it sends no signal at all and aborts. It never sends `SIGKILL`; on Windows it uses the platform's process termination.
+When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` enumerates every process whose image is the managed Soloist binary and asks them all to stop, then waits until none remain; if any is still alive after the wait, the command aborts without deleting anything. It never terminates a process whose image is not Soloist, and it never sends `SIGKILL`; on Windows it uses the platform's process termination.
 
-It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Client ID, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
+It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Soloist key and the Client ID from the credential store, the previous `client-id` file, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
 
 Each target is reported as `Removed`, `Absent` or `Failed` with the error. A target that is already gone is not a problem: running the command twice finishes well. If one deletion fails, it is reported and the command continues with the rest, but the exit code is 1; it is 0 only when every target was removed or absent.
 

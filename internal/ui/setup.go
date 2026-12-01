@@ -83,9 +83,8 @@ type SetupService struct {
 	// LoadKey devuelve la clave guardada, o "" cuando no hay ninguna. Con una
 	// clave guardada y Soloist en SetupNeedsKey, el asistente arranca sin pedirla.
 	LoadKey func() string
-	// SaveKey guarda la clave tras el consentimiento; DeleteKey la borra al rechazar.
-	SaveKey   func(string) error
-	DeleteKey func() error
+	// SaveKey guarda la clave automáticamente tras un arranque correcto (S2).
+	SaveKey func(string) error
 	// Diagnose y Apply son opcionales: sin Diagnose el paso de emparejamiento
 	// se muestra exactamente como antes y no aparece ninguna tecla nueva.
 	Diagnose func(context.Context) (PairingDiagnosis, error)
@@ -107,7 +106,6 @@ const (
 	setupInstallFailed
 	setupEnterKey
 	setupStarting
-	setupConsent
 	setupStartFailed
 	setupPairing
 	setupPairingChecking
@@ -117,20 +115,6 @@ const (
 	setupDone
 	setupSpotify
 	setupQuit
-)
-
-// setupConsentResult distingue la pregunta del consentimiento del resultado
-// tras guardar o no guardar la clave.
-type setupConsentResult uint8
-
-const (
-	setupConsentAsk setupConsentResult = iota
-	setupConsentSaved
-	setupConsentNotSaved
-	// Los dos fallos existen para no mostrar como guardado algo que el almacén
-	// rechazó (S2, S3).
-	setupConsentSaveFailed
-	setupConsentDeleteFailed
 )
 
 type setupInspection struct {
@@ -198,13 +182,16 @@ type setupModel struct {
 	saveFailed       bool
 	// keyIssue marca una clave pegada que no empieza por spak_ (S7).
 	keyIssue bool
-	// startedKey conserva la clave recién usada hasta resolver el consentimiento;
-	// keyLoaded distingue una clave cargada del almacén, que no vuelve a preguntar.
+	// startedKey conserva la clave recién usada hasta guardarla tras un arranque
+	// correcto; keyLoaded distingue una clave cargada del almacén, que no se
+	// vuelve a guardar.
 	startedKey string
 	keyLoaded  bool
-	consent    setupConsentResult
-	width      int
-	height     int
+	// keySaveFailed avisa en el emparejamiento de que el almacén rechazó la clave
+	// recién escrita (S3).
+	keySaveFailed bool
+	width         int
+	height        int
 }
 
 func NewSetupModel(ctx context.Context, service SetupService) tea.Model {
@@ -368,7 +355,7 @@ func (m *setupModel) backToKey() {
 	m.cancelPairing()
 	m.clearKey()
 	m.startedKey, m.keyLoaded, m.keyIssue = "", false, false
-	m.consent = setupConsentAsk
+	m.keySaveFailed = false
 	m.pairingState, m.deviceName = setupPairingWaiting, ""
 	m.progress, m.phase = SetupNeedsKey, setupEnterKey
 }
@@ -620,15 +607,16 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case setupStarted:
 		if m.phase == setupStarting {
 			if msg {
-				// Una clave cargada del almacén ya tenía consentimiento; la recién
-				// escrita pasa primero por la pregunta de si guardarla (S2).
-				if m.keyLoaded {
-					m.startedKey = ""
-					return m, m.recheck()
+				// Tras un arranque correcto la clave recién escrita se guarda sola
+				// (S2). Un fallo se avisa en el emparejamiento sin bloquearlo (S3);
+				// la clave cargada del almacén no se vuelve a guardar (S5).
+				if !m.keyLoaded && m.startedKey != "" && m.service.SaveKey != nil {
+					if err := m.service.SaveKey(m.startedKey); err != nil {
+						m.keySaveFailed = true
+					}
 				}
-				m.consent = setupConsentAsk
-				m.phase = setupConsent
-				return m, nil
+				m.startedKey = ""
+				return m, m.recheck()
 			}
 			m.startedKey, m.keyLoaded = "", false
 			m.phase = setupStartFailed
@@ -829,38 +817,6 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 			// Only the command receives the submitted key; its result is sanitized.
 			return func() tea.Msg { return setupStarted(start(ctx, key) == nil) }
 		}
-	case setupConsent:
-		if m.consent != setupConsentAsk {
-			// El resultado se confirma con Enter antes de seguir al emparejamiento.
-			if msg.Type == tea.KeyEnter {
-				return m.recheck()
-			}
-			return nil
-		}
-		switch msg.Type {
-		case tea.KeyEnter:
-			var err error
-			if m.service.SaveKey != nil {
-				err = m.service.SaveKey(m.startedKey)
-			}
-			m.startedKey = ""
-			m.consent = setupConsentSaved
-			if err != nil {
-				m.consent = setupConsentSaveFailed
-			}
-		case tea.KeyRunes:
-			if !msg.Paste && len(msg.Runes) == 1 && (msg.Runes[0] == 'n' || msg.Runes[0] == 'N') {
-				var err error
-				if m.service.DeleteKey != nil {
-					err = m.service.DeleteKey()
-				}
-				m.startedKey = ""
-				m.consent = setupConsentNotSaved
-				if err != nil {
-					m.consent = setupConsentDeleteFailed
-				}
-			}
-		}
 	}
 	return nil
 }
@@ -928,34 +884,6 @@ func (m *setupModel) screen() setupScreen {
 		screen.hints = []string{m.text("Enter: start", "Enter: iniciar")}
 	case setupStarting:
 		screen.action, screen.status = m.text("Starting Soloist...", "Iniciando Soloist..."), m.text("Working", "Trabajando")
-	case setupConsent:
-		switch m.consent {
-		case setupConsentSaved:
-			screen.action = m.text("Key saved. Pulso will reuse it on the next start.",
-				"Clave guardada. Pulso la reutilizará en el próximo arranque.")
-			screen.status = m.text("Key saved", "Clave guardada")
-			screen.hints = []string{m.text("Enter: continue", "Enter: continuar")}
-		case setupConsentNotSaved:
-			screen.action = m.text("Key not saved. Delete the stored key and reach Spotify to revoke it.",
-				"Clave no guardada. Borrá la guardada y revocá la clave en Spotify.")
-			screen.status = m.text("Key not saved", "Clave no guardada")
-			screen.hints = []string{m.text("Enter: continue", "Enter: continuar")}
-		case setupConsentSaveFailed:
-			screen.action = m.text("Could not save the key in the system credential store. Enter your key again next time.",
-				"No se pudo guardar la clave en el almacén de credenciales del sistema. La próxima vez vas a tener que escribirla de nuevo.")
-			screen.status = m.text("Key not saved", "Clave no guardada")
-			screen.hints = []string{m.text("Enter: continue", "Enter: continuar")}
-		case setupConsentDeleteFailed:
-			screen.action = m.text("Could not delete the stored key. Remove it in the system credential store.",
-				"No se pudo borrar la clave guardada. Borrala desde el almacén de credenciales del sistema.")
-			screen.status = m.text("Key not saved", "Clave no guardada")
-			screen.hints = []string{m.text("Enter: continue", "Enter: continuar")}
-		default:
-			screen.action = m.text("Save this key so Pulso stops asking for it?",
-				"¿Guardo la clave para no volver a pedirla?")
-			screen.status = m.text("Waiting for confirmation", "Esperando confirmación")
-			screen.hints = []string{m.text("Enter: save", "Enter: guardar"), m.text("n: do not save", "n: no guardar")}
-		}
 	case setupPairing:
 		deviceStep := m.text("4. Select pulso-<host> or your existing Soloist device name.\n",
 			"4. Selecciona pulso-<equipo> o el nombre de tu dispositivo Soloist.\n")
@@ -976,7 +904,13 @@ func (m *setupModel) screen() setupScreen {
 		screen.status = m.text("Waiting for pairing", "Esperando el emparejamiento")
 		if m.pairingState == setupPairingReconnecting {
 			screen.status = m.text("Reconnecting to Soloist", "Reconectando con Soloist")
-			screen.reason = m.text("Run pulso doctor if it does not reconnect.", "Ejecuta pulso doctor si no se reconecta.")
+			if !m.keySaveFailed {
+				screen.reason = m.text("Run pulso doctor if it does not reconnect.", "Ejecuta pulso doctor si no se reconecta.")
+			}
+		}
+		if m.keySaveFailed {
+			screen.reason = m.text("Could not save the Soloist key in the system credential store. Enter it again next time.",
+				"No se pudo guardar la clave de Soloist en el almacén de credenciales del sistema. La próxima vez vas a tener que escribirla de nuevo.")
 		}
 		screen.hints = []string{m.text("Enter: recheck", "Enter: volver a comprobar"), m.text("b: back to the key", "b: volver a la clave")}
 		if m.service.Diagnose != nil {

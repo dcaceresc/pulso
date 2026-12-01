@@ -73,11 +73,10 @@ func runSetup(stdout io.Writer) error {
 			return authorizeSpotifyCatalog(ctx, clientID, openAndShow(showURL))
 		},
 		ClientID: firstNonEmpty(os.Getenv("PULSO_SPOTIFY_CLIENT_ID"), spotify.LoadClientID()),
-		// La clave de Soloist se carga antes de arrancar y se guarda o borra
-		// según lo que el usuario confirme en la fase de consentimiento.
-		LoadKey:   secret.Load,
-		SaveKey:   secret.Save,
-		DeleteKey: secret.Delete,
+		// La clave de Soloist se carga antes de arrancar y se guarda automáticamente
+		// tras un arranque correcto (S2, S5).
+		LoadKey: func() string { return secret.Load(secret.NameSoloistKey) },
+		SaveKey: func(key string) error { return secret.Save(secret.NameSoloistKey, key) },
 		// A saved session means the Spotify step never appears; any failure
 		// falls through to the interactive flow.
 		Restore:  restoreSpotifyCatalog,

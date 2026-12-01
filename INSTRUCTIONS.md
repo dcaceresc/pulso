@@ -38,7 +38,7 @@ Al ejecutar `pulso` sin argumentos se abre el asistente a pantalla completa. Com
 
 1. Si Soloist está instalado y responde en su WebSocket local.
 2. Si falta, ofrece descargar el binario oficial de Spotify para tu sistema y arquitectura. Nada se descarga sin que confirmes con `Y`.
-3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo. La primera vez que la clave arranca Soloist, el asistente pregunta si guardarla; si aceptas, la reutiliza en los siguientes arranques y no vuelve a pedirla. Si la rechazas, no guarda nada y borra la que hubiera guardada.
+3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo. Cuando la clave arranca Soloist, se guarda automáticamente en el almacén del sistema y se reutiliza en los siguientes arranques; si el guardado falla, la pantalla de emparejamiento lo avisa y la próxima vez tendrás que escribirla de nuevo.
 4. Si la sesión de Spotify está guardada y vigente, entra directo al reproductor.
 
 ## Emparejar Soloist
@@ -54,7 +54,7 @@ Si el dispositivo no aparece, revisa que no haya una red de invitados, aislamien
 
 Si el emparejamiento no avanza porque la clave quedó mal escrita, pulsa `b`: vuelves al paso de la clave con el campo vacío. Al enviar la nueva, Pulso detiene el Soloist que había arrancado con la clave anterior y lo inicia otra vez; `Enter` solo vuelve a comprobar el estado.
 
-Después de que una clave recién escrita arranca Soloist, Pulso pregunta si guardarla: `Enter` la guarda para no volver a pedirla y `n` no la guarda (y borra la que hubiera guardada). Una clave que no empieza por `spak_` se avisa en pantalla y no arranca el daemon ni se guarda.
+Cuando una clave recién escrita arranca Soloist, Pulso la guarda automáticamente en el almacén del sistema. Si el guardado falla, la pantalla de emparejamiento muestra el aviso «No se pudo guardar la clave de Soloist…» sin bloquear el flujo. Una clave que no empieza por `spak_` se avisa en pantalla y no arranca el daemon ni se guarda.
 
 ### Diagnóstico del emparejamiento
 
@@ -111,7 +111,7 @@ Buscar, listar playlists y agregar o quitar una canción de una lista usan la **
 
 1. Crea una app gratuita en el [panel de Spotify para desarrolladores](https://developer.spotify.com/dashboard) y copia su **Client ID**. Tiene 32 caracteres hexadecimales; no es la clave de Soloist.
 2. En la configuración de esa app, añade exactamente `http://127.0.0.1:8888/callback` como URI de redirección. Spotify exige el puerto explícito en las direcciones locales.
-3. El asistente te pide el Client ID una vez y lo guarda. También puedes definirlo antes de arrancar con `PULSO_SPOTIFY_CLIENT_ID`.
+3. El asistente te pide el Client ID una vez y lo guarda automáticamente en el almacén del sistema. También puedes definirlo antes de arrancar con `PULSO_SPOTIFY_CLIENT_ID`.
 4. Aprueba el acceso en el navegador que Pulso abre. El puerto 8888 debe estar libre; si está ocupado, ciérralo y reintenta.
 
 Después de la primera aprobación, la sesión queda guardada y se renueva sola. Solo tendrás que aprobar de nuevo si revocas la app en Spotify o borras el archivo de sesión. Guardar o quitar una canción necesita además permisos de escritura: una aprobación anterior que solo permitía leer no los tiene, y Pulso te ofrece aprobar otra vez en el momento de guardar o quitar. Si Spotify rechaza el cambio sin un motivo reconocible, Pulso te ofrece esa misma aprobación única en lugar de afirmar que no puedes cambiar la lista; solo cuando Spotify dice claramente que la cuenta no puede cambiar esa lista concreta el aviso lo repite. La reproducción nunca depende de esta autorización: si falla o la omites con `s`, los controles y el audio siguen funcionando.
@@ -202,22 +202,22 @@ Los archivos viven en la carpeta de configuración de tu usuario (`%APPDATA%\pul
 
 | Archivo | Contenido |
 | --- | --- |
-| `client-id` | Client ID público de tu app de Spotify |
+| `client-id` | Archivo anterior del Client ID de Spotify; se migra al almacén y se borra |
 | `spotify-session.json` | Sesión de Spotify: token de acceso, token de refresco y caducidad |
 | `preferences.json` | Idioma y tema |
 | `bin/soloist.exe` o `bin/soloist` | Copia de Soloist descargada por Pulso |
 
 Los archivos se crean con permisos privados. Pulso nunca escribe tokens en registros ni en la salida.
 
-La clave de Soloist se guarda aparte y solo después de que la aceptes: en Windows queda en el **Administrador de credenciales** como una credencial genérica (`pulso:soloist-key`, usuario `pulso`), visible en «Credenciales de Windows»; en Linux y demás Unix se guarda como archivo `soloist-key` en la misma carpeta de configuración, con permisos `0600`. El audio y el emparejamiento los guarda Soloist en su propio directorio: `%LOCALAPPDATA%\soloist\data` en Windows, o `$XDG_DATA_HOME/soloist` (con `~/.local/share/soloist` por defecto) en Linux.
+La clave de Soloist y el Client ID se guardan automáticamente al ingresarlos en el almacén seguro del sistema. En Windows quedan en el **Administrador de credenciales** como credenciales genéricas (`pulso:soloist-key` y `pulso:spotify-client-id`, usuario `pulso`), visibles en «Credenciales de Windows»; en Linux y demás Unix se guardan como archivos `soloist-key` y `spotify-client-id` en la misma carpeta de configuración, con permisos `0600`. El archivo `client-id` anterior se migra al almacén la primera vez y se borra. El audio y el emparejamiento los guarda Soloist en su propio directorio: `%LOCALAPPDATA%\soloist\data` en Windows, o `$XDG_DATA_HOME/soloist` (con `~/.local/share/soloist` por defecto) en Linux.
 
 ## Desinstalar
 
 `pulso uninstall` borra lo que Pulso y Soloist guardan en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
 
-Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` comprueba que el proceso del marcador sea realmente Soloist y, si lo es, le pide que termine y espera a que salga; si sigue vivo al agotarse la espera, aborta sin borrar nada. Si no puede confirmar que ese proceso es Soloist, no le envía ninguna señal y aborta. Nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
+Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` enumera todos los procesos cuya imagen es el binario de Soloist gestionado y les pide que terminen, y espera a que no quede ninguno; si alguno sigue vivo al agotarse la espera, aborta sin borrar nada. Nunca termina un proceso cuya imagen no sea Soloist, y nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
 
-Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), el Client ID, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
+Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), la clave de Soloist y el Client ID del almacén de credenciales, el archivo `client-id` anterior, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
 
 Cada objetivo se informa como `Removed`, `Absent` o `Failed` con el error. Un objetivo que ya no existe no es un problema: ejecutar el comando dos veces termina bien. Si un borrado falla, se informa y se sigue con los demás, pero el código de salida es 1; solo es 0 cuando todo se borró o ya no estaba.
 
@@ -238,7 +238,7 @@ En Windows el binario está en la misma carpeta como `pulso.exe`. Si una ruta no
 | --- | --- |
 | El dispositivo no aparece en Spotify | Misma red local, sin VPN ni aislamiento de invitados; en Windows, revisa el diagnóstico de emparejamiento |
 | No hay sonido | Salida de audio del sistema; en Linux, PipeWire o PulseAudio |
-| Se pide el Client ID otra vez | Revisa `client-id`; debe tener 32 caracteres hexadecimales |
+| Se pide el Client ID otra vez | No hay un Client ID guardado; ingresa uno de 32 caracteres hexadecimales |
 | Spotify rechaza la URI de redirección | Debe ser exactamente `http://127.0.0.1:8888/callback` |
 | El puerto 8888 está ocupado | Cierra el proceso que lo usa y reintenta |
 | Error de autorización | Revoca la app en Spotify, borra `spotify-session.json` y vuelve a aprobar |
@@ -280,9 +280,9 @@ Las reglas para agentes y colaboradores están en [AGENTS.md](AGENTS.md).
 
 `pulso uninstall` borra lo que Pulso y Soloist guardan en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
 
-Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` comprueba que el proceso del marcador sea realmente Soloist y, si lo es, le pide que termine y espera a que salga; si sigue vivo al agotarse la espera, aborta sin borrar nada. Si no puede confirmar que ese proceso es Soloist, no le envía ninguna señal y aborta. Nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
+Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` enumera todos los procesos cuya imagen es el binario de Soloist gestionado y les pide que terminen, y espera a que no quede ninguno; si alguno sigue vivo al agotarse la espera, aborta sin borrar nada. Nunca termina un proceso cuya imagen no sea Soloist, y nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
 
-Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), el Client ID, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
+Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), la clave de Soloist y el Client ID del almacén de credenciales, el archivo `client-id` anterior, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
 
 Cada objetivo se informa como `Removed`, `Absent` o `Failed` con el error. Un objetivo que ya no existe no es un problema: ejecutar el comando dos veces termina bien. Si un borrado falla, se informa y se sigue con los demás, pero el código de salida es 1; solo es 0 cuando todo se borró o ya no estaba.
 

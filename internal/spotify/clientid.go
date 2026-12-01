@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/dcaceresc/pulso/internal/secret"
 )
 
 const (
@@ -12,22 +14,51 @@ const (
 	clientIDHexLength = 32
 )
 
+// clientIDSecrets es el almacén que respalda el Client ID. Es una variable para
+// que las pruebas lo sustituyan por un almacén en memoria y no toquen el real.
+var clientIDSecrets = struct {
+	load   func(name string) string
+	save   func(name, value string) error
+	delete func(name string) error
+}{
+	load:   secret.Load,
+	save:   secret.Save,
+	delete: secret.Delete,
+}
+
 // LoadClientID remembers only the public Spotify Client ID. Access tokens are
-// never written; a missing or unusable file simply means "ask again".
+// never written; a missing or unusable value simply means "ask again". The
+// value lives in the system credential store; a previous client-id file is
+// migrated on first load and then removed.
 func LoadClientID() string {
+	if id := clientIDSecrets.load(secret.NameSpotifyClientID); id != "" {
+		return id
+	}
+	// Migración del archivo previo: solo se acepta un valor que NormalizeClientID
+	// valide, y el archivo se borra después de guardarlo en el almacén.
 	path, err := clientIDPath()
 	if err != nil {
 		return ""
 	}
-	return loadClientIDAt(path)
+	id := loadClientIDAt(path)
+	if id == "" {
+		return ""
+	}
+	if err := clientIDSecrets.save(secret.NameSpotifyClientID, id); err != nil {
+		// El valor sigue siendo válido para esta sesión aunque no se haya podido
+		// migrar; el próximo arranque vuelve a intentarlo.
+		return id
+	}
+	_ = os.Remove(path)
+	return id
 }
 
 func SaveClientID(id string) error {
-	path, err := clientIDPath()
-	if err != nil {
-		return err
+	normalized, ok := NormalizeClientID(id)
+	if !ok {
+		return errors.New("invalid Spotify Client ID")
 	}
-	return saveClientIDAt(path, id)
+	return clientIDSecrets.save(secret.NameSpotifyClientID, normalized)
 }
 
 func clientIDPath() (string, error) {
@@ -38,8 +69,8 @@ func clientIDPath() (string, error) {
 	return filepath.Join(dir, "pulso", "client-id"), nil
 }
 
-// ClientIDPath expone la ruta resuelta para que la desinstalación pueda
-// informarla y borrarla sin repetir la resolución.
+// ClientIDPath expone la ruta resuelta del archivo legacy para que la
+// desinstalación pueda informarlo y borrarlo sin repetir la resolución.
 func ClientIDPath() (string, error) {
 	return clientIDPath()
 }
@@ -106,7 +137,11 @@ func NormalizeClientID(raw string) (string, bool) {
 }
 
 // ClearClientID forgets a rejected Client ID so the next attempt asks again.
+// It deletes both the credential and any previous client-id file.
 func ClearClientID() error {
+	if err := clientIDSecrets.delete(secret.NameSpotifyClientID); err != nil {
+		return err
+	}
 	path, err := clientIDPath()
 	if err != nil {
 		return err
