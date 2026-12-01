@@ -221,7 +221,7 @@ It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.ex
 
 Each target is reported as `Removed`, `Absent` or `Failed` with the error. A target that is already gone is not a problem: running the command twice finishes well. If one deletion fails, it is reported and the command continues with the rest, but the exit code is 1; it is 0 only when every target was removed or absent.
 
-The pairing with Spotify and the Web API authorization cannot be recovered: after uninstalling you have to repeat both, with the Soloist key and with the Client ID. The command does not delete the Pulso binary either: it prints its path so you can delete it yourself, because `go install` owns it.
+To change the Soloist key or the Client ID, run `pulso uninstall` and enter them again, because the uninstall removes them from the store. The pairing with Spotify and the Web API authorization cannot be recovered either: after uninstalling you have to repeat both. The command does not delete the Pulso binary: it prints its path so you can delete it yourself, because `go install` owns it.
 
 ```sh
 bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"
@@ -286,7 +286,7 @@ It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.ex
 
 Each target is reported as `Removed`, `Absent` or `Failed` with the error. A target that is already gone is not a problem: running the command twice finishes well. If one deletion fails, it is reported and the command continues with the rest, but the exit code is 1; it is 0 only when every target was removed or absent.
 
-The pairing with Spotify and the Web API authorization cannot be recovered: after uninstalling you have to repeat both, with the Soloist key and with the Client ID. The command does not delete the Pulso binary either: it prints its path so you can delete it yourself, because `go install` owns it.
+To change the Soloist key or the Client ID, run `pulso uninstall` and enter them again, because the uninstall removes them from the store. The pairing with Spotify and the Web API authorization cannot be recovered either: after uninstalling you have to repeat both. The command does not delete the Pulso binary: it prints its path so you can delete it yourself, because `go install` owns it.
 
 ```sh
 bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"

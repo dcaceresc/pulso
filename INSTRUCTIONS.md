@@ -221,7 +221,7 @@ Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist
 
 Cada objetivo se informa como `Removed`, `Absent` o `Failed` con el error. Un objetivo que ya no existe no es un problema: ejecutar el comando dos veces termina bien. Si un borrado falla, se informa y se sigue con los demás, pero el código de salida es 1; solo es 0 cuando todo se borró o ya no estaba.
 
-El emparejamiento de Spotify y la autorización de la Web API no se pueden recuperar: después de desinstalar hay que repetir los dos pasos, con la clave de Soloist y con el Client ID. La desinstalación tampoco borra el binario de Pulso: indica su ruta para que lo borres tú, porque `go install` es su dueño.
+Para cambiar la clave de Soloist o el Client ID hay que ejecutar `pulso uninstall` y volver a ingresarlos, porque la desinstalación los borra del almacén. El emparejamiento de Spotify y la autorización de la Web API tampoco se pueden recuperar: después de desinstalar hay que repetir los dos pasos. La desinstalación no borra el binario de Pulso: indica su ruta para que lo borres tú, porque `go install` es su dueño.
 
 ```sh
 bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"
@@ -286,7 +286,7 @@ Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist
 
 Cada objetivo se informa como `Removed`, `Absent` o `Failed` con el error. Un objetivo que ya no existe no es un problema: ejecutar el comando dos veces termina bien. Si un borrado falla, se informa y se sigue con los demás, pero el código de salida es 1; solo es 0 cuando todo se borró o ya no estaba.
 
-El emparejamiento de Spotify y la autorización de la Web API no se pueden recuperar: después de desinstalar hay que repetir los dos pasos, con la clave de Soloist y con el Client ID. La desinstalación tampoco borra el binario de Pulso: indica su ruta para que lo borres tú, porque `go install` es su dueño.
+Para cambiar la clave de Soloist o el Client ID hay que ejecutar `pulso uninstall` y volver a ingresarlos, porque la desinstalación los borra del almacén. El emparejamiento de Spotify y la autorización de la Web API tampoco se pueden recuperar: después de desinstalar hay que repetir los dos pasos. La desinstalación no borra el binario de Pulso: indica su ruta para que lo borres tú, porque `go install` es su dueño.
 
 ```sh
 bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"

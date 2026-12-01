@@ -9,10 +9,12 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/dcaceresc/pulso/internal/config"
+	"github.com/dcaceresc/pulso/internal/secret"
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
 
@@ -81,17 +83,22 @@ func (c uninstallCase) binaryPath() string {
 
 func (c uninstallCase) deps() uninstallDeps {
 	return uninstallDeps{
-		plan:        func() (uninstallPlan, error) { return c.plan, nil },
-		executable:  func() (string, error) { return c.binaryPath(), nil },
-		cwd:         func() (string, error) { return filepath.Join(c.root, "work", "repo"), nil },
-		home:        func() (string, error) { return c.root, nil },
-		running:     func(context.Context, string) (int, bool, error) { return 0, false, nil },
-		image:       func(int) string { return "soloist" },
-		terminate:   func(int) error { return nil },
-		alive:       func(int) bool { return false },
-		remove:      os.RemoveAll,
-		exitTimeout: 10 * time.Millisecond,
-		exitPause:   time.Millisecond,
+		plan:             func() (uninstallPlan, error) { return c.plan, nil },
+		executable:       func() (string, error) { return c.binaryPath(), nil },
+		cwd:              func() (string, error) { return filepath.Join(c.root, "work", "repo"), nil },
+		home:             func() (string, error) { return c.root, nil },
+		running:          func(context.Context, string) (int, bool, error) { return 0, false, nil },
+		image:            func(int) string { return "soloist" },
+		terminate:        func(int) error { return nil },
+		alive:            func(int) bool { return false },
+		remove:           os.RemoveAll,
+		soloistProcesses: func(context.Context, string) ([]int, error) { return nil, nil },
+		loadCredential:   func(string) string { return "" },
+		deleteCredential: func(string) error { return nil },
+		exitTimeout:      10 * time.Millisecond,
+		exitPause:        time.Millisecond,
+		removeTimeout:    10 * time.Millisecond,
+		removePause:      time.Millisecond,
 	}
 }
 
@@ -373,6 +380,7 @@ func TestUninstallConfirmationGateUsesRealPaths(t *testing.T) {
 			deps.home = func() (string, error) { return filepath.Join(root, "HOME"), nil }
 			deps.cwd = func() (string, error) { return filepath.Join(root, "work", "repo"), nil }
 			deps.running = func(context.Context, string) (int, bool, error) { return 0, false, nil }
+			deps.soloistProcesses = func(context.Context, string) ([]int, error) { return nil, nil }
 			deps.terminate = func(int) error { return nil }
 			deps.alive = func(int) bool { return false }
 			deps.remove = func(string) error { removals++; return nil }
@@ -530,6 +538,13 @@ func TestUninstallPlanUsesExistingHelpers(t *testing.T) {
 	if plan.dataDir != dataDir || !reflect.DeepEqual(plan.targets, want) {
 		t.Fatalf("plan = %+v, want data dir %q and targets %+v", plan, dataDir, want)
 	}
+	wantCredentials := []uninstallCredential{
+		{label: "credential:pulso:soloist-key", name: secret.NameSoloistKey, kind: "Soloist key"},
+		{label: "credential:pulso:spotify-client-id", name: secret.NameSpotifyClientID, kind: "Spotify Client ID"},
+	}
+	if !reflect.DeepEqual(plan.credentials, wantCredentials) {
+		t.Fatalf("credentials = %+v, want %+v", plan.credentials, wantCredentials)
+	}
 	for _, target := range plan.targets {
 		if !filepath.IsAbs(target.path) {
 			t.Fatalf("%q is not absolute", target.path)
@@ -561,5 +576,199 @@ func TestSoloistCacheDir(t *testing.T) {
 	delete(env, "HOME")
 	if got, err := soloistCacheDir("linux", getenv); got != "" || err == nil {
 		t.Fatalf("missing default cache directory = %q, %v", got, err)
+	}
+}
+
+func fixtureCredentials() []uninstallCredential {
+	return []uninstallCredential{
+		{label: "credential:pulso:soloist-key", name: secret.NameSoloistKey, kind: "Soloist key"},
+		{label: "credential:pulso:spotify-client-id", name: secret.NameSpotifyClientID, kind: "Spotify Client ID"},
+	}
+}
+
+func TestUninstallListsCredentialsBeforeConfirmation(t *testing.T) {
+	fixture := newUninstallCase(t)
+	fixture.create(t)
+	fixture.plan.credentials = fixtureCredentials()
+	code, stdout, stderr := runUninstallFixture(t, fixture.deps(), "\n")
+	if code != 1 || stderr != "" {
+		t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+	prompt := "Type uninstall to continue: "
+	for _, line := range []string{
+		"credential:pulso:soloist-key  Soloist key",
+		"credential:pulso:spotify-client-id  Spotify Client ID",
+	} {
+		i, j := strings.Index(stdout, line), strings.Index(stdout, prompt)
+		if i < 0 || j < 0 || i > j {
+			t.Fatalf("credential %q must be listed before the confirmation prompt:\n%s", line, stdout)
+		}
+	}
+}
+
+func TestUninstallRemovesCredentials(t *testing.T) {
+	fixture := newUninstallCase(t)
+	fixture.create(t)
+	fixture.plan.credentials = fixtureCredentials()
+	deleted := map[string]bool{}
+	deps := fixture.deps()
+	deps.loadCredential = func(string) string { return "fixture" }
+	deps.deleteCredential = func(name string) error { deleted[name] = true; return nil }
+	code, stdout, stderr := runUninstallFixture(t, deps, "uninstall\n")
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+	if !deleted[secret.NameSoloistKey] || !deleted[secret.NameSpotifyClientID] {
+		t.Fatalf("deleted=%v, want both credentials", deleted)
+	}
+	for _, line := range []string{
+		"Removed credential:pulso:soloist-key  Soloist key",
+		"Removed credential:pulso:spotify-client-id  Spotify Client ID",
+	} {
+		if !strings.Contains(stdout, line) {
+			t.Fatalf("stdout=%q, missing %q", stdout, line)
+		}
+	}
+}
+
+func TestUninstallReportsAbsentCredentials(t *testing.T) {
+	fixture := newUninstallCase(t)
+	fixture.create(t)
+	fixture.plan.credentials = fixtureCredentials()
+	deleted := 0
+	deps := fixture.deps()
+	deps.loadCredential = func(string) string { return "" }
+	deps.deleteCredential = func(string) error { deleted++; return nil }
+	code, stdout, stderr := runUninstallFixture(t, deps, "uninstall\n")
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+	if deleted != 0 {
+		t.Fatalf("deleteCredential called %d times for absent credentials", deleted)
+	}
+	for _, line := range []string{
+		"Absent  credential:pulso:soloist-key  Soloist key",
+		"Absent  credential:pulso:spotify-client-id  Spotify Client ID",
+	} {
+		if !strings.Contains(stdout, line) {
+			t.Fatalf("stdout=%q, missing %q", stdout, line)
+		}
+	}
+}
+
+func TestUninstallReportsFailedCredential(t *testing.T) {
+	fixture := newUninstallCase(t)
+	fixture.create(t)
+	fixture.plan.credentials = fixtureCredentials()
+	deps := fixture.deps()
+	deps.loadCredential = func(string) string { return "fixture" }
+	deps.deleteCredential = func(name string) error {
+		if name == secret.NameSoloistKey {
+			return errors.New("fixture credential failure")
+		}
+		return nil
+	}
+	code, stdout, stderr := runUninstallFixture(t, deps, "uninstall\n")
+	if code != 1 || stderr != "" {
+		t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+	if !strings.Contains(stdout, "Failed  credential:pulso:soloist-key  Soloist key: fixture credential failure") {
+		t.Fatalf("stdout=%q", stdout)
+	}
+	if !strings.Contains(stdout, "Removed credential:pulso:spotify-client-id  Spotify Client ID") {
+		t.Fatalf("stdout=%q", stdout)
+	}
+}
+
+func TestUninstallRetriesLockedRemoval(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("el reintento de bloqueo es específico de Windows")
+	}
+	for _, tc := range []struct {
+		name      string
+		failures  int // -1 significa siempre bloqueado
+		nonLock   bool
+		wantExit  int
+		wantCalls int
+		wantLine  string
+	}{
+		{"removes after lock failures", 2, false, 0, 3, "Removed "},
+		{"always locked fails with hint", -1, false, 1, 0, "Failed  "},
+		{"non-lock error is not retried", 0, true, 1, 1, "Failed  "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newUninstallCase(t)
+			fixture.create(t)
+			path := fixture.paths[1]
+			deps := fixture.deps()
+			deps.plan = func() (uninstallPlan, error) {
+				return uninstallPlan{dataDir: fixture.data, targets: []uninstallTarget{{path: path, kind: "Spotify Client ID"}}}, nil
+			}
+			calls := 0
+			deps.remove = func(string) error {
+				calls++
+				if tc.nonLock {
+					return errors.New("boom")
+				}
+				if tc.failures == -1 || calls <= tc.failures {
+					return syscall.Errno(32)
+				}
+				return nil
+			}
+			code, stdout, stderr := runUninstallFixture(t, deps, "uninstall\n")
+			if code != tc.wantExit || stderr != "" {
+				t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+			}
+			if !strings.Contains(stdout, tc.wantLine+path) {
+				t.Fatalf("stdout=%q, want %q", stdout, tc.wantLine+path)
+			}
+			if tc.wantCalls != 0 && calls != tc.wantCalls {
+				t.Fatalf("remove calls=%d, want %d", calls, tc.wantCalls)
+			}
+			if tc.failures == -1 && !strings.Contains(stdout, unlockHint) {
+				t.Fatalf("stdout=%q, want the unlock hint", stdout)
+			}
+		})
+	}
+}
+
+func TestUninstallStopsAllEnumeratedSoloistProcesses(t *testing.T) {
+	fixture := newUninstallCase(t)
+	fixture.create(t)
+	deps := fixture.deps()
+	deps.running = func(context.Context, string) (int, bool, error) { return 0, false, nil }
+	deps.soloistProcesses = func(context.Context, string) ([]int, error) {
+		return []int{101, 202, 303}, nil
+	}
+	deps.image = func(pid int) string {
+		switch pid {
+		case 101:
+			return "soloist"
+		case 202:
+			return "SOLOIST.EXE"
+		default:
+			return "bash"
+		}
+	}
+	terminated := map[int]bool{}
+	stopped := map[int]bool{}
+	deps.terminate = func(pid int) error {
+		terminated[pid] = true
+		stopped[pid] = true
+		return nil
+	}
+	deps.alive = func(pid int) bool { return !stopped[pid] }
+	code, stdout, stderr := runUninstallFixture(t, deps, "uninstall\ny\n")
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+	if !strings.Contains(stdout, "Soloist is running.") {
+		t.Fatalf("stdout=%q, want the running prompt", stdout)
+	}
+	if !terminated[101] || !terminated[202] {
+		t.Fatalf("terminated=%v, want 101 and 202", terminated)
+	}
+	if terminated[303] {
+		t.Fatalf("terminated the foreign process 303: %v", terminated)
 	}
 }
