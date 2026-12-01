@@ -47,7 +47,7 @@ El emparejamiento lo autoriza Spotify desde su aplicación; no ocurre dentro de 
 
 1. Crea tu clave de Soloist en el [panel de Spotify para desarrolladores](https://developer.spotify.com/dashboard/soloist). Necesitas Spotify Premium y la clave es personal: no se comparte ni se publica.
 2. Deja el asistente abierto y conecta el teléfono y el equipo a la misma red local.
-3. En la aplicación de Spotify del teléfono, reproduce algo, abre el selector de dispositivos y elige **Pulso** (o el nombre de tu dispositivo Soloist existente).
+3. En la aplicación de Spotify del teléfono, reproduce algo, abre el selector de dispositivos y elige `pulso-<equipo>` (por ejemplo, `pulso-portatil`). Si Pulso no puede obtener el nombre del equipo, aparecerá como **Pulso**. Si Soloist ya estaba en ejecución, selecciona el nombre con el que se inició.
 4. En cuanto Spotify confirma la conexión, Pulso abre el reproductor solo. No hace falta pulsar Enter, aunque puedes usarlo para comprobar de inmediato.
 
 Si el dispositivo no aparece, revisa que no haya una red de invitados, aislamiento de clientes o una VPN bloqueando el descubrimiento local.

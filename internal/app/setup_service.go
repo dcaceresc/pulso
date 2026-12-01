@@ -268,7 +268,11 @@ func (s *localSetup) start(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	cmd := s.command(path, "--device-name", "Pulso", "--api-key", key, "--ws", "127.0.0.1:0", "--data-dir", dir)
+	deviceName := "Pulso"
+	if host, err := os.Hostname(); err == nil && host != "" {
+		deviceName = "pulso-" + host
+	}
+	cmd := s.command(path, "--device-name", deviceName, "--api-key", key, "--ws", "127.0.0.1:0", "--data-dir", dir)
 	// Don't attach the daemon's output to the terminal or include it in errors.
 	if err := cmd.Start(); err != nil {
 		return errSoloistStart

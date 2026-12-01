@@ -47,7 +47,7 @@ Spotify authorizes the pairing from its own app; it does not happen inside Pulso
 
 1. Create your Soloist key in the [Spotify developer dashboard](https://developer.spotify.com/dashboard/soloist). You need Spotify Premium and the key is personal: do not share or publish it.
 2. Keep the wizard open and connect the phone and the computer to the same local network.
-3. In the Spotify app on your phone, play something, open the device picker and select **Pulso** (or your existing Soloist device name).
+3. In the Spotify app on your phone, play something, open the device picker and select `pulso-<host>` (for example, `pulso-laptop`). If Pulso cannot get the hostname, it appears as **Pulso**. If Soloist was already running, select the name it was started with.
 4. As soon as Spotify confirms the connection, Pulso opens the player by itself. Enter still works to check immediately.
 
 If the device does not appear, check for guest Wi-Fi, client isolation or a VPN blocking local discovery.

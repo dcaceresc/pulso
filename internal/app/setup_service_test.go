@@ -192,12 +192,16 @@ func TestLocalSetupStart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			deviceName := "Pulso"
+			if host, err := os.Hostname(); err == nil && host != "" {
+				deviceName = "pulso-" + host
+			}
 			const fakeKey = "fixture-only&not-a-key"
 			calls := 0
 			var child *exec.Cmd
 			local.command = func(path string, args ...string) *exec.Cmd {
 				calls++
-				if want := []string{"--device-name", "Pulso", "--api-key", fakeKey, "--ws", "127.0.0.1:0", "--data-dir", dir}; path != binary || !reflect.DeepEqual(args, want) {
+				if want := []string{"--device-name", deviceName, "--api-key", fakeKey, "--ws", "127.0.0.1:0", "--data-dir", dir}; path != binary || !reflect.DeepEqual(args, want) {
 					t.Fatalf("unexpected launch: %q %q, want %q %q", path, args, binary, want)
 				}
 				child = exec.Command(self, "-test.run=^TestLocalSetupChild$", "--", tc.mode, dir, endpoint)

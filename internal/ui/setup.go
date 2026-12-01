@@ -834,8 +834,8 @@ func (m *setupModel) screen() setupScreen {
 	case setupStarting:
 		screen.action, screen.status = m.text("Starting Soloist...", "Iniciando Soloist..."), m.text("Working", "Trabajando")
 	case setupPairing:
-		deviceStep := m.text("4. Select Pulso or your existing Soloist device name.\n",
-			"4. Selecciona Pulso o el nombre de tu dispositivo Soloist.\n")
+		deviceStep := m.text("4. Select pulso-<host> or your existing Soloist device name.\n",
+			"4. Selecciona pulso-<equipo> o el nombre de tu dispositivo Soloist.\n")
 		if m.deviceName != "" {
 			deviceStep = m.text("4. Select the device shown below.\n", "4. Selecciona el dispositivo que aparece abajo.\n")
 			screen.device = m.text("Device: ", "Dispositivo: ") + m.deviceName
