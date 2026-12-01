@@ -2881,7 +2881,11 @@ func playerCell(row playerRow, width int) string {
 // that stands in for an unavailable library in the stacked summary.
 func (m *playerModel) librarySelection() string {
 	if playlist, ok := m.library.selectedPlaylist(); ok {
-		if name := playerText(playlist.Name); name != "" {
+		name := playerText(playlist.Name)
+		if name != "" {
+			if m.playingPlaylist(playlist) {
+				return "♪ " + name
+			}
 			return name
 		}
 	}
@@ -2912,6 +2916,20 @@ func (m *playerModel) sidebarRows(styles playerStyles, width int) []playerRow {
 	return append(rows, m.libraryRows(styles, width)...)
 }
 
+// playingPlaylist informa si la lista es la que Soloist reporta como contexto
+// en reproducción: por URI cuando está disponible y solo por nombre exacto
+// cuando no. Nunca marca por coincidencia parcial ni dos listas a la vez.
+func (m *playerModel) playingPlaylist(playlist libraryPlaylist) bool {
+	if !m.loaded || !m.state.Connected {
+		return false
+	}
+	if uri := playerText(m.state.PlaylistContextURI); uri != "" {
+		return playerText(playlist.URI) == uri
+	}
+	name := playerText(m.state.PlaylistContext)
+	return name != "" && playerText(playlist.Name) == name
+}
+
 // libraryRows lists playlists and ends in the state rows: loading, empty, error
 // and unauthorized each read differently. La caja escribe el título en su
 // borde, así que éstas son sus únicas filas interiores.
@@ -2919,18 +2937,25 @@ func (m *playerModel) libraryRows(styles playerStyles, width int) []playerRow {
 	var rows []playerRow
 	library := m.library
 	for i, playlist := range library.playlists {
-		marker, style := "  ", lipgloss.NewStyle()
+		playing := m.playingPlaylist(playlist)
+		marker := "  "
 		if i == library.sidebarSelected {
 			marker = "> "
-			if m.focus == playerFocusSidebar {
-				style = styles.accent
-			}
+		}
+		style := lipgloss.NewStyle()
+		if playing {
+			style = styles.accent
+		} else if i == library.sidebarSelected && m.focus == playerFocusSidebar {
+			style = styles.accent
 		}
 		name := playerText(playlist.Name)
 		if name == "" {
 			name = m.text("Untitled playlist", "Lista sin título")
 		}
 		text := marker + name
+		if playing {
+			text = marker + "♪ " + name
+		}
 		if owner := playerText(playlist.Owner); owner != "" && lipgloss.Width(text)+lipgloss.Width(owner)+3 <= width {
 			text += " · " + owner
 		}

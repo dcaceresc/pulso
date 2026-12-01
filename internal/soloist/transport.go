@@ -55,7 +55,12 @@ type State struct {
 	Status string
 	Device string
 	// PlaylistContext contiene el nombre o URI de la lista reportada por Soloist.
-	PlaylistContext        string
+	PlaylistContext string
+	// PlaylistContextURI es la URI de esa misma lista, separada del texto que se
+	// muestra: Library compara por URI cuando está y no depende del nombre
+	// visible. Queda vacía junto con PlaylistContext cuando el evento no trae
+	// contexto.
+	PlaylistContextURI     string
 	PlaylistShuffle        PlaylistShuffleStatus
 	playlistDeviceInactive bool
 	// PositionMS is the playhead Soloist reported at AnchorAt; the UI adds the
@@ -552,6 +557,7 @@ func (state *State) apply(event playerEvent) bool {
 		state.playlistDeviceInactive = !*active
 		if !*active {
 			state.PlaylistContext = ""
+			state.PlaylistContextURI = ""
 		}
 	}
 	now := time.Now()
@@ -603,6 +609,7 @@ func (state *State) apply(event playerEvent) bool {
 		state.PositionMS, state.AnchorAt = 0, now
 		if event.Type == "playback_state" && !state.playlistDeviceInactive {
 			state.PlaylistContext = event.Context.playlistLabel()
+			state.PlaylistContextURI = event.Context.playlistURI()
 		}
 		if event.Type == "playback_state" || event.Item == nil {
 			state.Status = ""
@@ -617,6 +624,7 @@ func (state *State) apply(event playerEvent) bool {
 	case "context_changed":
 		if !state.playlistDeviceInactive {
 			state.PlaylistContext = event.Context.playlistLabel()
+			state.PlaylistContextURI = event.Context.playlistURI()
 		}
 	case "playback_changed":
 		updateStatus()

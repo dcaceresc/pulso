@@ -121,7 +121,7 @@ After the first approval the session is stored and refreshed automatically. You 
 The screen is one workspace with three zones and the player at the bottom:
 
 - **Top bar:** search and your Spotify user.
-- **Library:** your playlists, with the cursor and the `l` key that brings the focus there.
+- **Library:** your playlists, with the cursor and the `l` key that brings the focus there. The playlist the playing track comes from is marked with `♪ ` and the accent colour, and it can share a row with the `"> "` cursor.
 - **Table:** tracks of the selected playlist, search results, or the queue, with number, title, artist and duration.
 - **Queue:** in wide windows a third box shows what comes next and the playback context; `c` brings the queue back into the table and gives it the focus.
 - **Player:** a box at the bottom. Its top border carries the state — playing, paused, disconnected —, shuffle, repeat and volume; inside are the cover of the playing track — or a block with its initials when there is no image —, the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together on the final interior row, leaving one blank row below the wide/medium cover and reaching the box's edge without the image indentation. The remote device appears in the top border when space permits, without hiding essential controls. Only the queue context names the playlist.

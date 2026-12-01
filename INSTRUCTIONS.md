@@ -121,7 +121,7 @@ Después de la primera aprobación, la sesión queda guardada y se renueva sola.
 La pantalla es un único espacio de trabajo con tres zonas y el reproductor al pie:
 
 - **Barra superior:** la búsqueda y tu usuario de Spotify.
-- **Biblioteca:** tus listas de reproducción, con el cursor y la letra `l` que lleva el foco ahí.
+- **Biblioteca:** tus listas de reproducción, con el cursor y la letra `l` que lleva el foco ahí. La lista de la que proviene la canción en reproducción se marca con `♪ ` y el color de acento, y puede convivir con el cursor `"> "` en la misma fila.
 - **Tabla:** las canciones de la lista elegida, los resultados de la búsqueda o la cola, con número, título, artista y duración.
 - **Cola:** en las ventanas anchas una tercera caja muestra lo que sigue y el contexto de la reproducción; `c` devuelve la cola a la tabla y le da el foco.
 - **Reproductor:** una caja al pie. Su borde superior lleva el estado —reproduciendo, en pausa, sin conexión—, el aleatorio, la repetición y el volumen; dentro van la carátula de la pista en reproducción —o un bloque con sus iniciales cuando no hay imagen—, el título, el artista, el álbum, el tiempo con la forma `transcurrido / total (restante)` y la barra juntos en la última fila interior, dejando una fila de aire bajo la carátula amplia o media, hasta el borde de la caja sin el margen de la imagen. El dispositivo remoto aparece en el borde superior si cabe, sin quitar los controles esenciales. La lista solo se nombra en el contexto de la cola.

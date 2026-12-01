@@ -257,6 +257,116 @@ func TestLibraryStartupLoadsPlaylists(t *testing.T) {
 	}
 }
 
+// TestLibraryMarksThePlayingPlaylistByURI fija que la lista que suena se marca
+// por URI con el glifo y el color de acento, sin confundirse con la selección.
+func TestLibraryMarksThePlayingPlaylistByURI(t *testing.T) {
+	source := &libraryFake{playlists: libraryPlaylistsFixture()}
+	m, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{
+		Connected: true, SessionID: 7, PlaylistContextURI: "spotify:playlist:jazz",
+	}, source, nil, "")
+	player := m.(*playerModel)
+	styles := player.styles()
+	var jazzRow, rockRow playerRow
+	for _, row := range player.sidebarRows(styles, 30) {
+		switch {
+		case strings.Contains(row.text, "Jazz"):
+			jazzRow = row
+		case strings.Contains(row.text, "Rock Chileno"):
+			rockRow = row
+		}
+	}
+	if !strings.Contains(jazzRow.text, "♪ Jazz") {
+		t.Fatalf("the playing playlist is not marked with the glyph: %q", jazzRow.text)
+	}
+	if strings.Contains(jazzRow.text, "> ") {
+		t.Fatalf("the playing mark stomps the cursor: %q", jazzRow.text)
+	}
+	if jazzRow.style.GetForeground() != styles.accent.GetForeground() {
+		t.Fatalf("the playing playlist is not accented: %+v", jazzRow.style)
+	}
+	if strings.Contains(rockRow.text, "♪") {
+		t.Fatalf("a playlist that is not playing is marked: %q", rockRow.text)
+	}
+	if _, plain := rockRow.style.GetForeground().(lipgloss.NoColor); !plain {
+		t.Fatalf("a playlist that is not playing is accented: %+v", rockRow.style.GetForeground())
+	}
+
+	// El selector compacto marca la lista cuando es la seleccionada.
+	m = libraryFocusSidebar(t, m)
+	m, _ = m.Update(playerViewKey("j"))
+	player = m.(*playerModel)
+	if got := ansi.Strip(player.librarySwitcher(80)); !strings.Contains(got, "LIBRARY: ♪ Jazz") {
+		t.Fatalf("the compact switcher does not mark the playing list: %q", got)
+	}
+}
+
+// TestLibraryMarksThePlayingPlaylistByNameOnly fija la comparación exacta de
+// nombre cuando no hay URI: nunca una coincidencia parcial.
+func TestLibraryMarksThePlayingPlaylistByNameOnly(t *testing.T) {
+	source := &libraryFake{playlists: libraryPlaylistsFixture()}
+	m, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{
+		Connected: true, SessionID: 7, PlaylistContext: "Rock Chileno",
+	}, source, nil, "")
+	player := m.(*playerModel)
+	marked := 0
+	for _, row := range player.sidebarRows(player.styles(), 30) {
+		if strings.Contains(row.text, "♪") {
+			marked++
+		}
+	}
+	if marked != 1 {
+		t.Fatalf("marked %d rows by exact name, want exactly one", marked)
+	}
+
+	partial, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{
+		Connected: true, SessionID: 7, PlaylistContext: "Rock",
+	}, source, nil, "")
+	player = partial.(*playerModel)
+	for _, row := range player.sidebarRows(player.styles(), 30) {
+		if strings.Contains(row.text, "♪") {
+			t.Fatalf("a partial name marked a row: %q", row.text)
+		}
+	}
+}
+
+// TestLibraryLeavesUnknownContextUnmarked fija que un contexto que no está en
+// Library no marca ninguna fila.
+func TestLibraryLeavesUnknownContextUnmarked(t *testing.T) {
+	source := &libraryFake{playlists: libraryPlaylistsFixture()}
+	m, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{
+		Connected: true, SessionID: 7, PlaylistContextURI: "spotify:playlist:missing",
+	}, source, nil, "")
+	player := m.(*playerModel)
+	for _, row := range player.sidebarRows(player.styles(), 30) {
+		if strings.Contains(row.text, "♪") {
+			t.Fatalf("a context outside Library marked a row: %q", row.text)
+		}
+	}
+}
+
+// TestLibraryPlayingMarkCoexistsWithSelection fija que la marca y la selección
+// comparten fila: el glifo precede al nombre y el cursor sigue delante.
+func TestLibraryPlayingMarkCoexistsWithSelection(t *testing.T) {
+	source := &libraryFake{playlists: libraryPlaylistsFixture()}
+	m, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{
+		Connected: true, SessionID: 7, PlaylistContextURI: "spotify:playlist:rock",
+	}, source, nil, "")
+	m = libraryFocusSidebar(t, m)
+	player := m.(*playerModel)
+	for _, row := range player.sidebarRows(player.styles(), 30) {
+		if strings.Contains(row.text, "Rock Chileno") {
+			if !strings.Contains(row.text, "> ♪ Rock Chileno") {
+				t.Fatalf("the selection and the playing mark do not coexist: %q", row.text)
+			}
+			if row.style.GetForeground() != player.styles().accent.GetForeground() {
+				t.Fatalf("the selected playing row is not accented: %+v", row.style)
+			}
+			return
+		}
+	}
+	t.Fatal("the selected playlist is not rendered")
+}
+
 func TestLibrarySidebarDropsOwnerWhenNarrow(t *testing.T) {
 	source := &libraryFake{playlists: func(context.Context, int) ([]libraryPlaylist, int, bool, error) {
 		return []libraryPlaylist{{Name: "Rock Chileno Clasico", Owner: "owner", URI: "spotify:playlist:rock", Total: 1}}, 1, false, nil

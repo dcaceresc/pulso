@@ -2287,7 +2287,7 @@ func TestPlayerViewZoneBandsLocalized(t *testing.T) {
 		}
 	}
 	minimum := strings.Join(playerViewRows(t, m, 79, 23), "\n")
-	for _, want := range []string{"BIBLIOTECA: Rock Chileno", "l biblioteca"} {
+	for _, want := range []string{"BIBLIOTECA: ♪ Rock Chileno", "l biblioteca"} {
 		if !strings.Contains(minimum, want) {
 			t.Fatalf("missing %q in the Spanish minimum band:\n%s", want, minimum)
 		}
