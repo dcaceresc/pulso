@@ -146,7 +146,7 @@ func TestSetupWelcomeAndConfirmation(t *testing.T) {
 			return nil
 		},
 	})
-	expectSetupView(t, model, "Checking Soloist...", "Esc: quit")
+	expectSetupView(t, model, "Preparing pulso...", "Esc: quit")
 	model, cmd := runSetupCmd(t, model, model.Init())
 	if cmd != nil || checks != 1 || installs != 0 {
 		t.Fatal("checking Soloist should not install it")
@@ -533,7 +533,7 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 		saved = append(saved, p)
 		return nil
 	})
-	expectSetupText(t, model.View(), "Bienvenido a Pulso", "Comprobando Soloist...", "F2: idioma (Español)", "F3: tema (Claro)")
+	expectSetupText(t, model.View(), "Bienvenido a Pulso", "Preparando pulso...", "F2: idioma (Español)", "F3: tema (Claro)")
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key + "x"), Paste: true})
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyBackspace})
@@ -654,6 +654,72 @@ func TestSetupAutoLoadsStoredKey(t *testing.T) {
 		t.Fatalf("checks=%d starts=%d", checks, starts)
 	}
 	expectSetupText(t, model.View(), "Waiting for pairing")
+}
+
+// El arranque normal encadenaba cuatro pantallas (comprobar, arrancar, comprobar
+// otra vez, restaurar) antes del reproductor. Con todo listo, la entrada debe ser
+// una sola pantalla cuyo checklist avanza hasta abrir Now Playing.
+func TestSetupEntryIsOneScreen(t *testing.T) {
+	const key = "spak_stored-key"
+	checks, starts, restores := 0, 0, 0
+	model := NewSetupModel(context.Background(), SetupService{
+		Inspect: func(context.Context) (SetupState, error) {
+			checks++
+			if checks == 1 {
+				return SetupNeedsKey, nil
+			}
+			return SetupReady, nil
+		},
+		LoadKey: func() string { return key },
+		Start: func(_ context.Context, got string) error {
+			starts++
+			if got != key {
+				t.Fatalf("start received %q; want the stored key", got)
+			}
+			return nil
+		},
+		Authorize: func(context.Context, string, func(string)) (CatalogAPI, error) {
+			t.Error("a restored session still asked for approval")
+			return nil, errors.New("unexpected authorization")
+		},
+		Restore: func(context.Context) (CatalogAPI, bool) {
+			restores++
+			return &catalogViewFake{}, true
+		},
+		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
+	})
+	expectSetupText(t, model.View(), "Preparing pulso...", "[>] Soloist")
+	if view := model.View(); strings.Contains(view, "Checking Soloist...") {
+		t.Fatalf("the entry showed a stage screen:\n%s", view)
+	}
+	model, cmd := runSetupCmd(t, model, model.Init())
+	if cmd == nil || checks != 1 || starts != 0 {
+		t.Fatalf("the stored key should schedule a start: cmd=%v checks=%d starts=%d", cmd, checks, starts)
+	}
+	// El arranque de Soloist ocurre en la misma pantalla y con el mismo paso activo.
+	expectSetupText(t, model.View(), "Preparing pulso...", "[>] Soloist")
+	if view := model.View(); strings.Contains(view, "Starting Soloist...") || strings.Contains(view, "[>] Key") {
+		t.Fatalf("starting Soloist flipped the entry screen or the checklist:\n%s", view)
+	}
+	model, cmd = runSetupCmd(t, model, cmd)
+	if cmd == nil || starts != 1 {
+		t.Fatalf("the start should launch once and recheck: cmd=%v starts=%d", cmd, starts)
+	}
+	model, cmd = runSetupCmd(t, model, cmd)
+	if cmd == nil || checks != 2 {
+		t.Fatalf("a paired Soloist should restore the session: cmd=%v checks=%d", cmd, checks)
+	}
+	expectSetupText(t, model.View(), "Preparing pulso...", "[>] Spotify")
+	if view := model.View(); strings.Contains(view, "Restoring your Spotify session...") {
+		t.Fatalf("the restore showed a stage screen:\n%s", view)
+	}
+	model, cmd = runSetupCmd(t, model, cmd)
+	if cmd == nil || restores != 1 || cmd() != "player initialized" {
+		t.Fatalf("a restored session should open the player: cmd=%v restores=%d", cmd, restores)
+	}
+	if view := model.View(); view != "Now Playing" {
+		t.Fatalf("handoff view = %q", view)
+	}
 }
 
 func TestSetupRejectsKeyWithoutSpakPrefix(t *testing.T) {

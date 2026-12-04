@@ -192,6 +192,11 @@ type setupModel struct {
 	keySaveFailed bool
 	width         int
 	height        int
+	// entering sigue la entrada automática: comprobar Soloist, arrancarlo con la
+	// clave guardada y restaurar la sesión de Spotify se muestran como una sola
+	// pantalla hasta el reproductor. La primera tecla la termina, porque desde ahí
+	// manda el flujo interactivo y cada fase recupera su propia pantalla.
+	entering bool
 }
 
 func NewSetupModel(ctx context.Context, service SetupService) tea.Model {
@@ -199,7 +204,7 @@ func NewSetupModel(ctx context.Context, service SetupService) tea.Model {
 }
 
 func NewSetupModelWithPreferences(ctx context.Context, service SetupService, p config.Preferences, save func(config.Preferences) error) tea.Model {
-	return &setupModel{ctx: ctx, service: service, phase: setupChecking, width: 80, height: 24, preferences: p.Normalized(), save: save}
+	return &setupModel{ctx: ctx, service: service, phase: setupChecking, entering: true, width: 80, height: 24, preferences: p.Normalized(), save: save}
 }
 
 func (m *setupModel) Init() tea.Cmd {
@@ -654,6 +659,9 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.spotify = setupSpotifyFailed
 	case tea.KeyMsg:
+		// Cualquier tecla termina la entrada automática: lo que sigue ya es el
+		// flujo interactivo del asistente.
+		m.entering = false
 		if m.phase == setupSpotify && m.spotify != setupSpotifyClientID && msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 {
 			switch msg.Runes[0] {
 			case 's', 'S':
@@ -827,6 +835,27 @@ type setupScreen struct {
 	detail                               []string
 	hints                                []string
 	keyPrompt, clientPrompt              bool
+}
+
+// entryPhase marca el trabajo que la entrada automática hace sola: comprobar
+// Soloist, arrancarlo y restaurar la sesión. Las demás fases piden algo al
+// usuario, así que conservan su propia pantalla.
+func entryPhase(phase setupPhase) bool {
+	switch phase {
+	case setupChecking, setupStarting, setupRestoringSpotify:
+		return true
+	}
+	return false
+}
+
+// entryScreen resume esas etapas en una sola pantalla estable. El checklist
+// marca por dónde va, sin cambiar el texto entre etapa y etapa.
+func (m *setupModel) entryScreen() setupScreen {
+	return setupScreen{
+		action: m.text("Preparing pulso...", "Preparando pulso..."),
+		status: m.text("Working", "Trabajando"),
+		hints:  []string{m.text("Esc: quit", "Esc: salir")},
+	}
 }
 
 func (m *setupModel) screen() setupScreen {
@@ -1146,6 +1175,18 @@ func setupDetailRows(label string, lines []string, width int) []string {
 }
 
 func (m *setupModel) checklist() []string {
+	progress := m.progress
+	// Durante la entrada automática el checklist sigue al trabajo en curso y no
+	// a la última comprobación: al arrancar Soloist la clave guardada ya no es un
+	// paso pendiente, y al restaurar la sesión el paso activo es Spotify.
+	if m.entering && entryPhase(m.phase) {
+		switch m.phase {
+		case setupStarting:
+			progress = SetupMissing
+		case setupRestoringSpotify:
+			progress = SetupReady
+		}
+	}
 	steps := []string{"Soloist", m.text("Key", "Clave"), m.text("Pairing", "Emparejamiento")}
 	if m.service.Authorize != nil {
 		steps = append(steps, "Spotify")
@@ -1153,9 +1194,9 @@ func (m *setupModel) checklist() []string {
 	for i, step := range steps {
 		mark := "[ ] "
 		switch {
-		case i < int(m.progress):
+		case i < int(progress):
 			mark = "[x] "
-		case i == int(m.progress):
+		case i == int(progress):
 			mark = "[>] "
 		}
 		steps[i] = mark + step
@@ -1207,6 +1248,11 @@ func (m *setupModel) View() string {
 	width := m.width - 2*inset
 	indent := strings.Repeat(" ", inset)
 	screen, steps := m.screen(), m.checklist()
+	if m.entering && entryPhase(m.phase) {
+		// Un arranque normal encadena comprobar, arrancar, comprobar otra vez y
+		// restaurar; mientras no haga falta el usuario se muestra solo esta.
+		screen = m.entryScreen()
+	}
 
 	title := m.text("Welcome to Pulso", "Bienvenido a Pulso")
 	palette := m.preferences.Palette()

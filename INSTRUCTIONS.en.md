@@ -41,6 +41,8 @@ Running `pulso` with no arguments opens the full-screen wizard. It checks, in or
 3. If Soloist is installed but stopped, it asks for the Soloist key to start it. When the key starts Soloist, it is stored automatically in the system store and reused on the next launches; if saving fails, the pairing screen says so and you will have to type it again next time.
 4. If a stored Spotify session is still valid, it goes straight to the player.
 
+Those checks share one screen with the progress: when everything is ready, the wizard goes straight to the player instead of stopping at each intermediate stage. It only shows a screen of its own when it needs something from you (install Soloist, type the key, or pair).
+
 ## Pairing Soloist
 
 Spotify authorizes the pairing from its own app; it does not happen inside Pulso:
