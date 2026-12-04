@@ -208,6 +208,13 @@ func (s *localSetup) inspect(ctx context.Context) (ui.SetupState, error) {
 	}
 	status, err := soloist.Inspect(ctx, dir)
 	state := setupStateOf(status)
+	// Un Soloist detenido deja sus marcadores ws.addr y ws.port apuntando a un
+	// socket muerto: la conexión se rechaza. Eso no es un runtime inválido, es la
+	// misma situación que no tener sesión, así que el asistente puede arrancarlo
+	// otra vez en lugar de exigir un reintento que repite la misma comprobación.
+	if errors.Is(err, soloist.ErrNotListening) {
+		err = nil
+	}
 	if err != nil || state != ui.SetupNeedsKey {
 		return state, err
 	}
@@ -262,7 +269,13 @@ func (s *localSetup) start(ctx context.Context, key string) error {
 	restarting := s.stopChildLocked()
 	if !restarting {
 		// Inspect again after key entry: Soloist might have started in the meantime.
-		if status, err := soloist.Inspect(ctx, dir); err != nil || status != soloist.StatusNeedsKey {
+		// Un daemon detenido tampoco veta el arranque: sus marcadores obsoletos
+		// describen lo que ya no escucha.
+		status, err := soloist.Inspect(ctx, dir)
+		if errors.Is(err, soloist.ErrNotListening) {
+			err = nil
+		}
+		if err != nil || status != soloist.StatusNeedsKey {
 			return err
 		}
 	}
