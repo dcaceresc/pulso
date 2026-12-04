@@ -41,6 +41,8 @@ Al ejecutar `pulso` sin argumentos se abre el asistente a pantalla completa. Com
 3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo. Cuando la clave arranca Soloist, se guarda automáticamente en el almacén del sistema y se reutiliza en los siguientes arranques; si el guardado falla, la pantalla de emparejamiento lo avisa y la próxima vez tendrás que escribirla de nuevo.
 4. Si la sesión de Spotify está guardada y vigente, entra directo al reproductor.
 
+Esas comprobaciones comparten una sola pantalla con el progreso: cuando todo está listo, el asistente entra directo al reproductor en vez de detenerse en cada etapa intermedia. Solo aparece una pantalla propia cuando hace falta que hagas algo (instalar Soloist, escribir la clave o emparejar).
+
 ## Emparejar Soloist
 
 El emparejamiento lo autoriza Spotify desde su aplicación; no ocurre dentro de Pulso:
