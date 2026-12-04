@@ -136,6 +136,33 @@ func TestLocalSetupInspect(t *testing.T) {
 	}
 }
 
+// Cerrar la terminal mata el daemon y deja ws.addr/ws.port apuntando a un socket
+// muerto. Eso no es un runtime inválido: Soloist solo espera que lo arranquen
+// otra vez, así que el asistente debe seguir su curso normal en vez de exigir un
+// reintento que repite la misma comprobación.
+func TestLocalSetupInspectAfterDaemonStopped(t *testing.T) {
+	for _, tc := range []struct {
+		name, binary string
+		want         ui.SetupState
+	}{
+		{name: "binary available", binary: "soloist", want: ui.SetupNeedsKey},
+		{name: "binary missing", want: ui.SetupMissing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			server := setupFixtureWS(t, "")
+			setupFixtureEndpoint(t, dir, server.URL)
+			setupFixtureFile(t, dir, "pid", "101\n")
+			server.Close()
+			local := setupFixtureLocal(dir, tc.binary)
+			got, err := local.inspect(context.Background())
+			if err != nil || got != tc.want {
+				t.Fatalf("inspect = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestLocalSetupHandshakeDoesNotRedirect(t *testing.T) {
 	var initial, redirected atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +257,47 @@ func TestLocalSetupStart(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// El daemon detenido al cerrar la terminal no puede vetar su propio reemplazo:
+// los marcadores obsoletos describen algo que ya no escucha.
+func TestLocalSetupStartAfterDaemonStopped(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "resolved executable")
+	local := setupFixtureLocal(dir, binary)
+	stale := setupFixtureWS(t, "")
+	setupFixtureEndpoint(t, dir, stale.URL)
+	setupFixtureFile(t, dir, "pid", "101\n")
+	stale.Close()
+	fresh := setupFixtureWS(t, `{"type":"auth_state","logged_in":false}`)
+	endpoint := fresh.Listener.Addr().String()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	launches := 0
+	local.command = func(path string, args ...string) *exec.Cmd {
+		launches++
+		if path != binary || len(args) != 8 || args[0] != "--device-name" || args[2] != "--api-key" || args[4] != "--ws" || args[6] != "--data-dir" {
+			t.Fatalf("unexpected launch: %q %q", path, args)
+		}
+		child := exec.Command(self, "-test.run=^TestLocalSetupChild$", "--", "ready", dir, endpoint)
+		t.Cleanup(func() {
+			if child.Process != nil {
+				_ = child.Process.Kill()
+			}
+		})
+		return child
+	}
+	if err := local.start(context.Background(), "fixture-only&not-a-key"); err != nil {
+		t.Fatalf("start after the daemon stopped: %v", err)
+	}
+	if launches != 1 {
+		t.Fatalf("launches = %d; want 1", launches)
+	}
+	if got, err := local.inspect(context.Background()); got != ui.SetupAwaitPairing || err != nil {
+		t.Fatalf("after start: %v, %v", got, err)
 	}
 }
 
