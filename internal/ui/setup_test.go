@@ -146,7 +146,7 @@ func TestSetupWelcomeAndConfirmation(t *testing.T) {
 			return nil
 		},
 	})
-	expectSetupView(t, model, "Preparing pulso...", "Esc: quit")
+	expectStartupSplash(t, model.View())
 	model, cmd := runSetupCmd(t, model, model.Init())
 	if cmd != nil || checks != 1 || installs != 0 {
 		t.Fatal("checking Soloist should not install it")
@@ -533,7 +533,7 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 		saved = append(saved, p)
 		return nil
 	})
-	expectSetupText(t, model.View(), "Bienvenido a Pulso", "Preparando pulso...", "F2: idioma (Español)", "F3: tema (Claro)")
+	expectStartupSplash(t, model.View())
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key + "x"), Paste: true})
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyBackspace})
@@ -658,7 +658,7 @@ func TestSetupAutoLoadsStoredKey(t *testing.T) {
 
 // El arranque normal encadenaba cuatro pantallas (comprobar, arrancar, comprobar
 // otra vez, restaurar) antes del reproductor. Con todo listo, la entrada debe ser
-// una sola pantalla cuyo checklist avanza hasta abrir Now Playing.
+// una sola pantalla de marca hasta abrir Now Playing.
 func TestSetupEntryIsOneScreen(t *testing.T) {
 	const key = "spak_stored-key"
 	checks, starts, restores := 0, 0, 0
@@ -688,7 +688,7 @@ func TestSetupEntryIsOneScreen(t *testing.T) {
 		},
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	})
-	expectSetupText(t, model.View(), "Preparing pulso...", "[>] Soloist")
+	expectStartupSplash(t, model.View())
 	if view := model.View(); strings.Contains(view, "Checking Soloist...") {
 		t.Fatalf("the entry showed a stage screen:\n%s", view)
 	}
@@ -696,10 +696,10 @@ func TestSetupEntryIsOneScreen(t *testing.T) {
 	if cmd == nil || checks != 1 || starts != 0 {
 		t.Fatalf("the stored key should schedule a start: cmd=%v checks=%d starts=%d", cmd, checks, starts)
 	}
-	// El arranque de Soloist ocurre en la misma pantalla y con el mismo paso activo.
-	expectSetupText(t, model.View(), "Preparing pulso...", "[>] Soloist")
+	// El arranque de Soloist conserva la misma marca sin mostrar progreso.
+	expectStartupSplash(t, model.View())
 	if view := model.View(); strings.Contains(view, "Starting Soloist...") || strings.Contains(view, "[>] Key") {
-		t.Fatalf("starting Soloist flipped the entry screen or the checklist:\n%s", view)
+		t.Fatalf("starting Soloist exposed a stage:\n%s", view)
 	}
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd == nil || starts != 1 {
@@ -709,7 +709,7 @@ func TestSetupEntryIsOneScreen(t *testing.T) {
 	if cmd == nil || checks != 2 {
 		t.Fatalf("a paired Soloist should restore the session: cmd=%v checks=%d", cmd, checks)
 	}
-	expectSetupText(t, model.View(), "Preparing pulso...", "[>] Spotify")
+	expectStartupSplash(t, model.View())
 	if view := model.View(); strings.Contains(view, "Restoring your Spotify session...") {
 		t.Fatalf("the restore showed a stage screen:\n%s", view)
 	}
