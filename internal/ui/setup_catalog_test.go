@@ -36,7 +36,8 @@ func TestSetupCatalogSkipFromClientIDScreen(t *testing.T) {
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	expectSetupText(t, model.View(), "Spotify catalog", "Optional. Playback already works.",
-		"F4: continue without the catalog", "Enter: connect", "Client ID: _", spotify.RedirectHint())
+		"F4: continue without the catalog", "Client ID: [_]", spotify.RedirectHint())
+	expectSetupAction(t, model.View(), "Connect catalog", "Enter")
 	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyF4})
 	if cmd == nil || cmd() != "player initialized" {
 		t.Fatalf("F4 did not open the Player: %q", model.View())
@@ -64,7 +65,8 @@ func TestSetupCatalogSkipWithSavedClientID(t *testing.T) {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	expectSetupText(t, model.View(), "Saved Client ID: 0123…cdef", "Enter: connect", "F4: continue without the catalog")
+	expectSetupText(t, model.View(), "Saved Client ID: 0123…cdef", "F4: continue without the catalog")
+	expectSetupAction(t, model.View(), "Connect catalog", "Enter")
 	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyF4})
 	if cmd == nil || cmd() != "player initialized" {
 		t.Fatalf("F4 did not open the Player with a saved Client ID: %q", model.View())
@@ -97,7 +99,8 @@ func TestSetupCatalogSkipCancelsPendingAuthorization(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("confirming the saved Client ID should start authorization")
 	}
-	expectSetupText(t, model.View(), "F4 / s: skip", "e: edit Client ID")
+	expectSetupText(t, model.View(), "s: skip", "e: edit Client ID")
+	expectSetupAction(t, model.View(), "Continue without catalog", "F4")
 	// The command only returns once the pending attempt is cancelled.
 	results := make(chan tea.Msg, 1)
 	go func() { results <- cmd() }()
@@ -142,7 +145,7 @@ func TestSetupCatalogDoesNotInterceptFieldCharacters(t *testing.T) {
 			t.Fatalf("%q left the Client ID field", key.String())
 		}
 	}
-	expectSetupText(t, model.View(), "Client ID: ses_", "F4: continue without the catalog")
+	expectSetupText(t, model.View(), "Client ID: [ses_]", "F4: continue without the catalog")
 	if authorizations != 0 {
 		t.Fatalf("typing in the field started %d authorizations", authorizations)
 	}
@@ -220,7 +223,8 @@ func TestSetupCatalogExplainsBrowserAttemptOnlyWhenLinkExists(t *testing.T) {
 		t.Fatal("confirming the saved Client ID should start authorization")
 	}
 	pending := setupFlat(model.View())
-	expectSetupText(t, pending, "asking your system to open the approval page", "Playback works without it", "F4 / s: skip")
+	expectSetupText(t, pending, "asking your system to open the approval page", "Playback works without it", "s: skip")
+	expectSetupAction(t, model.View(), "Continue without catalog", "F4")
 	for _, unwanted := range []string{"If the browser did not open", "http://127.0.0.1"} {
 		if strings.Contains(pending, unwanted) {
 			t.Fatalf("pending screen promised %q without evidence:\n%s", unwanted, pending)
@@ -253,7 +257,8 @@ func TestSetupCatalogFailureStaysInItsStep(t *testing.T) {
 	}
 	model, _ = runSetupCmd(t, model, cmd)
 	view := setupFlat(model.View())
-	expectSetupText(t, view, "did not finish", "Enter: retry", "e: edit Client ID", "F4 / s: skip", "Esc: quit")
+	expectSetupText(t, view, "did not finish", "e: edit Client ID", "F4: continue without the catalog", "s: skip", "Esc: quit")
+	expectSetupAction(t, model.View(), "Retry authorization", "Enter")
 	for _, earlier := range []string{"Install Soloist", "Soloist key", "Pair with Spotify"} {
 		if strings.Contains(view, earlier) {
 			t.Fatalf("a catalog failure showed the earlier step %q:\n%s", earlier, view)
@@ -316,7 +321,7 @@ func TestSetupCatalogLayoutFitsTerminalSizes(t *testing.T) {
 			t.Logf("%s %dx%d:\n%s", tc.name, tc.width, tc.height, view)
 			expectSetupBounds(t, view, tc.width, tc.height)
 			skip := map[string]string{"en": "F4 / s: skip", "es": "F4 / s: omitir"}[tc.language]
-			if tc.state == "client" || tc.state == "saved" {
+			if tc.state == "client" || tc.state == "saved" || tc.name == "failed-en" {
 				skip = map[string]string{"en": "F4: continue without the catalog", "es": "F4: continuar sin el catálogo"}[tc.language]
 			}
 			exit := map[string]string{"en": "Esc: quit", "es": "Esc: salir"}[tc.language]

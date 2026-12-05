@@ -108,7 +108,14 @@ func TestSetupAssistantKeyStepOneColumn(t *testing.T) {
 						expectSetupText(t, view, "[ SETUP ]")
 					}
 				}
-				expectSetupText(t, view, tc.heading, tc.status, tc.prompt, tc.hints, "Esc:")
+				expectSetupText(t, view, tc.heading, tc.status, "Esc:")
+				if size.width >= 60 && size.height >= 22 {
+					expectSetupText(t, view, strings.Replace(tc.prompt, "******", "[******]", 1))
+					action := map[string]string{"en": "Continue", "es": "Continuar"}[tc.language]
+					expectSetupAction(t, view, action, "Enter")
+				} else {
+					expectSetupText(t, view, tc.prompt, tc.hints)
+				}
 				if size.width >= 40 {
 					expectSetupText(t, setupFlat(view), tc.help)
 				}
@@ -173,16 +180,17 @@ func TestSetupAssistantPairingShowsDiscoveredDeviceBeforeSteps(t *testing.T) {
 		name, language, heading, status, device, step string
 	}{
 		{"english", "en", "Pair with Spotify", "Waiting for pairing",
-			"Device: pulso-laptop", "4. Select the device shown above."},
+			"│ pulso-laptop", "choose the device above"},
 		{"spanish", "es", "Emparejar con Spotify", "Esperando el emparejamiento",
-			"Dispositivo: pulso-laptop", "4. Selecciona el dispositivo que aparece arriba."},
+			"│ pulso-laptop", "elige el dispositivo de arriba"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := assistantPairing(t, tc.language, assistantPairingService(nil), "pulso-laptop")
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, view, tc.heading, tc.status, tc.device, tc.step, "Esc:")
-			if device, first := assistantLineIndex(t, view, tc.device), assistantLineIndex(t, view, "1. "); device >= first {
+			expectSetupText(t, view, tc.heading, tc.status, tc.device, "Esc:")
+			expectSetupText(t, setupFlat(view), tc.step)
+			if device, first := assistantLineIndex(t, view, tc.device), assistantLineIndex(t, view, map[string]string{"en": "Open Spotify", "es": "Abre Spotify"}[tc.language]); device >= first {
 				t.Fatalf("device at line %d, first step at line %d; want the exact name before the steps:\n%s", device, first, view)
 			}
 			assistantNoChecklist(t, view)
@@ -205,8 +213,9 @@ func TestSetupAssistantPairingUnknownDeviceIsTruthful(t *testing.T) {
 			model := assistantPairing(t, tc.language, assistantPairingService(nil), "")
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, view, tc.fallback, tc.step)
-			if fallback, first := assistantLineIndex(t, view, tc.fallback), assistantLineIndex(t, view, "1. "); fallback >= first {
+			expectSetupText(t, view, tc.fallback)
+			expectSetupText(t, setupFlat(view), tc.step)
+			if fallback, first := assistantLineIndex(t, view, tc.fallback), assistantLineIndex(t, view, map[string]string{"en": "On the same network", "es": "En la misma red"}[tc.language]); fallback >= first {
 				t.Fatalf("fallback at line %d, first step at line %d:\n%s", fallback, first, view)
 			}
 			for _, banned := range tc.forbidden {
@@ -247,9 +256,9 @@ func TestSetupAssistantDiagnosisShowsCauseCommandsAndConfirmation(t *testing.T) 
 		name, language, heading, cause, causeLine, commands, apply, back string
 	}{
 		{"english", "en", "Pairing diagnosis", "CAUSE", "Discovery (UDP 5353) is blocked.",
-			"COMMANDS", "a: apply rules", "Enter: back"},
+			"COMMANDS", "a: apply rules", "Back to pairing"},
 		{"spanish", "es", "Diagnóstico del emparejamiento", "CAUSA", "El descubrimiento (UDP 5353) está bloqueado.",
-			"COMANDOS", "a: aplicar reglas", "Enter: volver"},
+			"COMANDOS", "a: aplicar reglas", "Volver al emparejamiento"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -261,7 +270,8 @@ func TestSetupAssistantDiagnosisShowsCauseCommandsAndConfirmation(t *testing.T) 
 			model, _ = model.Update(setupRunes("d"))
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, view, tc.heading, tc.cause, tc.causeLine, tc.commands, tc.apply, tc.back, "Esc:")
+			expectSetupText(t, view, tc.heading, tc.cause, tc.causeLine, tc.commands, tc.apply, "Esc:")
+			expectSetupAction(t, view, tc.back, "Enter")
 			cause := assistantLineIndex(t, view, tc.cause)
 			finding := assistantLineIndex(t, view, tc.causeLine)
 			commands := assistantLineIndex(t, view, tc.commands)
@@ -353,7 +363,8 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 		view := model.View()
 		expectSetupBounds(t, view, 100, 30)
-		expectSetupText(t, view, "Pair with Spotify", "Soloist stopped. Start it again, then press Enter to recheck.", "Enter: recheck", "REQUIRED", "│")
+		expectSetupText(t, view, "Pair with Spotify", "Soloist stopped. Start it again, then press Enter to recheck.", "REQUIRED", "│")
+		expectSetupAction(t, view, "Check again", "Enter")
 		assistantNoChecklist(t, view)
 		t.Logf("\n%s", view)
 	})
@@ -443,7 +454,7 @@ func TestSetupAssistantPairingKeepsProvidedDeviceSpacing(t *testing.T) {
 	model := assistantPairing(t, "en", assistantPairingService(nil), "pulso-Team  Work\u202e")
 	view := model.View()
 	expectSetupBounds(t, view, 80, 24)
-	if !strings.Contains(view, "Device: pulso-Team  Work") {
+	if !strings.Contains(view, "│ pulso-Team  Work") {
 		t.Fatalf("provided device name lost its literal spaces:\n%s", view)
 	}
 	if strings.ContainsAny(view, "\u202e") {

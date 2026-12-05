@@ -2,7 +2,10 @@ package ui
 
 import (
 	"context"
+	"math"
 	"net/netip"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -96,7 +99,7 @@ func expectNoDuplicateOrientation(t *testing.T, view string) {
 
 func expectNoNavigator(t *testing.T, view string) {
 	t.Helper()
-	for _, banned := range []string{"REQUIRED", "OPTIONAL", "REQUERIDO", "OPCIONAL", "│", "[>]", "[ ]", "PROGRESS", "PROGRESO"} {
+	for _, banned := range []string{"REQUIRED", "OPTIONAL", "REQUERIDO", "OPCIONAL", "[>]", "[ ]", "PROGRESS", "PROGRESO"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("view kept %q:\n%s", banned, view)
 		}
@@ -107,6 +110,11 @@ func expectNoGuidedChrome(t *testing.T, view string) {
 	t.Helper()
 	expectNoDuplicateOrientation(t, view)
 	expectNoNavigator(t, view)
+	for _, row := range strings.Split(ansi.Strip(view), "\n") {
+		if cells := []rune(row); len(cells) > 28 && cells[28] == '│' && !strings.Contains(row, "│ Nombre") {
+			t.Fatalf("narrow view kept a sidebar separator: %q", row)
+		}
+	}
 }
 
 func TestSetupGuidedSplitNavigatorAndTask(t *testing.T) {
@@ -123,8 +131,8 @@ func TestSetupGuidedSplitNavigatorAndTask(t *testing.T) {
 			install: "Install", key: "Key", pair: "Pair", catalog: "Catalog",
 			done: "done", now: "now", pending: "pending",
 			heading: "Pair with Spotify", status: "Waiting for pairing",
-			device: "Device name: unknown.", step: "1. Leave Pulso open.",
-			hints: "Enter: recheck", count: "Required 2/3", opt: "Optional 1",
+			device: "Device name: unknown.", step: "On the same network",
+			hints: "Check again", count: "Required 2/3", opt: "Optional 1",
 		},
 		{
 			name: "spanish", language: "es",
@@ -132,8 +140,8 @@ func TestSetupGuidedSplitNavigatorAndTask(t *testing.T) {
 			install: "Instalar", key: "Clave", pair: "Vincular", catalog: "Catálogo",
 			done: "hecho", now: "ahora", pending: "pendiente",
 			heading: "Emparejar con Spotify", status: "Esperando el emparejamiento",
-			device: "Nombre del dispositivo: desconocido.", step: "1. Deja Pulso abierto.",
-			hints: "Enter: volver a comprobar", count: "Requerido 2/3", opt: "Opcional 1",
+			device: "Nombre del dispositivo: desconocido.", step: "En la misma red",
+			hints: "Volver a comprobar", count: "Requerido 2/3", opt: "Opcional 1",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -167,17 +175,17 @@ func TestSetupGuidedSplitCurrentStepFollowsNativeProgress(t *testing.T) {
 		task                  []string
 	}{
 		{"install", "en", "install", "▸ Install", "Required 0/3",
-			[]string{"Install Soloist", "Enter: download and install Soloist"}},
+			[]string{"Install Soloist", "Enter / Y"}},
 		{"key", "en", "key", "▸ Key", "Required 1/3",
 			[]string{"Soloist key", "Waiting for key", "Key:"}},
 		{"catalog", "en", "catalog", "▸ Catalog", "Required 3/3",
-			[]string{"Spotify catalog", "Optional. Playback already works.", "Client ID: _"}},
+			[]string{"Spotify catalog", "Optional. Playback already works.", "Client ID: [_]"}},
 		{"instalar", "es", "install", "▸ Instalar", "Requerido 0/3",
-			[]string{"Instalar Soloist", "Enter: descargar e instalar Soloist"}},
+			[]string{"Instalar Soloist", "Enter / Y"}},
 		{"clave", "es", "key", "▸ Clave", "Requerido 1/3",
 			[]string{"Clave de Soloist", "Esperando la clave", "Clave:"}},
 		{"catalogo", "es", "catalog", "▸ Catálogo", "Requerido 3/3",
-			[]string{"Catálogo de Spotify", "Opcional. La reproducción ya funciona.", "Client ID: _"}},
+			[]string{"Catálogo de Spotify", "Opcional. La reproducción ya funciona.", "Client ID: [_]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := map[string]SetupState{"install": SetupMissing, "key": SetupNeedsKey, "catalog": SetupReady}[tc.state]
@@ -233,17 +241,17 @@ func TestSetupGuidedNarrowKeepsOneOrientationLine(t *testing.T) {
 		body                           []string
 	}{
 		{"key-en", "en", "key", "Required 1/3 · now: Key · optional: catalog",
-			[]string{"Soloist key", "Waiting for key", "Key:", "Enter: start"}},
+			[]string{"Soloist key", "Waiting for key", "Key:", "Continue"}},
 		{"key-es", "es", "key", "Requerido 1/3 · ahora: Clave · opcional: catálogo",
-			[]string{"Clave de Soloist", "Esperando la clave", "Clave:", "Enter: iniciar"}},
+			[]string{"Clave de Soloist", "Esperando la clave", "Clave:", "Continuar"}},
 		{"pair-en", "en", "pair", "Required 2/3 · now: Pair · optional: catalog",
-			[]string{"Pair with Spotify", "Waiting for pairing", "1. Leave Pulso open."}},
+			[]string{"Pair with Spotify", "Waiting for pairing", "On the same network"}},
 		{"pair-es", "es", "pair", "Requerido 2/3 · ahora: Vincular · opcional: catálogo",
-			[]string{"Emparejar con Spotify", "Esperando el emparejamiento", "1. Deja Pulso abierto."}},
+			[]string{"Emparejar con Spotify", "Esperando el emparejamiento", "En la misma red"}},
 		{"catalog-en", "en", "catalog", "Required 3/3 · now: Catalog (optional)",
-			[]string{"Spotify catalog", "Optional. Playback already works.", "Client ID: _"}},
+			[]string{"Spotify catalog", "Optional. Playback already works.", "Client ID: [_]"}},
 		{"catalog-es", "es", "catalog", "Requerido 3/3 · ahora: Catálogo (opcional)",
-			[]string{"Catálogo de Spotify", "Opcional. La reproducción ya funciona.", "Client ID: _"}},
+			[]string{"Catálogo de Spotify", "Opcional. La reproducción ya funciona.", "Client ID: [_]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := map[string]SetupState{"key": SetupNeedsKey, "pair": SetupAwaitPairing, "catalog": SetupReady}[tc.state]
@@ -338,9 +346,10 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 	view := model.View()
 	expectSetupBounds(t, view, 108, 23)
 	expectSetupText(t, setupGuidedFlat(view), "Install Soloist", "Pulso needs Soloist to play audio through the official Spotify client.",
-		"Enter downloads the official Spotify build into your user folder. No administrator rights are needed and PATH is not modified.",
+		"Source: official Spotify build", "Permissions: user folder only", "No administrator rights are needed and PATH is not modified.",
 		"Target: "+setupInstallTarget)
-	expectSetupText(t, view, setupInstallLabel, "Esc: quit")
+	expectSetupText(t, view, "Esc: quit")
+	expectSetupAction(t, view, "Install Soloist", "Enter / Y")
 	expectSetupText(t, view, "Required 0/3")
 	for _, banned := range []string{"OPTIONAL", "Optional 1", "optional: catalog"} {
 		if strings.Contains(view, banned) {
@@ -361,8 +370,9 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 		t.Fatalf("narrow install invented an optional step:\n%s", view)
 	}
 	expectSetupText(t, setupFlat(view), "Pulso needs Soloist to play audio through the official Spotify client.",
-		"Enter downloads the official Spotify build into your user folder. No administrator rights are needed and PATH is not modified.",
-		"Target: "+setupInstallTarget, setupInstallLabel, "Esc: quit")
+		"Source: official Spotify build", "Permissions: user folder only", "No administrator rights are needed and PATH is not modified.",
+		"Target: "+setupInstallTarget, "Esc: quit")
+	expectSetupAction(t, view, "Install Soloist", "Enter / Y")
 	expectNoGuidedChrome(t, view)
 	t.Logf("\n%s", view)
 }
@@ -376,7 +386,8 @@ func TestSetupGuidedInstallFailureKeepsRecoveryVisible(t *testing.T) {
 	flat := setupFlat(view)
 	expectSetupText(t, flat, "Installation failed", "Soloist download timed out.", "Check your connection and retry.",
 		"Install Soloist manually from the official Spotify downloads", "Put the executable on your PATH",
-		"r: retry install", "c: recheck", "Esc: quit")
+		"c: recheck", "Esc: quit")
+	expectSetupAction(t, view, "Retry installation", "r")
 	expectSetupText(t, view, "Required 0/3 · now: Install")
 	if !strings.Contains(strings.Join(strings.Fields(view), ""), "https://developer.spotify.com") {
 		t.Fatalf("guided failure dropped the official downloads link:\n%s", view)
@@ -484,7 +495,8 @@ func TestSetupGuidedCatalogLinkUsesTaskSpace(t *testing.T) {
 	view := model.View()
 	expectSetupBounds(t, view, 108, 23)
 	expectSetupText(t, setupGuidedFlat(view), "Enlarge the terminal to see the authorization link.")
-	expectSetupText(t, view, "F4 / s: skip", "Esc: quit")
+	expectSetupText(t, view, "s: skip", "Esc: quit")
+	expectSetupAction(t, view, "Continue without catalog", "F4")
 	if strings.Contains(setupFlat(view), "https://") {
 		t.Fatalf("task space promised a link it cannot show whole:\n%s", view)
 	}
@@ -647,41 +659,68 @@ func TestSetupGuidedStandardThemeFocusContrast(t *testing.T) {
 	profile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	for _, tc := range []struct{ theme, focus, bg string }{
+		{"standard", "98;214;238", "17;23;32"},
+		{"dark", "96;165;250", "17;23;32"},
+		{"light", "29;78;216", "248;250;252"},
+	} {
+		t.Run(tc.theme, func(t *testing.T) {
+			model := setupGuidedThemeModel(t, SetupAwaitPairing, "en", tc.theme)
+			for _, size := range []tea.WindowSizeMsg{{Width: 108, Height: 23}, {Width: 64, Height: 22}} {
+				model, _ = model.Update(size)
+				view := model.View()
+				want := "\x1b[1;38;2;" + tc.focus + ";48;2;" + tc.bg + "m"
+				focus := "▸ Pair"
+				if size.Width == 64 {
+					focus = "now: Pair"
+				}
+				label := "Pair"
+				if size.Width == 64 {
+					label = focus
+				}
+				for _, pair := range [][2]string{{focus, label}, {"Pair with Spotify", "Pair with Spotify"}} {
+					line := setupGuidedRawLine(t, view, pair[0])
+					expectSetupText(t, line, want+pair[1])
+				}
+				assertSetupContrast(t, view, size.Width)
+			}
+		})
+	}
+}
 
-	standard := setupGuidedThemeModel(t, SetupAwaitPairing, "en", "standard")
-	standard, _ = standard.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	view := standard.View()
-	current := setupGuidedRawLine(t, view, "▸ Pair")
-	accent := lipgloss.NewStyle().Foreground(lipgloss.Color("14"))
-	if strings.Contains(current, accent.Render("Pair")) {
-		t.Fatalf("standard current row used the bare bright accent:\n%q\n%s", current, view)
-	}
-	focus := lipgloss.NewStyle().Bold(true)
-	if !strings.Contains(current, focus.Render("Pair")) {
-		t.Fatalf("standard current row lost its bold focus:\n%q", current)
-	}
-	if !strings.Contains(current, "▸") || !strings.Contains(current, "now") {
-		t.Fatalf("standard current row lost its marker or state word:\n%q", current)
-	}
-	heading := setupGuidedRawLine(t, view, "Pair with Spotify")
-	if strings.Contains(heading, accent.Render("Pair with Spotify")) {
-		t.Fatalf("standard task heading used the bare bright accent:\n%q\n%s", heading, view)
-	}
-	if !strings.Contains(heading, focus.Render("Pair with Spotify")) {
-		t.Fatalf("standard task heading lost its bold focus:\n%q", heading)
-	}
+var setupRGBSpan = regexp.MustCompile("\x1b\\[(?:1;)?38;2;([0-9]+);([0-9]+);([0-9]+);48;2;([0-9]+);([0-9]+);([0-9]+)m([^\x1b]*)")
 
-	dark := setupGuidedThemeModel(t, SetupAwaitPairing, "en", "dark")
-	dark, _ = dark.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	darkView := dark.View()
-	darkAccent := lipgloss.NewStyle().Bold(true).Foreground(preferences{Theme: "dark"}.Palette().Accent)
-	darkCurrent := setupGuidedRawLine(t, darkView, "▸ Pair")
-	if !strings.Contains(darkCurrent, darkAccent.Render("Pair")) {
-		t.Fatalf("dark current row lost the theme accent:\n%q", darkCurrent)
+func assertSetupContrast(t *testing.T, view string, width int) {
+	t.Helper()
+	luminance := func(rgb []string) float64 {
+		var result float64
+		for i, weight := range []float64{0.2126, 0.7152, 0.0722} {
+			n, _ := strconv.Atoi(rgb[i])
+			c := float64(n) / 255
+			if c <= 0.04045 {
+				c /= 12.92
+			} else {
+				c = math.Pow((c+0.055)/1.055, 2.4)
+			}
+			result += c * weight
+		}
+		return result
 	}
-	darkHeading := setupGuidedRawLine(t, darkView, "Pair with Spotify")
-	if !strings.Contains(darkHeading, darkAccent.Render("Pair with Spotify")) {
-		t.Fatalf("dark task heading lost the theme accent:\n%q", darkHeading)
+	minimum := math.Inf(1)
+	for _, span := range setupRGBSpan.FindAllStringSubmatch(view, -1) {
+		// Las reglas decorativas no comunican texto ni estado.
+		if strings.Trim(span[7], " ─│┌┐└┘") == "" {
+			continue
+		}
+		a, b := luminance(span[1:4]), luminance(span[4:7])
+		ratio := (max(a, b) + 0.05) / (min(a, b) + 0.05)
+		minimum = min(minimum, ratio)
+		if ratio < 4.5 {
+			t.Errorf("%d columns: %q contrast = %.2f, want >= 4.5", width, span[7], ratio)
+		}
 	}
-	t.Logf("\n%s", view)
+	if math.IsInf(minimum, 1) {
+		t.Fatal("view has no TrueColor text spans")
+	}
+	t.Logf("%d columns: minimum text contrast %.2f:1", width, minimum)
 }

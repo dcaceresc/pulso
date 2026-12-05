@@ -104,7 +104,8 @@ func TestSetupPairingShowsCompactDiagnosis(t *testing.T) {
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "Waiting for pairing",
 		"Net 192.168.1.120 · 2 virtual interfaces · LAN blocked",
-		"Enter: recheck", "d: diagnostics", "1. Leave Pulso open")
+		"d: diagnostics", "On the same network")
+	expectSetupAction(t, view, "Check again", "Enter")
 	if diagnoses != 1 {
 		t.Fatalf("diagnoses = %d, want one asynchronous run", diagnoses)
 	}
@@ -122,7 +123,7 @@ func TestSetupPairingDetailListsFindingsAndCommands(t *testing.T) {
 	}
 	view := model.View()
 	expectSetupBounds(t, view, 80, 24)
-	expectSetupText(t, view, "a: apply rules", "Enter: back",
+	expectSetupText(t, view, "a: apply rules", "Esc: quit",
 		"Virtual interface: docker0 172.18.0.1",
 		"Discovery (UDP 5353) is blocked.",
 		"sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp",
@@ -272,13 +273,14 @@ func TestSetupPairingWithoutDiagnosisIsUnchanged(t *testing.T) {
 	view := model.View()
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "Waiting for pairing",
-		"Enter: recheck | b: back to the key | Esc: quit", "1. Leave Pulso open")
+		"b: back to the key", "Esc: quit", "On the same network")
+	expectSetupAction(t, view, "Check again", "Enter")
 	if strings.Contains(view, "d: diagnostics") || strings.Contains(view, "Net ") {
 		t.Fatalf("nil Diagnose added diagnosis content:\n%s", view)
 	}
 	// Sin diagnóstico tampoco hay nivel que mostrar: el indicador solo aparece
 	// cuando hay datos que lo justifiquen.
-	if strings.Contains(view, playerMarkNotice+" ") {
+	if strings.Contains(view, "● OK") || strings.Contains(view, "● Review") || strings.Contains(view, "● Blocked") {
 		t.Fatalf("nil Diagnose added a level indicator:\n%s", view)
 	}
 	model, cmd := model.Update(setupRunes("d"))

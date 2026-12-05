@@ -113,7 +113,8 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 			expectSetupBounds(t, view, 80, 24)
 			flat := setupFlat(view)
 			expectSetupText(t, view, tc.orientation)
-			expectSetupText(t, flat, tc.heading, tc.purpose, tc.scope, tc.path, tc.label)
+			expectSetupText(t, flat, tc.heading, tc.purpose, tc.scope, tc.path)
+			expectSetupAction(t, view, tc.heading, "Enter / Y")
 			if strings.Contains(view, "Welcome to Pulso") || strings.Contains(view, "Bienvenido a Pulso") || strings.Contains(view, "[ SETUP ]") {
 				t.Fatalf("narrow offer duplicated the orientation:\n%s", view)
 			}
@@ -158,7 +159,8 @@ func TestSetupInstallTargetIsOmittedWhenUnresolvable(t *testing.T) {
 			}, preferences{})
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, setupFlat(view), "Install Soloist", "Pulso needs Soloist", setupInstallLabel)
+			expectSetupText(t, setupFlat(view), "Install Soloist", "Pulso needs Soloist")
+			expectSetupAction(t, view, "Install Soloist", "Enter / Y")
 			if strings.Contains(view, "Target:") || strings.Contains(view, "raw target details") {
 				t.Fatalf("unknown target was shown:\n%s", view)
 			}
@@ -204,7 +206,7 @@ func TestSetupInstallRequiresAnExplicitKey(t *testing.T) {
 				if cmd != nil || installs != 0 {
 					t.Fatal("input other than Enter or Y downloaded Soloist")
 				}
-				expectSetupText(t, setupFlat(model.View()), setupInstallLabel)
+				expectSetupAction(t, model.View(), "Install Soloist", "Enter / Y")
 				return
 			}
 			if cmd == nil || installs != 0 {
@@ -294,7 +296,7 @@ func TestSetupInstallFailureUsesRetryAndRecheckKeys(t *testing.T) {
 			if cmd != nil || checks != 2 || installs != 2 {
 				t.Fatalf("checks=%d installs=%d after the recheck", checks, installs)
 			}
-			expectSetupText(t, setupFlat(model.View()), setupInstallLabel)
+			expectSetupAction(t, model.View(), "Install Soloist", "Enter / Y")
 			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 			if cmd == nil || installs != 2 {
 				t.Fatal("a fresh Enter on the new offer did not schedule an install")
@@ -373,7 +375,8 @@ func TestSetupInstallFailurePreservesRecoveryCopy(t *testing.T) {
 			flat := setupFlat(view)
 			expectSetupText(t, flat, "Installation failed", "Retry needed", tc.reason, tc.advice,
 				"Install Soloist manually from the official Spotify downloads", "Put the executable on your PATH",
-				"Target: "+setupInstallTarget, "r: retry install", "c: recheck", "Esc: quit")
+				"Target: "+setupInstallTarget, "c: recheck", "Esc: quit")
+			expectSetupAction(t, view, "Retry installation", "r")
 			for _, obsolete := range []string{"Enter: retry install", "r: recheck"} {
 				if strings.Contains(flat, obsolete) {
 					t.Fatalf("failure kept obsolete key label %q:\n%s", obsolete, view)
@@ -499,8 +502,9 @@ func TestSetupInstallCompactOfferKeepsCompleteCopy(t *testing.T) {
 					t.Fatalf("render split a character at %dx%d:\n%s", size.Width, size.Height, view)
 				}
 				flat := setupFlat(view)
-				expectSetupText(t, flat, tc.heading, tc.label, tc.exit)
+				expectSetupText(t, flat, tc.heading, tc.exit)
 				if size.Width == 80 {
+					expectSetupAction(t, view, tc.heading, "Enter / Y")
 					// Mientras el alto alcanza, la oferta conserva todo el detalle.
 					expectSetupText(t, flat, tc.purpose, tc.scope, tc.target)
 					t.Logf("\n%s", view)
@@ -508,7 +512,7 @@ func TestSetupInstallCompactOfferKeepsCompleteCopy(t *testing.T) {
 				}
 				// Ya compacta, la oferta dice por qué hace falta Soloist y de
 				// dónde sale, sin dejar la frase a medias.
-				expectSetupText(t, flat, tc.why, tc.source)
+				expectSetupText(t, flat, tc.why, tc.source, tc.label)
 				if tail := setupOfferTail(view); !strings.HasSuffix(tail, ".") {
 					t.Fatalf("compact offer left a dangling sentence %q:\n%s", tail, view)
 				}

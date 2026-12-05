@@ -27,6 +27,10 @@ func (m *setupModel) catalogOptionalLine() string {
 	return m.text("Optional. Playback already works.", "Opcional. La reproducción ya funciona.")
 }
 
+func (m *setupModel) catalogPrivacyNote() string {
+	return m.text("Only the public Client ID is saved.", "Solo se guarda el Client ID público.")
+}
+
 // catalogScreen compone el contenido del paso. El estado decide qué se afirma:
 // mientras no hay enlace solo se describe el intento de abrir el navegador. Con
 // enlace, la guía y la URL viven en el mismo bloque de la vista, así el texto que
@@ -38,11 +42,11 @@ func (m *setupModel) catalogScreen() setupScreen {
 		screen.action = m.text("Connect Spotify to search tracks, see your playlists and add or remove tracks in them:\n"+
 			"1. Create an app at https://developer.spotify.com/dashboard\n"+
 			"2. Add "+spotify.RedirectHint()+" as a redirect URI; the port must match exactly.\n"+
-			"3. Paste its Client ID below (32 hex characters; it is not the Soloist key). Only the public Client ID is saved.",
+			"3. Paste its Client ID below (32 hex characters; it is not the Soloist key). ",
 			"Conecta Spotify para buscar canciones, ver tus listas y agregar o quitar canciones en ellas:\n"+
 				"1. Crea una app en https://developer.spotify.com/dashboard\n"+
 				"2. Añade "+spotify.RedirectHint()+" como URI de redirección; el puerto debe coincidir.\n"+
-				"3. Pega abajo su Client ID (32 caracteres hexadecimales; no es la clave de Soloist). Solo se guarda el Client ID público.")
+				"3. Pega abajo su Client ID (32 caracteres hexadecimales; no es la clave de Soloist). ") + m.catalogPrivacyNote()
 		screen.status = m.text("Waiting for the Client ID", "Esperando el Client ID")
 		if m.clientIssue {
 			screen.reason = m.text("A Spotify Client ID has 32 hex characters (0-9, a-f); the Soloist key is different.",

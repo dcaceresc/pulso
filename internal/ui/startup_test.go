@@ -100,7 +100,7 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 		err   error
 		want  string
 	}{
-		{"install", SetupMissing, nil, "Enter: download and install Soloist"},
+		{"install", SetupMissing, nil, "Ready to start"},
 		{"key", SetupNeedsKey, nil, "Waiting for key"},
 		{"pairing", SetupAwaitPairing, nil, "Waiting for pairing"},
 		{"inspection error", SetupMissing, errors.New("fixture"), "Could not check Soloist"},
@@ -109,6 +109,9 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 			model := NewSetupModel(context.Background(), SetupService{Inspect: func(context.Context) (SetupState, error) { return tc.state, tc.err }})
 			model, _ = runSetupCmd(t, model, model.Init())
 			expectSetupText(t, model.View(), "Required ", tc.want)
+			if tc.name == "install" {
+				expectSetupAction(t, model.View(), "Install Soloist", "Enter / Y")
+			}
 			if strings.Contains(model.View(), "[ SETUP ]") || strings.Contains(model.View(), "Welcome to Pulso") {
 				t.Fatalf("narrow startup duplicated the orientation:\n%s", model.View())
 			}

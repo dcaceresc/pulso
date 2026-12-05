@@ -103,7 +103,8 @@ func TestSetupApplyPreviewKeepsTwoStepAtFullSize(t *testing.T) {
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "CAUSE", "COMMANDS",
 		"$ sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp",
-		"$ sudo ufw allow from 192.168.1.0/24", "a: apply rules", "Enter: back", "Esc: quit")
+		"$ sudo ufw allow from 192.168.1.0/24", "a: apply rules", "Esc: quit")
+	expectSetupAction(t, view, "Back to pairing", "Enter")
 	model, scheduled := pressApply(model, "a")
 	if scheduled || len(*applied) != 0 {
 		t.Fatalf("first a executed %d commands", len(*applied))
