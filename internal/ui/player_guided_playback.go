@@ -78,8 +78,15 @@ func (m *playerModel) guidedPlayback(styles playerStyles, catalog bool, width in
 			leftWidth = 4 + slot.columns
 		}
 		available := w - 2 - leftWidth - lipgloss.Width(statusLine) - 1
+		// Cuando el texto completo no cabe se usa la variante breve en lugar de
+		// cortarla a mitad de palabra: la escena sigue nombrando el modo local
+		// en el ancho estrecho (S3).
 		if lipgloss.Width(local) > available {
-			local = playerEllipsis(local, max(0, available))
+			if short := m.text("without catalog · local", "sin catálogo · local"); lipgloss.Width(short) <= available {
+				local = short
+			} else {
+				local = playerEllipsis(local, max(0, available))
+			}
 		}
 		if local != "" {
 			statusLine += styles.muted.Render(strings.Repeat(" ",

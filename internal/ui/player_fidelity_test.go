@@ -424,3 +424,46 @@ func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
 		})
 	}
 }
+
+// TestGuidedLocalPanelPaintsWholeSurface fija que la escena local cubra todo el
+// ancho con la superficie del tema. Si los márgenes del panel centrado quedaran
+// sin pintar, la tarjeta flotaría sobre el fondo del terminal en claro y oscuro
+// (S2) y la escena local dejaría de compartir la superficie con la configuración.
+func TestGuidedLocalPanelPaintsWholeSurface(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	for _, theme := range []string{"standard", "dark", "light"} {
+		for _, width := range []int{108, 116, 64} {
+			m := guidedSplitModel(t, width, 23, "es", false, "")
+			m.preferences.Theme = theme
+			for i, row := range strings.Split(m.View(), "\n") {
+				if row == "" || strings.HasPrefix(row, "\x1b[") {
+					continue
+				}
+				t.Errorf("%s %d: la fila %d empieza fuera de la superficie del tema: %q", theme, width, i, row)
+			}
+		}
+	}
+}
+
+// TestGuidedLocalStatusLabelNeverTruncated fija que el ancho estrecho del panel
+// local use la variante breve del modo en lugar de cortar el texto a mitad de
+// palabra: la escena sigue nombrando la reproducción local (S3).
+func TestGuidedLocalStatusLabelNeverTruncated(t *testing.T) {
+	for width := 60; width <= 79; width++ {
+		for _, height := range []int{22, 25} {
+			m := guidedSplitModel(t, width, height, "es", false, "")
+			for _, row := range strings.Split(ansi.Strip(m.View()), "\n") {
+				if !strings.Contains(row, "● ") {
+					continue
+				}
+				named := strings.Contains(row, "sin catálogo · reproducción local") || strings.Contains(row, "sin catálogo · local")
+				if !named || strings.Contains(row, "…") {
+					t.Errorf("%dx%d recorta o corta el modo local: %q", width, height, row)
+				}
+				break
+			}
+		}
+	}
+}

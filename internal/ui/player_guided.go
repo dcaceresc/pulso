@@ -131,9 +131,11 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 		}
 		extra = append(extra, options...)
 		play := m.guidedPlayback(styles, catalog, panelWidth, extra)
-		// El centrado reparte el margen a los dos lados: cada fila del panel
-		// conserva el ancho exacto de la ventana.
-		pad, margin := strings.Repeat(" ", panelIndent), strings.Repeat(" ", max(0, w-panelIndent-panelWidth))
+		// El centrado reparte el margen a los dos lados con la superficie del
+		// tema pintada: si los márgenes quedaran en blanco, la tarjeta flotaría
+		// sobre el fondo del terminal en los temas claro y oscuro (S2).
+		pad := guidedSurfacePad(styles, panelIndent)
+		margin := guidedSurfacePad(styles, max(0, w-panelIndent-panelWidth))
 		for _, line := range play {
 			rows = append(rows, pad+line+margin)
 		}
@@ -151,6 +153,16 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	}
 	rows[h-1] = m.coverSixelFrame(rows, boxTop, column)
 	return strings.Join(rows, "\n")
+}
+
+// guidedSurfacePad devuelve espacios con la superficie del tema ya pintada,
+// para que el margen del panel centrado pertenezca a la escena y no al
+// terminal. Un margen vacío no se pinta para no emitir secuencias inútiles.
+func guidedSurfacePad(styles playerStyles, width int) string {
+	if width <= 0 || styles.guided == nil {
+		return ""
+	}
+	return styles.guided.surface.Render(strings.Repeat(" ", width))
 }
 
 func (m *playerModel) guidedCatalogStatus(styles playerStyles) playerRow {
