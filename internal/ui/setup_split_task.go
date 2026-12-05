@@ -95,6 +95,21 @@ func (m *setupModel) guidedDevice(width int) []string {
 	return append(rows, p.dim.Render("└"+strings.Repeat("─", box-2)+"┘"))
 }
 
+// guidedActivity dibuja el indicador indeterminado de la descarga en curso. El
+// instalador solo devuelve un resultado final, así que no existe una medida
+// real que mostrar: una cabeza de acento sobre celdas vacías indica actividad
+// sin fingir un avance proporcional ni un porcentaje (S2).
+func (m *setupModel) guidedActivity(width int) []string {
+	p := m.guidedColors()
+	label := m.text("ACTIVITY  ", "ACTIVIDAD  ")
+	track := width - lipgloss.Width(label) - 1
+	if track < 4 {
+		return nil
+	}
+	track = min(track, 24)
+	return []string{p.dim.Render(label) + p.focus.Render("▶") + p.dim.Render(strings.Repeat("░", track-1))}
+}
+
 func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 	p := m.guidedColors()
 	t := guidedTask{width: width}
@@ -144,6 +159,7 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 		status(screen.status, tone)
 		if m.phase == setupInstalling {
 			// La actividad real de instalación se integra aquí, dentro de la tarea (T2).
+			t.add(2, m.guidedActivity(width)...)
 			wrap(2, screen.action)
 			target()
 			break

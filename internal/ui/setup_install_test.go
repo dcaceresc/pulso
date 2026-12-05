@@ -359,6 +359,99 @@ func TestSetupInstallingShowsTruthfulState(t *testing.T) {
 	}
 }
 
+// TestSetupInstallingShowsActivityWithoutFabricatingProgress fija el indicador
+// indeterminado de la descarga: la fase de instalación muestra actividad
+// visible y ninguna cifra, porque el instalador solo devuelve un resultado
+// final (S2).
+func TestSetupInstallingShowsActivityWithoutFabricatingProgress(t *testing.T) {
+	for _, tc := range []struct {
+		name, label, working string
+		prefs                preferences
+	}{
+		{"english", "ACTIVITY", "Working", preferences{}},
+		{"spanish", "ACTIVIDAD", "Trabajando", preferences{Language: "es"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := setupInstallModel(t, SetupService{
+				Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+				InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+				Install:       func(context.Context) error { return nil },
+			}, tc.prefs)
+			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd == nil {
+				t.Fatal("la oferta de instalación no programó la descarga")
+			}
+			for _, size := range []tea.WindowSizeMsg{{Width: 108, Height: 23}, {Width: 64, Height: 22}, {Width: 40, Height: 16}} {
+				model, _ = model.Update(size)
+				view := model.View()
+				expectSetupBounds(t, view, size.Width, size.Height)
+				expectSetupText(t, view, tc.label, "▶", tc.working, "Esc:")
+				if !strings.Contains(view, "░") {
+					t.Fatalf("la instalación no dibuja la barra indeterminada:\n%s", view)
+				}
+				if strings.Contains(view, "%") {
+					t.Fatalf("el indicador finge un porcentaje:\n%s", view)
+				}
+			}
+		})
+	}
+}
+
+// TestSetupActivityIndicatorOnlyWhileInstalling conserva la oferta y el fallo
+// sin el indicador: la actividad pertenece a la descarga en curso (S2).
+func TestSetupActivityIndicatorOnlyWhileInstalling(t *testing.T) {
+	offer := setupInstallModel(t, SetupService{
+		Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+		InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+		Install:       func(context.Context) error { return nil },
+	}, preferences{})
+	offer, _ = offer.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
+	if strings.Contains(offer.View(), "ACTIVITY") {
+		t.Fatalf("la oferta muestra el indicador de actividad:\n%s", offer.View())
+	}
+	failed := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, preferences{}, errors.New("raw install details"))
+	failed, _ = failed.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
+	if strings.Contains(failed.View(), "ACTIVITY") {
+		t.Fatalf("el fallo muestra el indicador de actividad:\n%s", failed.View())
+	}
+}
+
+// TestSetupInstallingEscapeQuitsWithoutClaimingSuccess fija la salida de la
+// descarga en curso: Esc cierra el asistente y un resultado que llega después no
+// anuncia una instalación completada ni pide la clave (S2).
+func TestSetupInstallingEscapeQuitsWithoutClaimingSuccess(t *testing.T) {
+	installs, checks := 0, 0
+	model := setupInstallModel(t, SetupService{
+		Inspect: func(context.Context) (SetupState, error) {
+			checks++
+			return SetupMissing, nil
+		},
+		InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+		Install:       func(context.Context) error { installs++; return nil },
+	}, preferences{})
+	model, install := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if install == nil || installs != 0 {
+		t.Fatal("la oferta de instalación no programó la descarga")
+	}
+	model, quit := model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if quit == nil {
+		t.Fatal("Esc no cerró el asistente durante la instalación")
+	}
+	if _, ok := quit().(tea.QuitMsg); !ok {
+		t.Fatal("Esc durante la instalación no pidió salir")
+	}
+	if view := model.View(); view != "" {
+		t.Fatalf("la pantalla posterior a la salida no está vacía:\n%s", view)
+	}
+	model, next := model.Update(install())
+	if next != nil || checks != 1 || installs != 1 {
+		t.Fatalf("tras salir, el resultado programó trabajo: next=%v checks=%d installs=%d", next != nil, checks, installs)
+	}
+	if view := model.View(); view != "" {
+		t.Fatalf("el resultado posterior a la salida volvió a dibujar el asistente:\n%s", view)
+	}
+}
+
 func TestSetupInstallFailurePreservesRecoveryCopy(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason, advice string

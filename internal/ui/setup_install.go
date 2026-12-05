@@ -116,6 +116,9 @@ func (m *setupModel) installView() string {
 		}
 	case setupInstalling:
 		appendBlock(status)
+		if row := m.installActivityRow(width); row != "" {
+			appendBlock([]string{indent + row})
+		}
 		// Reserva la salida segura antes de rellenar la acción, pero muéstrala
 		// después para que la pantalla se lea de arriba abajo.
 		rows = append(rows, action[:min(len(action), max(0, remaining-len(hints)))]...)
@@ -145,6 +148,24 @@ func (m *setupModel) installView() string {
 		rows = append(rows, "")
 	}
 	return strings.Join(rows, "\n")
+}
+
+// installActivityRow dibuja el mismo indicador indeterminado en la columna
+// única que usa la tarea guiada: una cabeza de acento sobre celdas vacías. El
+// instalador solo devuelve un resultado final, así que no se muestra ninguna
+// cifra ni un avance proporcional (S2). Devuelve vacío cuando el ancho no
+// alcanza para leerlo entero.
+func (m *setupModel) installActivityRow(width int) string {
+	label := m.text("ACTIVITY  ", "ACTIVIDAD  ")
+	track := width - lipgloss.Width(label) - 1
+	if track < 4 {
+		return ""
+	}
+	track = min(track, 24)
+	palette := m.preferences.Palette()
+	head := lipgloss.NewStyle().Bold(true).Foreground(palette.Accent).Render("▶")
+	tail := lipgloss.NewStyle().Foreground(palette.Muted).Render(strings.Repeat("░", track-1))
+	return setupLabel.Render(label) + head + tail
 }
 
 // installOfferBlocks devuelve las variantes de la explicación de la oferta de

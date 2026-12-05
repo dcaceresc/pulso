@@ -17,6 +17,8 @@ Comparé el artboard `02-guided-split.html` con el código y las vistas nativas 
 
 5. **Instalar Soloist.** La plantilla separa el número de paso, «Listo para empezar» y la ficha **Origen / Destino / Permisos**. Pulso concentra la información en párrafos y muestra la ruta aparte si puede resolverla. Tampoco tiene el acceso `d` a detalles de esa escena.
 6. **Instalando.** Faltan **la barra de progreso y el indicador de actividad**. Pulso solo muestra «Trabajando» y un texto estático. El **48 %** de la plantilla es ilustrativo: el instalador real no informa de un porcentaje, pero eso no impide reconocer que falta el indicador visual. La plantilla dice `Esc Cancelar`; Pulso dice `Esc: salir`.
+
+   > Estado posterior: la fase de instalación ya dibuja un indicador indeterminado de celdas, sin porcentaje ni avance proporcional, en la tarea guiada y en la columna única. El 48 % de la plantilla no se copia y el atajo de salida conserva su etiqueta nativa.
 7. **Error de instalación.** La plantilla destaca el título en rojo y pone `Enter Reintentar` en el cuerpo. Pulso muestra el motivo real y deja **R para reintentar** y **C para volver a comprobar** en el pie. Difieren tanto el diseño como los atajos.
 8. **Clave de Soloist.** La plantilla muestra el paso, un campo enmarcado, una nota de privacidad y una acción **Continuar**. Pulso muestra instrucciones numeradas, un campo `Clave:` sin marco y `Enter: iniciar` al pie. La clave sí se enmascara al escribirla.
 9. **Emparejamiento.** La plantilla destaca el nombre en una caja **DISPOSITIVO**, da una instrucción breve y muestra una acción visible para volver a comprobar. Pulso pone el nombre en texto plano, añade cinco instrucciones y consejos de red, y deja las acciones abajo.
