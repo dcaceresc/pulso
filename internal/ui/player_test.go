@@ -12,7 +12,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
@@ -1701,11 +1700,11 @@ func TestPlayerViewUnauthorizedSearchEnterStartsAuth(t *testing.T) {
 	}
 }
 
-// TestPlayerViewRendersNoFooter prueba que ninguna vista dibuja la línea de
-// pistas retirada: ni en la zona enfocada ni en el ancho donde antes envolvía.
+// TestPlayerViewRendersNoFooter protege las vistas clásicas: la leyenda
+// compacta es exclusiva del rango guiado.
 func TestPlayerViewRendersNoFooter(t *testing.T) {
 	for _, size := range []struct{ width, height int }{
-		{140, 40}, {120, 34}, {100, 30}, {80, 24}, {79, 23}, {60, 20}, {40, 12}, {39, 11},
+		{140, 40}, {120, 34}, {100, 30}, {80, 24}, {79, 21}, {60, 20}, {40, 12}, {39, 11},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
 			m, _ := playerViewModel(t, size.width, size.height, playerState{
@@ -1749,16 +1748,10 @@ func TestPlayerViewFillsTheWindow(t *testing.T) {
 				t.Fatalf("the %dx%d frame draws %d rows, want the whole window", tt.width, tt.height, len(rows))
 			}
 			bottom := "└" + strings.Repeat("─", tt.width-2) + "┘"
-			// En el preset estrecho el resumen de cola va después del reproductor;
-			// la caja sigue siendo el último marco y el resumen su única fila.
-			if tt.width >= playerNarrowWidth && tt.width < playerCompactWidth &&
-				tt.height >= playerSplitNarrowHeight && tt.height < playerMediumHeight {
-				last := ansi.Strip(rows[len(rows)-1])
-				if !strings.Contains(last, "QUEUE") && !strings.Contains(last, "COLA") {
-					t.Fatalf("the %dx%d guided narrow view lost the queue summary: %q", tt.width, tt.height, last)
-				}
-				if !strings.Contains(rows[len(rows)-2], bottom) {
-					t.Fatalf("the %dx%d player box is not above the queue summary:\n%s", tt.width, tt.height, strings.Join(rows, "\n"))
+			if playerGuidedNarrow(tt.width, tt.height) {
+				queue := playerViewFindRow(rows, "QUEUE", "Huelga de Dolores")
+				if queue != tt.height-3 || rows[queue-1] != bottom {
+					t.Fatalf("guided queue must follow the last frame and precede the legend:\n%s", strings.Join(rows, "\n"))
 				}
 				return
 			}
@@ -2259,7 +2252,7 @@ func TestPlayerViewZoneBands(t *testing.T) {
 			[]string{"LIBRARY:", "#", "Title", "Tren al Sur"},
 			[]string{"UP NEXT", "CONTEXT"}},
 		{"minimum 79x23", 79, 23,
-			[]string{"LIBRARY:", "Rock Chileno", "#", "Title", "Tren al Sur"},
+			[]string{"LIBRARY:", "Rock Chileno", "TRACKS", "QUEUE", "Tren al Sur"},
 			[]string{"UP NEXT", "CONTEXT"}},
 		{"minimum 40x12", 40, 12,
 			[]string{"Pulso", "LIBRARY:", "┌─"},
@@ -2324,7 +2317,7 @@ func guidedSplitState(notice string) playerState {
 			Album: "La Cultura de la Basura", DurationMS: 381000, URI: "spotify:track:two"},
 		Queue: []playerTrack{
 			{Title: "Huelga de Dolores", Artist: "Los Miserables", DurationMS: 258000},
-			{Title: "Noche en calma", Artist: "Conjunto Sur", DurationMS: 216000},
+			{Title: "Mañana en el puerto", Artist: "Cuarteto Mistral", DurationMS: 216000},
 		},
 	}
 }
@@ -2384,197 +2377,61 @@ func playerViewExactWidth(t *testing.T, rows []string, width int) {
 	}
 }
 
-// TestPlayerGuidedSplitWidePreset fija el preset panorámico 108×23: con
-// catálogo, la biblioteca, las pistas y la cola vuelven a ser tres columnas
-// dentro de la banda compacta; sin catálogo el cuerpo usa todo el ancho. Los
-// dos caminos conservan los mismos límites y la carátula de celdas.
-func TestPlayerGuidedSplitWidePreset(t *testing.T) {
-	const width, height = 108, 23
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-
-	for _, tt := range []struct {
-		name    string
-		catalog bool
-	}{
-		{"catalog", true},
-		{"no catalog", false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			m := guidedSplitModel(t, width, height, "es", tt.catalog, "")
-			rows := playerViewRows(t, m, width, height)
-			if len(rows) != height {
-				t.Fatalf("height %d, want %d", len(rows), height)
-			}
-			playerViewExactWidth(t, rows, width)
-			view := strings.Join(rows, "\n")
-			t.Logf("%dx%d %s\n%s", width, height, tt.name, view)
-			if !strings.Contains(view, coverInitialsTop(playerArtCompact)) {
-				t.Fatalf("missing the compact cover fallback:\n%s", view)
-			}
-			top := playerViewFindRow(rows, "┌", "37%")
-			if top < 5 {
-				t.Fatalf("the player box starts too high at %d:\n%s", top, view)
-			}
-			if !strings.Contains(ansi.Strip(rows[top]), "Reproduciendo") {
-				t.Fatalf("the player lost its playing status: %q", rows[top])
-			}
-
-			if !tt.catalog {
-				for _, gone := range []string{"A CONTINUACIÓN", "CONTEXTO", "┌─ BIBLIOTECA"} {
-					if strings.Contains(view, gone) {
-						t.Fatalf("the no-catalog path kept %q:\n%s", gone, view)
+// Verifica la colocación nativa con el mismo fixture para los cuatro marcos.
+func TestPlayerGuidedSplitPresets(t *testing.T) {
+	for _, size := range [][2]int{{108, 23}, {64, 22}} {
+		w, h := size[0], size[1]
+		for _, catalog := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%dx%d/catalog=%t", w, h, catalog), func(t *testing.T) {
+				m := guidedSplitModel(t, w, h, "es", catalog, "")
+				rows := playerViewRows(t, m, w, h)
+				t.Logf("%dx%d\n%s", w, h, strings.Join(rows, "\n"))
+				if len(rows) != h {
+					t.Fatalf("height %d, want %d", len(rows), h)
+				}
+				playerViewExactWidth(t, rows, w)
+				if !catalog {
+					play := playerViewFindRow(rows, "┌─ REPRODUCIENDO · SIN CATÁLOGO")
+					queue := playerViewFindRow(rows, "COLA LOCAL")
+					if play < 0 || queue != play+7 {
+						t.Fatalf("local queue must follow the shared playback block: %d, %d", play, queue)
+					}
+					return
+				}
+				if w == 108 {
+					top := playerViewFindRow(rows, "BIBLIOTECA", "Rock Chileno · 42 canciones", "COLA")
+					if top < 0 {
+						t.Fatal("missing the three headings")
+					}
+					if got := []rune(rows[top]); got[23] != '│' || got[81] != '│' || strings.Count(rows[top], "│") != 2 {
+						t.Fatalf("expected 22/55/25 and spaced dividers: %q", rows[top])
+					}
+					if playerViewFindRow(rows, "1  Huelga de Dolores", "4:18") < 0 ||
+						playerViewFindRow(rows, "CONTEXTO") < 0 || playerViewFindRow(rows, "2 en cola") < 0 {
+						t.Fatal("queue entries and context do not match the session")
+					}
+				} else {
+					context := playerViewFindRow(rows, "BIBLIOTECA: ♪ Rock Chileno", "l biblioteca")
+					tracks := playerViewFindRow(rows, "PISTAS · Rock Chileno · 42 canciones")
+					play := playerViewFindRow(rows, "┌─ AHORA")
+					queue := playerViewFindRow(rows, "COLA", "Huelga de Dolores", "Mañana en el puerto")
+					if !(context >= 0 && context < tracks && tracks < play && queue == play+7) {
+						t.Fatalf("expected stacked context, tracks, playback and queue: %d %d %d %d", context, tracks, play, queue)
 					}
 				}
-				if !strings.Contains(view, "BIBLIOTECA:") || !strings.Contains(view, "Sin Spotify") {
-					t.Fatalf("the full-width body lost the no-catalog context:\n%s", view)
-				}
-				// Sin cajas, el foco sigue siendo visible en el selector y `c`
-				// devuelve la cola a la tabla sin cambiar los límites.
 				m.Update(playerViewKey("l"))
-				if m.focus != playerFocusSidebar {
-					t.Fatalf("l left the no-catalog focus on %v", m.focus)
+				if playerViewFindRow(playerViewRows(t, m, w, h), "en foco") >= 0 {
+					t.Fatal("table retained inverse focus after l")
 				}
 				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 				m.Update(playerViewKey("c"))
-				if m.focus != playerFocusTable || m.library.open() {
-					t.Fatalf("c left the no-catalog focus on %v with the playlist open %v", m.focus, m.library.open())
+				rows = playerViewRows(t, m, w, h)
+				if playerViewFindRow(rows, "Reproducción · 2 canciones") < 0 ||
+					playerViewFindRow(rows, "Huelga de Dolores", "en foco") < 0 {
+					t.Fatal("c did not return the queue to the focused table")
 				}
-				rows = playerViewRows(t, m, width, height)
-				if len(rows) != height || !strings.Contains(strings.Join(rows, "\n"), "Huelga de Dolores") {
-					t.Fatalf("the no-catalog path lost the queue after c:\n%s", strings.Join(rows, "\n"))
-				}
-				return
-			}
-
-			for _, want := range []string{"BIBLIOTECA", "A CONTINUACIÓN", "CONTEXTO",
-				"Rock Chileno · 42 canciones", "Artista", "Tren al Sur", "Huelga de Dolores"} {
-				if !strings.Contains(view, want) {
-					t.Fatalf("missing %q in the wide preset:\n%s", want, view)
-				}
-			}
-			zoneTop := playerViewFindRow(rows, "BIBLIOTECA", "A CONTINUACIÓN", "┌")
-			if zoneTop < 0 {
-				t.Fatalf("the three zones are missing:\n%s", view)
-			}
-			plain := ansi.Strip(rows[zoneTop])
-			libraryAt, tableAt, queueAt := strings.Index(plain, "BIBLIOTECA"),
-				strings.Index(plain, "Rock Chileno · 42 canciones"), strings.Index(plain, "A CONTINUACIÓN")
-			if !(libraryAt >= 0 && libraryAt < tableAt && tableAt < queueAt) {
-				t.Fatalf("the wide columns are out of order: %q", plain)
-			}
-
-			// El foco se dibuja en la zona que lo tiene y no cambia la composición.
-			m.Update(playerViewKey("l"))
-			if m.focus != playerFocusSidebar {
-				t.Fatalf("l left the focus on %v", m.focus)
-			}
-			rows = playerViewRows(t, m, width, height)
-			raw := strings.Split(m.View(), "\n")
-			zoneTop = playerViewFindRow(raw, "BIBLIOTECA", "┌")
-			if zoneTop < 0 || strings.Count(raw[zoneTop], m.styles().accent.Render("┌")) != 1 {
-				t.Fatalf("the library frame did not take the focus:\n%s", strings.Join(rows, "\n"))
-			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			m.Update(playerViewKey("c"))
-			if m.focus != playerFocusTable || m.library.open() {
-				t.Fatalf("c did not return the queue to the table (focus %v, open %v)", m.focus, m.library.open())
-			}
-			rows = playerViewRows(t, m, width, height)
-			raw = strings.Split(m.View(), "\n")
-			zoneTop = playerViewFindRow(raw, "A CONTINUACIÓN", "┌")
-			if zoneTop < 0 || strings.Count(raw[zoneTop], m.styles().accent.Render("┌")) != 2 {
-				t.Fatalf("the queue frame did not take the focus:\n%s", strings.Join(rows, "\n"))
-			}
-		})
-	}
-}
-
-// TestPlayerGuidedSplitNarrowPreset fija el preset estrecho 64×22: contexto,
-// lista, reproducción con carátula y resumen real de cola, con el estado
-// crítico todavía visible. El camino sin catálogo mide exactamente lo mismo.
-func TestPlayerGuidedSplitNarrowPreset(t *testing.T) {
-	const width, height = 64, 22
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-
-	for _, tt := range []struct {
-		name    string
-		catalog bool
-	}{
-		{"catalog", true},
-		{"no catalog", false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			m := guidedSplitModel(t, width, height, "es", tt.catalog, "")
-			rows := playerViewRows(t, m, width, height)
-			if len(rows) != height {
-				t.Fatalf("height %d, want %d", len(rows), height)
-			}
-			playerViewExactWidth(t, rows, width)
-			view := strings.Join(rows, "\n")
-			t.Logf("%dx%d %s\n%s", width, height, tt.name, view)
-			wants := []string{"BIBLIOTECA:", "#", "Título", "COLA", "Huelga de Dolores",
-				coverInitialsTop(playerArtCompact)}
-			if tt.catalog {
-				wants = append(wants, "Tren al Sur")
-			} else {
-				wants = append(wants, "Noche en calma")
-			}
-			for _, want := range wants {
-				if !strings.Contains(view, want) {
-					t.Fatalf("missing %q in the narrow preset:\n%s", want, view)
-				}
-			}
-			if tt.catalog {
-				for _, want := range []string{"Rock Chileno · 42 canciones", "♪ Rock Chileno"} {
-					if !strings.Contains(view, want) {
-						t.Fatalf("missing %q in the narrow catalog path:\n%s", want, view)
-					}
-				}
-			} else {
-				if strings.Contains(view, "Rock Chileno") && strings.Contains(view, "42 canciones") {
-					t.Fatalf("the no-catalog path invented a playlist:\n%s", view)
-				}
-				if !strings.Contains(view, "Sin Spotify") {
-					t.Fatalf("the no-catalog context does not name the missing session:\n%s", view)
-				}
-			}
-
-			top := playerViewFindRow(rows, "┌", "37%")
-			if top < 5 {
-				t.Fatalf("the player box starts too high at %d:\n%s", top, view)
-			}
-			if !strings.Contains(ansi.Strip(rows[top]), "Reproduciendo") {
-				t.Fatalf("the player lost its playing status: %q", rows[top])
-			}
-			queue := playerViewFindRow(rows, "COLA", "Huelga de Dolores")
-			if queue <= top {
-				t.Fatalf("the queue summary is not under the playback box (top %d, summary %d):\n%s", top, queue, view)
-			}
-			if queue != len(rows)-1 {
-				t.Fatalf("the queue summary is not the last row before the session notice (row %d of %d):\n%s", queue, len(rows), view)
-			}
-			if !(strings.Index(view, "BIBLIOTECA:") < strings.Index(view, "Rock Chileno · 42 canciones") ||
-				!tt.catalog) {
-				t.Fatalf("the context is not above the track list:\n%s", view)
-			}
-
-			// El foco de la biblioteca se ve en la fila de contexto y no mueve
-			// las filas visibles de la tabla.
-			context := playerViewFindRow(rows, "BIBLIOTECA:")
-			before := rows[context]
-			m.Update(playerViewKey("l"))
-			if m.focus != playerFocusSidebar {
-				t.Fatalf("l left the focus on %v", m.focus)
-			}
-			rows = playerViewRows(t, m, width, height)
-			if rows[context] == before {
-				t.Fatalf("the library context did not show the focus:\n%s", strings.Join(rows, "\n"))
-			}
-		})
+			})
+		}
 	}
 }
 
@@ -2589,7 +2446,7 @@ func TestPlayerGuidedSplitNarrowKeepsCriticalStatus(t *testing.T) {
 		t.Fatalf("height %d, want %d", len(rows), height)
 	}
 	playerViewExactWidth(t, rows, width)
-	for _, want := range []string{"Reintentando Soloist", "37%", "Reproduciendo", "#", "Título", "Tren al Sur"} {
+	for _, want := range []string{"Reintentando Soloist", "37%", "Reproduciendo", "PISTAS", "Tren al Sur"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q with a session notice:\n%s", want, view)
 		}
@@ -2652,7 +2509,7 @@ func TestPlayerGuidedSplitWidePromotesLongStatus(t *testing.T) {
 	rows := playerViewRows(t, m, width, height)
 	view := strings.Join(rows, "\n")
 	at := playerViewPromotedRow(t, rows, width, prompt)
-	top := playerViewFindRow(rows, "┌", "37%", "Volume")
+	top := playerViewFindRow(rows, "┌─ NOW PLAYING")
 	if top < 0 || at != top-1 {
 		t.Fatalf("the promoted sentence is not directly above the player box:\n%s", view)
 	}
@@ -2958,7 +2815,7 @@ func TestPlayerViewBandBoundaries(t *testing.T) {
 			}
 			tops := 0
 			for _, row := range rows {
-				if compactPlayerTop(row) {
+				if compactPlayerTop(row) || strings.HasPrefix(row, "┌─ NOW PLAYING") {
 					continue
 				}
 				if n := strings.Count(row, "┌─ "); n > tops {
@@ -2983,7 +2840,8 @@ func TestPlayerViewBandBoundaries(t *testing.T) {
 			}
 			header := false
 			for _, row := range rows {
-				if strings.Contains(row, "#") && strings.Contains(row, "Title") {
+				if strings.Contains(row, "#") && strings.Contains(row, "Title") ||
+					playerGuidedNarrow(tt.width, tt.height) && strings.HasPrefix(row, "TRACKS · ") {
 					header = true
 				}
 			}
@@ -3027,7 +2885,8 @@ func TestPlayerViewBandMatrix(t *testing.T) {
 			}
 			header := false
 			for _, row := range rows {
-				if strings.Contains(row, "#") && strings.Contains(row, "Title") {
+				if strings.Contains(row, "#") && strings.Contains(row, "Title") ||
+					playerGuidedNarrow(tt.width, tt.height) && strings.HasPrefix(row, "TRACKS · ") {
 					header = true
 				}
 			}
@@ -3083,7 +2942,7 @@ func TestPlayerViewVolumeSurvivesEveryBand(t *testing.T) {
 				rows := playerViewRows(t, m, size.width, size.height)
 				line := ""
 				for _, row := range rows {
-					if compactPlayerTop(row) {
+					if compactPlayerTop(row) || (playerGuidedNarrow(size.width, size.height) && strings.Contains(row, "37%")) {
 						line = ansi.Strip(row)
 						break
 					}
@@ -3134,11 +2993,11 @@ func TestPlayerViewPromotesAnySessionSentence(t *testing.T) {
 }
 
 // TestPlayerViewFooterIsGoneAtEveryBand fija que la línea de pistas no vuelve
-// en ninguna banda de la matriz, ni siquiera en las que antes la mostraban.
+// fuera de los rangos guiados.
 func TestPlayerViewFooterIsGoneAtEveryBand(t *testing.T) {
 	m := playerZoneModel(t, "en")
 	for _, size := range []struct{ width, height int }{
-		{140, 40}, {120, 34}, {100, 30}, {80, 24}, {79, 23}, {40, 12}, {39, 11},
+		{140, 40}, {120, 34}, {100, 30}, {80, 24}, {79, 21}, {40, 12}, {39, 11},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
 			playerViewRows(t, m, size.width, size.height)

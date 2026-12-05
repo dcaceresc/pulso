@@ -50,17 +50,50 @@ func docsText(t *testing.T, name string) string {
 // Los ejemplos actuales usan la misma decodificación que las capturas de E6;
 // la tabla Markdown mantiene su parser separado porque no representa celdas TUI.
 func TestDocsCurrentExamplesMatchView(t *testing.T) {
-	blocks := regexp.MustCompile("(?s)```\\n(.*?)\\n```").FindAllStringSubmatch(docsText(t, docsPlan), -1)
+	// Se analiza la cerca completa para no tomar el cierre de un bloque
+	// etiquetado como apertura de uno de los ejemplos clásicos.
+	fences := regexp.MustCompile("(?ms)^```([^\\n]*)\\n(.*?)\\n^```$").FindAllStringSubmatch(docsText(t, docsPlan), -1)
+	var blocks []string
+	for _, fence := range fences {
+		if fence[1] == "" {
+			blocks = append(blocks, fence[2])
+		}
+	}
 	sizes := [][2]int{{120, 34}, {80, 24}, {40, 12}}
 	if len(blocks) != len(sizes) {
 		t.Fatalf("current examples %d, want %d", len(blocks), len(sizes))
 	}
 	m := e6DeclaredWorkspace(t)
 	for i, size := range sizes {
-		recorded := strings.Split(blocks[i][1], "\n")
+		recorded := strings.Split(blocks[i], "\n")
 		actual := playerViewRows(t, m, size[0], size[1])
 		if err := e6CompareRows(recorded, actual, size[0], size[1]); err != nil {
 			t.Errorf("%s example %dx%d: %v", docsPlan, size[0], size[1], err)
+		}
+	}
+}
+
+// Las capturas guiadas tienen su propio bloque; no se alteran los ejemplos
+// clásicos ni se relajan sus comprobaciones de ancho y alto.
+func TestDocsGuidedPlayerCapturesMatchView(t *testing.T) {
+	_, section, ok := strings.Cut(docsText(t, docsPlan), "<!-- guided-player-captures -->")
+	section, _, closed := strings.Cut(section, "<!-- /guided-player-captures -->")
+	if !ok || !closed {
+		t.Fatal("no guided player capture section")
+	}
+	blocks := regexp.MustCompile("(?s)```text\\n(.*?)\\n```").FindAllStringSubmatch(section, -1)
+	probes := []struct {
+		w, h    int
+		catalog bool
+	}{{108, 23, true}, {108, 23, false}, {64, 22, true}, {64, 22, false}}
+	if len(blocks) != len(probes) {
+		t.Fatalf("guided captures %d, want %d", len(blocks), len(probes))
+	}
+	for i, probe := range probes {
+		m := guidedSplitModel(t, probe.w, probe.h, "es", probe.catalog, "")
+		actual := playerViewRows(t, m, probe.w, probe.h)
+		if err := e6CompareRows(strings.Split(blocks[i][1], "\n"), actual, probe.w, probe.h); err != nil {
+			t.Errorf("%s example %dx%d catalog=%t: %v", docsPlan, probe.w, probe.h, probe.catalog, err)
 		}
 	}
 }
@@ -374,8 +407,8 @@ func TestDocsCoverMatchesTheSlot(t *testing.T) {
 }
 
 // TestDocsAnnounceNoRetiredControl fija que ningún documento de usuario anuncie
-// una tecla retirada, el ciclo de foco ni la línea de pistas del pie: `?` es la
-// única referencia de teclas y el pie ya no existe.
+// una tecla retirada ni un ciclo de foco. La leyenda guiada no devuelve Esc
+// como tecla de salida ni los antiguos atajos de zona.
 func TestDocsAnnounceNoRetiredControl(t *testing.T) {
 	retired := []string{"`Tab`", "`Shift+Tab`", "`F1`", "`S`", "`p`"}
 	footer := []string{
