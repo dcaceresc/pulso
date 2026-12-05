@@ -676,16 +676,26 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !entryPhase(m.phase) {
 			m.entering = false
 		}
-		if m.phase == setupSpotify && m.spotify != setupSpotifyClientID && msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 {
-			switch msg.Runes[0] {
-			case 's', 'S':
+		if m.phase == setupSpotify {
+			// F4 no es texto: omite el catálogo en los tres estados, también
+			// dentro del campo, así que nunca compite con lo que se escribe (S3).
+			// Alt+F4 no es F4: no debe omitir ni cancelar el intento.
+			if msg.Type == tea.KeyF4 && !msg.Alt {
 				return m.skipSpotify()
-			case 'e', 'E':
-				m.cancelSpotify()
-				m.spotify, m.clientIssue, m.spotifyURL = setupSpotifyClientID, false, ""
-				// Editing starts from an empty field; the saved ID stays a hint.
-				m.clientID = nil
-				return m, nil
+			}
+			// `s` y `e` solo son atajos fuera de la entrada: los caracteres
+			// escritos o pegados en el Client ID nunca se interceptan.
+			if m.spotify != setupSpotifyClientID && msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 {
+				switch msg.Runes[0] {
+				case 's', 'S':
+					return m.skipSpotify()
+				case 'e', 'E':
+					m.cancelSpotify()
+					m.spotify, m.clientIssue, m.spotifyURL = setupSpotifyClientID, false, ""
+					// Editing starts from an empty field; the saved ID stays a hint.
+					m.clientID = nil
+					return m, nil
+				}
 			}
 		}
 		return m, m.handleKey(msg)
@@ -751,7 +761,10 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 			}
 			return nil
 		}
-		if msg.Type == tea.KeyEnter {
+		// Enter solo reintenta un intento que ya terminó: durante la espera
+		// abriría una segunda autorización y liberaría el puerto del intento
+		// en curso.
+		if msg.Type == tea.KeyEnter && m.spotify == setupSpotifyFailed {
 			return m.startSpotify()
 		}
 	case setupPairing, setupPairingStopped:
@@ -859,10 +872,10 @@ type setupScreen struct {
 	heading                              string
 	action, link, status, reason, device string
 	// advice acompaña a un fallo de instalación; solo se dibuja si cabe entero.
-	advice                  string
-	summary                 string
-	hints                   []string
-	keyPrompt, clientPrompt bool
+	advice    string
+	summary   string
+	hints     []string
+	keyPrompt bool
 }
 
 // entryPhase marca el trabajo que la entrada automática hace sola: comprobar
@@ -998,36 +1011,6 @@ func (m *setupModel) screen() setupScreen {
 		}
 	case setupDone:
 		screen.action, screen.status = m.text("Soloist is ready.", "Soloist está listo."), m.text("Setup complete", "Configuración completa")
-	case setupSpotify:
-		switch m.spotify {
-		case setupSpotifyClientID:
-			screen.action = m.text("Connect Spotify to search tracks, see your playlists and add or remove tracks in them:\n"+
-				"1. Create an app at https://developer.spotify.com/dashboard\n"+
-				"2. Add "+spotify.RedirectHint()+" as a redirect URI; the port must match exactly.\n"+
-				"3. Paste its Client ID below. Only the public Client ID is saved.",
-				"Conecta Spotify para buscar canciones, ver tus listas y agregar o quitar canciones en ellas:\n"+
-					"1. Crea una app en https://developer.spotify.com/dashboard\n"+
-					"2. Añade "+spotify.RedirectHint()+" como URI de redirección; el puerto debe coincidir.\n"+
-					"3. Pega abajo su Client ID. Solo se guarda el Client ID público.")
-			screen.status = m.text("Waiting for the Client ID", "Esperando el Client ID")
-			if m.clientIssue {
-				screen.reason = m.text("A Spotify Client ID has 32 hex characters (0-9, a-f); the Soloist key is different.",
-					"El Client ID de Spotify tiene 32 caracteres hexadecimales (0-9, a-f); la clave de Soloist es distinta.")
-			}
-			screen.clientPrompt = true
-			screen.hints = []string{m.text("Enter: connect", "Enter: conectar")}
-		case setupSpotifyFailed:
-			screen.action = m.text("Spotify authorization did not finish. Retry, or continue without search and playlists.",
-				"La autorización de Spotify no se completó. Reintenta o continúa sin búsqueda ni listas.")
-			screen.status = m.text("Retry needed", "Reintento necesario")
-			screen.hints = []string{m.text("Enter: retry", "Enter: reintentar"), m.text("e: edit Client ID", "e: cambiar Client ID"), m.text("s: skip", "s: omitir")}
-		default:
-			screen.action = m.text("Open this URL in your browser and approve access. Playback works without it.",
-				"Abre esta URL en tu navegador y aprueba el acceso. La reproducción funciona sin esto.")
-			screen.link = m.spotifyURL
-			screen.status = m.text("Waiting for Spotify authorization", "Esperando autorización de Spotify")
-			screen.hints = []string{m.text("s: skip", "s: omitir"), m.text("e: edit Client ID", "e: cambiar Client ID")}
-		}
 	}
 	if m.saveFailed {
 		screen.reason = m.text("Could not save preferences.", "No se pudieron guardar las preferencias.")
@@ -1308,6 +1291,10 @@ func (m *setupModel) View() string {
 	if assistantPhase(m.phase) {
 		return m.assistantView()
 	}
+	// El catálogo opcional usa la misma columna y deja salir con F4 (S3).
+	if catalogPhase(m.phase) {
+		return m.catalogView()
+	}
 	inset := 0
 	if m.width >= 20 {
 		inset = 1
@@ -1375,15 +1362,6 @@ func (m *setupModel) View() string {
 	if screen.keyPrompt {
 		prompt := m.text("Key: ", "Clave: ")
 		essential = append(essential, prompt[:min(width, len(prompt))]+strings.Repeat("*", min(len(m.key), 64, max(0, width-len(prompt)))))
-	}
-	if screen.clientPrompt {
-		prompt := "Client ID: "
-		line := prompt + string(m.clientID) + "_"
-		// A stored ID is a hint, never editable content, and the field stays empty.
-		if stored := strings.TrimSpace(m.service.ClientID); stored != "" && len(stored) > 8 && len(m.clientID) == 0 {
-			essential = append(essential, playerFit(m.text("Saved Client ID: ", "Client ID guardado: ")+stored[:4]+"…"+stored[len(stored)-4:], width))
-		}
-		essential = append(essential, playerFit(line, width))
 	}
 	if room > 0 {
 		// Give the key field and the official fallback link priority over copy

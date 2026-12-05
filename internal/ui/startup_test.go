@@ -42,7 +42,7 @@ func TestStartupSplashStableThroughAutomaticEntry(t *testing.T) {
 			expectStartupSplash(t, initial)
 			cmd := model.Init()
 			for step := 0; step < 4 && model.View() != "Now Playing"; step++ {
-				for _, key := range []tea.KeyMsg{setupRunes("x"), {Type: tea.KeyEnter}, {Type: tea.KeyF2}, {Type: tea.KeyF3}} {
+				for _, key := range []tea.KeyMsg{setupRunes("x"), {Type: tea.KeyEnter}, {Type: tea.KeyF2}, {Type: tea.KeyF3}, {Type: tea.KeyF4}} {
 					var ignored tea.Cmd
 					model, ignored = model.Update(key)
 					if ignored != nil {
