@@ -1,0 +1,465 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+	"testing"
+	"unicode"
+	"unicode/utf8"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/dcaceresc/pulso/internal/soloist"
+)
+
+const (
+	setupInstallTarget  = "/home/fixture/soloist"
+	setupInstallLabel   = "Enter: download and install Soloist"
+	setupInstallLabelES = "Enter: descargar e instalar Soloist"
+)
+
+// setupFlat une las filas para comparar párrafos que el ancho reparte.
+func setupFlat(view string) string {
+	return strings.Join(strings.Fields(view), " ")
+}
+
+func setupInstallModel(t *testing.T, service SetupService, p preferences) tea.Model {
+	t.Helper()
+	model := NewSetupModelWithPreferences(context.Background(), service, p, nil)
+	model, cmd := runSetupCmd(t, model, model.Init())
+	if cmd != nil {
+		t.Fatal("waiting for the install action scheduled extra work")
+	}
+	return model
+}
+
+func setupInstallFailure(t *testing.T, target func() (string, error), p preferences, err error) tea.Model {
+	t.Helper()
+	model := setupInstallModel(t, SetupService{
+		Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+		InstallTarget: target,
+		Install:       func(context.Context) error { return err },
+	}, p)
+	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("install offer did not schedule the download")
+	}
+	model, _ = runSetupCmd(t, model, cmd)
+	return model
+}
+
+func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		prefs               preferences
+		title, heading      string
+		purpose, scope      string
+		path, label, narrow string
+	}{
+		{
+			name:    "english",
+			prefs:   preferences{},
+			title:   "Welcome to Pulso",
+			heading: "Install Soloist",
+			purpose: "Pulso needs Soloist to play audio through the official Spotify client.",
+			scope:   "No administrator rights are needed and PATH is not modified.",
+			path:    "Target: " + setupInstallTarget,
+			label:   setupInstallLabel,
+			narrow:  "official Spotify",
+		},
+		{
+			name:    "spanish",
+			prefs:   preferences{Language: "es"},
+			title:   "Bienvenido a Pulso",
+			heading: "Instalar Soloist",
+			purpose: "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.",
+			scope:   "No necesita permisos de administrador y no modifica el PATH.",
+			path:    "Destino: " + setupInstallTarget,
+			label:   setupInstallLabelES,
+			narrow:  "oficial de Spotify",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			installs := 0
+			model := setupInstallModel(t, SetupService{
+				Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+				InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+				Install:       func(context.Context) error { installs++; return nil },
+			}, tc.prefs)
+			if installs != 0 {
+				t.Fatal("missing Soloist was downloaded without confirmation")
+			}
+			view := model.View()
+			expectSetupBounds(t, view, 80, 24)
+			flat := setupFlat(view)
+			expectSetupText(t, flat, tc.title, tc.heading, tc.purpose, tc.scope, tc.path, tc.label)
+			for _, obsolete := range []string{"Install it now?", "¿Instalarlo ahora?", "Waiting for confirmation", "Esperando confirmación", "STATUS", "ESTADO"} {
+				if strings.Contains(flat, obsolete) {
+					t.Fatalf("offer kept obsolete copy %q:\n%s", obsolete, view)
+				}
+			}
+			t.Logf("\n%s", view)
+			model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
+			view = model.View()
+			expectSetupBounds(t, view, 40, 16)
+			expectSetupText(t, setupFlat(view), tc.heading, tc.purpose, tc.scope, tc.path, tc.narrow, tc.label, "Esc:")
+			if !utf8.ValidString(view) {
+				t.Fatalf("narrow render split a character:\n%s", view)
+			}
+			t.Logf("\n%s", view)
+		})
+	}
+}
+
+func TestSetupInstallTargetIsOmittedWhenUnresolvable(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		target func() (string, error)
+	}{
+		{"no hook", nil},
+		{"error", func() (string, error) { return "", errors.New("raw target details") }},
+		{"empty", func() (string, error) { return "", nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			installs := 0
+			model := setupInstallModel(t, SetupService{
+				Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+				InstallTarget: tc.target,
+				Install:       func(context.Context) error { installs++; return nil },
+			}, preferences{})
+			view := model.View()
+			expectSetupBounds(t, view, 80, 24)
+			expectSetupText(t, setupFlat(view), "Install Soloist", "Pulso needs Soloist", setupInstallLabel)
+			if strings.Contains(view, "Target:") || strings.Contains(view, "raw target details") {
+				t.Fatalf("unknown target was shown:\n%s", view)
+			}
+			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd == nil || installs != 0 {
+				t.Fatal("install action should still be offered without a known target")
+			}
+		})
+	}
+}
+
+func TestSetupInstallRequiresAnExplicitKey(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		key         tea.KeyMsg
+		wantInstall bool
+	}{
+		{"enter", tea.KeyMsg{Type: tea.KeyEnter}, true},
+		{"lowercase y", setupRunes("y"), true},
+		{"uppercase Y", setupRunes("Y"), true},
+		{"pasted y", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}, Paste: true}, false},
+		{"pasted Y", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}, Paste: true}, false},
+		{"word yes", setupRunes("yes"), false},
+		{"r on the offer", setupRunes("r"), false},
+		{"c on the offer", setupRunes("c"), false},
+		{"unrelated", setupRunes("n"), false},
+		{"space", setupRunes(" "), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checks, installs := 0, 0
+			model := setupInstallModel(t, SetupService{
+				Inspect: func(context.Context) (SetupState, error) {
+					checks++
+					if checks == 1 {
+						return SetupMissing, nil
+					}
+					return SetupNeedsKey, nil
+				},
+				Install: func(context.Context) error { installs++; return nil },
+			}, preferences{})
+			model, cmd := model.Update(tc.key)
+			if !tc.wantInstall {
+				if cmd != nil || installs != 0 {
+					t.Fatal("input other than Enter or Y downloaded Soloist")
+				}
+				expectSetupText(t, setupFlat(model.View()), setupInstallLabel)
+				return
+			}
+			if cmd == nil || installs != 0 {
+				t.Fatal("install key did not schedule the download")
+			}
+			expectSetupText(t, model.View(), "Installing Soloist")
+			model, again := model.Update(tc.key)
+			if again != nil {
+				t.Fatal("a repeated key started a second download")
+			}
+			model, cmd = runSetupCmd(t, model, cmd)
+			if cmd == nil {
+				t.Fatal("a successful install should recheck once")
+			}
+			model, _ = runSetupCmd(t, model, cmd)
+			if checks != 2 || installs != 1 {
+				t.Fatalf("checks=%d installs=%d after one explicit install", checks, installs)
+			}
+			expectSetupText(t, model.View(), "Key:")
+		})
+	}
+}
+
+func TestSetupInstallFailureUsesRetryAndRecheckKeys(t *testing.T) {
+	for _, start := range []struct {
+		name string
+		key  tea.KeyMsg
+	}{
+		{"enter", tea.KeyMsg{Type: tea.KeyEnter}},
+		{"Y", setupRunes("Y")},
+	} {
+		t.Run(start.name, func(t *testing.T) {
+			checks, installs := 0, 0
+			model := setupInstallModel(t, SetupService{
+				Inspect: func(context.Context) (SetupState, error) {
+					checks++
+					return SetupMissing, nil
+				},
+				Install: func(context.Context) error {
+					installs++
+					return fmt.Errorf("raw install details: %w", context.DeadlineExceeded)
+				},
+			}, preferences{})
+			model, cmd := model.Update(start.key)
+			if cmd == nil || installs != 0 {
+				t.Fatal("offer key did not schedule the first download")
+			}
+			expectSetupText(t, model.View(), "Installing Soloist")
+			model, repeated := model.Update(start.key)
+			if repeated != nil {
+				t.Fatal("a repeated offer key started a second download")
+			}
+			model, _ = runSetupCmd(t, model, cmd)
+			if checks != 1 || installs != 1 {
+				t.Fatalf("checks=%d installs=%d after the first attempt", checks, installs)
+			}
+			expectSetupText(t, model.View(), "Installation failed", "Retry needed")
+			for _, ignored := range []tea.KeyMsg{
+				{Type: tea.KeyEnter},
+				setupRunes("y"),
+				setupRunes("Y"),
+				{Type: tea.KeyRunes, Runes: []rune{'r'}, Paste: true},
+				{Type: tea.KeyRunes, Runes: []rune{'c'}, Paste: true},
+				setupRunes("rr"),
+				setupRunes("cc"),
+				setupRunes("x"),
+			} {
+				model, cmd = model.Update(ignored)
+				if cmd != nil || installs != 1 {
+					t.Fatalf("key %v scheduled another download after failure", ignored)
+				}
+			}
+			model, cmd = model.Update(setupRunes("r"))
+			if cmd == nil || installs != 1 {
+				t.Fatal("r did not schedule exactly one retry")
+			}
+			expectSetupText(t, model.View(), "Installing Soloist")
+			model, _ = runSetupCmd(t, model, cmd)
+			if checks != 1 || installs != 2 {
+				t.Fatalf("checks=%d installs=%d after the retry", checks, installs)
+			}
+			model, cmd = model.Update(setupRunes("c"))
+			if cmd == nil || installs != 2 {
+				t.Fatal("c did not schedule a recheck")
+			}
+			model, cmd = runSetupCmd(t, model, cmd)
+			if cmd != nil || checks != 2 || installs != 2 {
+				t.Fatalf("checks=%d installs=%d after the recheck", checks, installs)
+			}
+			expectSetupText(t, setupFlat(model.View()), setupInstallLabel)
+			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd == nil || installs != 2 {
+				t.Fatal("a fresh Enter on the new offer did not schedule an install")
+			}
+		})
+	}
+}
+
+func TestSetupInstallingShowsTruthfulState(t *testing.T) {
+	for _, tc := range []struct {
+		name, heading, working, action, narrow, path string
+		prefs                                        preferences
+	}{
+		{
+			name:    "english",
+			prefs:   preferences{},
+			heading: "Installing Soloist",
+			working: "Working",
+			action:  "Downloading the official Spotify build and installing it in your user folder.",
+			narrow:  "Downloading the official Spotify",
+			path:    "Target: " + setupInstallTarget,
+		},
+		{
+			name:    "spanish",
+			prefs:   preferences{Language: "es"},
+			heading: "Instalando Soloist",
+			working: "Trabajando",
+			action:  "Descargando la compilación oficial de Spotify e instalándola en tu carpeta de usuario.",
+			narrow:  "Descargando la compilación oficial",
+			path:    "Destino: " + setupInstallTarget,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			installs := 0
+			model := setupInstallModel(t, SetupService{
+				Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+				InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+				Install:       func(context.Context) error { installs++; return nil },
+			}, tc.prefs)
+			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd == nil || installs != 0 {
+				t.Fatal("install did not wait for its command")
+			}
+			for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 40, Height: 16}} {
+				model, _ = model.Update(size)
+				view := model.View()
+				expectSetupBounds(t, view, size.Width, size.Height)
+				expectSetupText(t, view, tc.heading, tc.working, tc.path, "Esc:")
+				if size.Width == 80 {
+					expectSetupText(t, setupFlat(view), tc.action)
+				} else {
+					expectSetupText(t, setupFlat(view), tc.narrow)
+				}
+				if strings.Contains(view, "%") || strings.Contains(view, "retry") {
+					t.Fatalf("working state fabricated progress or offered a retry:\n%s", view)
+				}
+				t.Logf("\n%s", view)
+			}
+		})
+	}
+}
+
+func TestSetupInstallFailurePreservesRecoveryCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason, advice string
+		err                  error
+	}{
+		{"generic", "Automatic install failed.", "", errors.New("raw install details")},
+		{"permission", "Cannot write to the install location.", "Fix write access to that folder.", fmt.Errorf("raw install details: %w", fs.ErrPermission)},
+		{"timeout", "Soloist download timed out.", "Check your connection and retry.", fmt.Errorf("raw install details: %w", context.DeadlineExceeded)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, preferences{}, tc.err)
+			view := model.View()
+			expectSetupBounds(t, view, 80, 24)
+			flat := setupFlat(view)
+			expectSetupText(t, flat, "Installation failed", "Retry needed", tc.reason, tc.advice,
+				"Install Soloist manually from the official Spotify downloads", "Put the executable on your PATH",
+				"Target: "+setupInstallTarget, "r: retry install", "c: recheck", "Esc: quit")
+			for _, obsolete := range []string{"Enter: retry install", "r: recheck"} {
+				if strings.Contains(flat, obsolete) {
+					t.Fatalf("failure kept obsolete key label %q:\n%s", obsolete, view)
+				}
+			}
+			if strings.Contains(view, "raw install details") {
+				t.Fatalf("failure view exposed the raw error:\n%s", view)
+			}
+			if !strings.Contains(strings.Join(strings.Fields(view), ""), soloist.DownloadsURL) {
+				t.Fatalf("failure view dropped the official downloads link:\n%s", view)
+			}
+			t.Logf("\n%s", view)
+
+			model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
+			view = model.View()
+			expectSetupBounds(t, view, 40, 16)
+			flat = setupFlat(view)
+			expectSetupText(t, flat, "Installation failed", tc.reason, "Install Soloist manually", "PATH",
+				"Target:", "r: retry install", "c: recheck", "Esc:")
+			if !strings.Contains(strings.Join(strings.Fields(view), ""), soloist.DownloadsURL) {
+				t.Fatalf("compact failure dropped the whole official downloads link:\n%s", view)
+			}
+			t.Logf("\n%s", view)
+		})
+	}
+}
+
+func TestSetupInstallCompactFailureKeepsReasonAndSafeExit(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		prefs           preferences
+		width, height   int
+		heading, status string
+		reason          string
+		retry, recheck  string
+		quit            string
+	}{
+		{"30x10 english", preferences{}, 30, 10, "Installation failed", "Retry needed", "Soloist download timed out.", "r: retry install", "c: recheck", "Esc: quit"},
+		{"30x10 spanish", preferences{Language: "es"}, 30, 10, "La instalación falló", "Reintento necesario", "Se agotó el tiempo de descarga de Soloist.", "r: reintentar instalación", "c: volver a comprobar", "Esc: salir"},
+		{"40x12 spanish", preferences{Language: "es"}, 40, 12, "La instalación falló", "Reintento necesario", "Se agotó el tiempo de descarga de Soloist.", "r: reintentar instalación", "c: volver a comprobar", "Esc: salir"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, tc.prefs,
+				fmt.Errorf("raw install details: %w", context.DeadlineExceeded))
+			model, _ = model.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
+			view := model.View()
+			expectSetupBounds(t, view, tc.width, tc.height)
+			if !utf8.ValidString(view) {
+				t.Fatalf("compact render split a character:\n%s", view)
+			}
+			flat := setupFlat(view)
+			expectSetupText(t, flat, tc.heading, tc.status, tc.reason, tc.retry, tc.recheck, tc.quit)
+			// El bloque manual es opcional: o aparece entero o no aparece.
+			manual := "Install Soloist manually from the official Spotify downloads. Put the executable on your PATH, then recheck."
+			manualES := "Instala Soloist manualmente desde las descargas oficiales de Spotify. Coloca el ejecutable en tu PATH y vuelve a comprobar."
+			if strings.Contains(flat, "Install Soloist manually") || strings.Contains(flat, "Instala Soloist manualmente") {
+				if !strings.Contains(flat, manual) && !strings.Contains(flat, manualES) {
+					t.Fatalf("compact failure clipped the manual block instead of omitting it:\n%s", view)
+				}
+			}
+			joined := strings.Join(strings.Fields(view), "")
+			if strings.Contains(joined, soloist.DownloadsURL) {
+				t.Fatalf("compact failure should omit the downloads link, not fit it:\n%s", view)
+			}
+			if strings.Contains(joined, "https://") {
+				t.Fatalf("compact failure clipped the downloads link:\n%s", view)
+			}
+			t.Logf("\n%s", view)
+		})
+	}
+}
+
+func TestSetupInstallTargetPreservesSpacesAndStripsControls(t *testing.T) {
+	raw := "/home/fixture/Team  Work/.config/\x1b[31mpulso\u202e/bin/soloist\a"
+	clean := "/home/fixture/Team  Work/.config/pulso/bin/soloist"
+	model := setupInstallModel(t, SetupService{
+		Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+		InstallTarget: func() (string, error) { return raw, nil },
+		Install:       func(context.Context) error { return nil },
+	}, preferences{})
+	view := model.View()
+	expectSetupBounds(t, view, 80, 24)
+	pathLine := ""
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(line, "Target:") {
+			pathLine = line
+		}
+	}
+	if pathLine == "" {
+		t.Fatalf("target path was not rendered:\n%s", view)
+	}
+	if !strings.Contains(pathLine, clean) {
+		t.Fatalf("target path lost its literal content %q:\n%s", clean, pathLine)
+	}
+	if !strings.Contains(pathLine, "Team  Work") {
+		t.Fatalf("target path collapsed two literal spaces:\n%q", pathLine)
+	}
+	for _, r := range pathLine {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			t.Fatalf("target path kept invisible control %U:\n%q", r, pathLine)
+		}
+	}
+	t.Logf("\n%s", view)
+
+	long := "/home/fixture/" + strings.Repeat("very-long-segment/", 8) + "soloist"
+	model = setupInstallFailure(t, func() (string, error) { return long, nil }, preferences{},
+		fmt.Errorf("raw install details: %w", context.DeadlineExceeded))
+	model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 10})
+	view = model.View()
+	expectSetupBounds(t, view, 30, 10)
+	expectSetupText(t, setupFlat(view), "Soloist download timed out.", "r: retry install", "Esc: quit")
+	if strings.Contains(view, "Target:") || strings.Contains(view, "very-long-segment") {
+		t.Fatalf("compact failure clipped a long target instead of omitting it:\n%s", view)
+	}
+}

@@ -71,9 +71,12 @@ type SetupApplyResult struct {
 }
 
 type SetupService struct {
-	Inspect               func(context.Context) (SetupState, error)
-	Watch                 func(context.Context, func(string) bool) error
-	Install               func(context.Context) error
+	Inspect func(context.Context) (SetupState, error)
+	Watch   func(context.Context, func(string) bool) error
+	Install func(context.Context) error
+	// InstallTarget devuelve la ruta que usa el instalador para mostrarla en
+	// las fases de instalación. Si falla, la pantalla omite la ruta (S1).
+	InstallTarget         func() (string, error)
 	Start                 func(context.Context, string) error
 	Player                func(width, height int) tea.Model
 	PlayerWithPreferences func(width, height int, p config.Preferences, api CatalogAPI) tea.Model
@@ -152,11 +155,14 @@ type setupModel struct {
 	phase        setupPhase
 	progress     SetupState // Last confirmed inspection, retained while rechecking.
 	installIssue setupInstalled
-	key          []rune
-	pairing      *setupPairingSession
-	pairingDone  <-chan struct{}
-	pairingState setupPairingStatus
-	deviceName   string
+	// installTarget es el destino real del instalador, vacío si no se pudo
+	// resolver. Nunca se inventa una ruta (S1).
+	installTarget string
+	key           []rune
+	pairing       *setupPairingSession
+	pairingDone   <-chan struct{}
+	pairingState  setupPairingStatus
+	deviceName    string
 	// Diagnóstico del emparejamiento. El detail manda sobre la línea resumen;
 	// applyQueue y applyFailed sobreviven a la reinspección posterior.
 	diagnosis        PairingDiagnosis
@@ -556,6 +562,7 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				switch msg.state {
 				case SetupMissing:
 					m.phase = setupConfirmInstall
+					m.resolveInstallTarget()
 				case SetupNeedsKey:
 					// Con una clave guardada y válida, arranca sin volver a pedirla (S5, S7).
 					if m.service.LoadKey != nil && m.service.Start != nil {
@@ -784,15 +791,25 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		m.confirm = false
 		return m.beginApply()
-	case setupConfirmInstall, setupInstallFailed:
-		if m.phase == setupInstallFailed && msg.Type == tea.KeyEnter {
-			return m.recheck()
+	case setupConfirmInstall:
+		// La oferta conserva Enter y Y. Pegar o pulsar otras teclas no descarga.
+		if msg.Type == tea.KeyEnter {
+			return m.beginInstall()
 		}
 		if msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 &&
 			(msg.Runes[0] == 'y' || msg.Runes[0] == 'Y') {
-			m.phase = setupInstalling
-			install, ctx := m.service.Install, m.ctx
-			return func() tea.Msg { return setupInstallResult(install(ctx)) }
+			return m.beginInstall()
+		}
+	case setupInstallFailed:
+		// Tras un fallo la descarga no se repite con Enter ni con Y: la
+		// recuperación es explícita, r para reintentar y c para comprobar.
+		if msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 {
+			switch msg.Runes[0] {
+			case 'r', 'R':
+				return m.beginInstall()
+			case 'c', 'C':
+				return m.recheck()
+			}
 		}
 	case setupEnterKey, setupStartFailed:
 		switch msg.Type {
@@ -833,10 +850,12 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 
 type setupScreen struct {
 	action, link, status, reason, device string
-	summary                              string
-	detail                               []string
-	hints                                []string
-	keyPrompt, clientPrompt              bool
+	// advice acompaña a un fallo de instalación; solo se dibuja si cabe entero.
+	advice                  string
+	summary                 string
+	detail                  []string
+	hints                   []string
+	keyPrompt, clientPrompt bool
 }
 
 // entryPhase marca el trabajo que la entrada automática hace sola: comprobar
@@ -861,24 +880,29 @@ func (m *setupModel) screen() setupScreen {
 		screen.action, screen.status = m.text("Could not check Soloist. Try again.", "No se pudo comprobar Soloist. Inténtalo de nuevo."), m.text("Retry needed", "Reintento necesario")
 		screen.hints = []string{m.text("Enter: recheck", "Enter: volver a comprobar")}
 	case setupConfirmInstall:
-		screen.action, screen.status = m.text("Soloist is not installed. Install it now?", "Soloist no está instalado. ¿Quieres instalarlo ahora?"), m.text("Waiting for confirmation", "Esperando confirmación")
-		screen.hints = []string{m.text("Y: install", "Y: instalar")}
+		// La acción explícita ya se anuncia en la ayuda; no se repite como
+		// pregunta ni como estado de espera (S1).
+		screen.action = m.text("Pulso needs Soloist to play audio through the official Spotify client.\n"+
+			"Enter downloads the official Spotify build into your user folder. No administrator rights are needed and PATH is not modified.",
+			"Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.\n"+
+				"Enter descarga la compilación oficial de Spotify en tu carpeta de usuario. No necesita permisos de administrador y no modifica el PATH.")
+		screen.hints = []string{m.text("Enter: download and install Soloist", "Enter: descargar e instalar Soloist")}
 	case setupInstalling:
-		screen.action, screen.status = m.text("Installing Soloist...", "Instalando Soloist..."), m.text("Working", "Trabajando")
+		screen.action = m.text("Downloading the official Spotify build and installing it in your user folder. This can take a moment depending on your connection.",
+			"Descargando la compilación oficial de Spotify e instalándola en tu carpeta de usuario. Puede tardar un poco según tu conexión.")
+		screen.status = m.text("Working", "Trabajando")
 	case setupInstallFailed:
-		screen.action = m.text("Install Soloist manually from the official downloads.\nPut the executable on your PATH, then recheck.",
-			"Instala Soloist manualmente desde las descargas oficiales.\nColoca el ejecutable en tu PATH y vuelve a comprobar.")
+		screen.action = m.text("Install Soloist manually from the official Spotify downloads.\nPut the executable on your PATH, then recheck.",
+			"Instala Soloist manualmente desde las descargas oficiales de Spotify.\nColoca el ejecutable en tu PATH y vuelve a comprobar.")
 		screen.link, screen.status = soloist.DownloadsURL, m.text("Retry needed", "Reintento necesario")
-		screen.hints = []string{m.text("Y: retry install", "Y: reintentar instalación"), m.text("Enter: recheck", "Enter: volver a comprobar")}
+		screen.hints = []string{m.text("r: retry install", "r: reintentar instalación"), m.text("c: recheck", "c: volver a comprobar")}
 		switch m.installIssue {
 		case setupInstallPermission:
 			screen.reason = m.text("Cannot write to the install location.", "No se puede escribir en la ubicación de instalación.")
-			screen.action += m.text("\nCheck write permissions before retrying the automatic install.",
-				"\nRevisa los permisos de escritura antes de reintentar la instalación automática.")
+			screen.advice = m.text("Fix write access to that folder.", "Corrige el acceso de escritura a esa carpeta.")
 		case setupInstallTimeout:
 			screen.reason = m.text("Soloist download timed out.", "Se agotó el tiempo de descarga de Soloist.")
-			screen.action += m.text("\nCheck your connection before retrying the automatic install.",
-				"\nRevisa tu conexión antes de reintentar la instalación automática.")
+			screen.advice = m.text("Check your connection and retry.", "Revisa tu conexión y reintenta.")
 		default:
 			screen.reason = m.text("Automatic install failed.", "Error en la instalación automática.")
 		}
@@ -1008,6 +1032,27 @@ var (
 	setupBanner = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("0")).Background(lipgloss.Color("14"))
 	setupLabel  = lipgloss.NewStyle().Bold(true)
 )
+
+// setupBannerRow pinta el encabezado con el acento del tema y lo recorta al ancho.
+func (m *setupModel) setupBannerRow(title string, width int) string {
+	palette := m.preferences.Palette()
+	banner := lipgloss.NewStyle().Bold(true).Foreground(palette.AccentText).Background(palette.Accent)
+	return banner.Width(width).Render(playerFit(title, width))
+}
+
+// hintsWithPreferences agrega los atajos de idioma y tema cuando la terminal
+// tiene ancho suficiente para mostrarlos en la misma fila.
+func (m *setupModel) hintsWithPreferences(hints []string, width int) []string {
+	hints = append([]string{}, hints...)
+	if width < 60 {
+		return hints
+	}
+	themeLabel := map[string]string{"standard": "Standard", "dark": "Dark", "light": "Light"}[m.preferences.Theme]
+	return append(hints,
+		m.text("F2: language", "F2: idioma")+" ("+m.text("English", "Español")+")",
+		m.text("F3: theme", "F3: tema")+" ("+m.text(themeLabel,
+			map[string]string{"standard": "Estándar", "dark": "Oscuro", "light": "Claro"}[m.preferences.Theme])+")")
+}
 
 func (m *setupModel) text(english, spanish string) string {
 	return m.preferences.Text(english, spanish)
@@ -1225,6 +1270,10 @@ func (m *setupModel) View() string {
 	if m.entering && entryPhase(m.phase) {
 		return m.startupView()
 	}
+	// La instalación usa una sola columna y no cambia el resto del asistente (S1).
+	if installPhase(m.phase) {
+		return m.installView()
+	}
 	inset := 0
 	if m.width >= 20 {
 		inset = 1
@@ -1234,9 +1283,7 @@ func (m *setupModel) View() string {
 	screen, steps := m.screen(), m.checklist()
 
 	title := m.text("Welcome to Pulso", "Bienvenido a Pulso")
-	palette := m.preferences.Palette()
-	banner := lipgloss.NewStyle().Bold(true).Foreground(palette.AccentText).Background(palette.Accent)
-	header := []string{banner.Width(m.width).Render(indent + title[:min(len(title), width)])}
+	header := []string{m.setupBannerRow(indent+title, m.width)}
 	if m.height >= 12 && width >= 25 {
 		header = append(header, indent+setupLabel.Render("[ SETUP ]")+"  /  Soloist")
 		if m.height >= 18 {
@@ -1258,14 +1305,7 @@ func (m *setupModel) View() string {
 	if screen.summary != "" {
 		footer = append(footer, playerFit(screen.summary, width))
 	}
-	themeLabel := map[string]string{"standard": "Standard", "dark": "Dark", "light": "Light"}[m.preferences.Theme]
-	hints := append([]string{}, screen.hints...)
-	if width >= 60 {
-		hints = append(hints,
-			m.text("F2: language", "F2: idioma")+" ("+m.text("English", "Español")+")",
-			m.text("F3: theme", "F3: tema")+" ("+m.text(themeLabel,
-				map[string]string{"standard": "Estándar", "dark": "Oscuro", "light": "Claro"}[m.preferences.Theme])+")")
-	}
+	hints := m.hintsWithPreferences(screen.hints, width)
 	footer = append(footer, setupRows(hints, " | ", width)...)
 	footer = footer[max(0, len(footer)-(m.height-1)):]
 	room := m.height - len(header) - len(footer)

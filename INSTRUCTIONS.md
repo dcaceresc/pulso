@@ -37,7 +37,7 @@ La versión instalada con `go install` no se actualiza sola: repite el comando c
 Al ejecutar `pulso` sin argumentos aparece un inicio breve a pantalla completa. Comprueba en este orden:
 
 1. Si Soloist está instalado y responde en su WebSocket local.
-2. Si falta, ofrece descargar el binario oficial de Spotify para tu sistema y arquitectura. Nada se descarga sin que confirmes con `Y`.
+2. Si falta, explica para qué lo necesita, que la compilación es oficial de Spotify y en qué ruta de tu usuario la instalará. Nada se descarga sin que lo pidas: la pantalla ofrece `Enter: descargar e instalar Soloist` y `Y` sigue funcionando; instala la compilación oficial en esa ruta, sin permisos de administrador y sin modificar `PATH`. Si la instalación falla, la pantalla mantiene el motivo y las teclas `r: reintentar instalación` y `c: volver a comprobar`; `Enter` y `Y` no repiten la descarga tras un fallo. Las instrucciones manuales y el enlace oficial de descargas aparecen cuando caben, sin recortes.
 3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo. Cuando la clave arranca Soloist, se guarda automáticamente en el almacén del sistema y se reutiliza en los siguientes arranques; si el guardado falla, la pantalla de emparejamiento lo avisa y la próxima vez tendrás que escribirla de nuevo.
 4. Si la sesión de Spotify está guardada y vigente, entra directo al reproductor.
 
