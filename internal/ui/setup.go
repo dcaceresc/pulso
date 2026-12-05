@@ -543,6 +543,11 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		// Un tamaño que oculta parte del aviso invalida la confirmación
+		// pendiente: no se puede aceptar lo que ya no se ve (S2).
+		if m.confirm && m.phase == setupPairingDetail && !m.applyPreviewVisible() {
+			m.confirm = false
+		}
 	case setupInspection:
 		switch m.phase {
 		case setupPairingChecking:
@@ -780,8 +785,9 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		apply := msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 &&
 			(msg.Runes[0] == 'a' || msg.Runes[0] == 'A')
-		if !apply || !m.diagnosisApplicable() {
-			// Cualquier otra tecla cancela la confirmación y no aplica nada.
+		// Sin el aviso completo a la vista no hay confirmación posible: `a` no
+		// arma ni ejecuta nada y cualquier otra tecla cancela (S2).
+		if !apply || !m.applyPreviewVisible() {
 			m.confirm = false
 			return nil
 		}
@@ -849,11 +855,12 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 }
 
 type setupScreen struct {
+	// heading nombra la tarea de la etapa en la columna única (S2).
+	heading                              string
 	action, link, status, reason, device string
 	// advice acompaña a un fallo de instalación; solo se dibuja si cabe entero.
 	advice                  string
 	summary                 string
-	detail                  []string
 	hints                   []string
 	keyPrompt, clientPrompt bool
 }
@@ -872,7 +879,10 @@ func entryPhase(phase setupPhase) bool {
 func (m *setupModel) screen() setupScreen {
 	var screen setupScreen
 	switch m.phase {
-	case setupChecking, setupPairingChecking:
+	case setupChecking:
+		screen.action, screen.status = m.text("Checking Soloist...", "Comprobando Soloist..."), m.text("Working", "Trabajando")
+	case setupPairingChecking:
+		screen.heading = m.text("Pair with Spotify", "Emparejar con Spotify")
 		screen.action, screen.status = m.text("Checking Soloist...", "Comprobando Soloist..."), m.text("Working", "Trabajando")
 	case setupRestoringSpotify:
 		screen.action, screen.status = m.text("Restoring your Spotify session...", "Restaurando tu sesión de Spotify..."), m.text("Working", "Trabajando")
@@ -907,6 +917,7 @@ func (m *setupModel) screen() setupScreen {
 			screen.reason = m.text("Automatic install failed.", "Error en la instalación automática.")
 		}
 	case setupEnterKey, setupStartFailed:
+		screen.heading = m.text("Soloist key", "Clave de Soloist")
 		screen.action = m.text("Soloist is installed. To create your Soloist key:\n"+
 			"1. Open https://developer.spotify.com/dashboard/soloist\n"+
 			"2. Sign in with your Spotify Premium account.\n"+
@@ -918,22 +929,32 @@ func (m *setupModel) screen() setupScreen {
 		screen.status = m.text("Waiting for key", "Esperando la clave")
 		if m.phase == setupStartFailed {
 			screen.status = m.text("Retry needed", "Reintento necesario")
-			screen.action += m.text("\nCould not start Soloist. Enter your key to retry.",
-				"\nNo se pudo iniciar Soloist. Introduce tu clave para reintentar.")
 		}
 		screen.keyPrompt = true
-		if m.keyIssue {
-			screen.reason = m.text("A Soloist key starts with spak_. Check the value you pasted.",
-				"Una clave de Soloist empieza por spak_. Revisa el valor que pegaste.")
+		// El motivo se lee justo encima del campo: el reintento no depende de
+		// que quepa toda la guía en un terminal bajo (S2).
+		var reasons []string
+		if m.phase == setupStartFailed {
+			reasons = append(reasons, m.text("Could not start Soloist. Enter your key to retry.",
+				"No se pudo iniciar Soloist. Introduce tu clave para reintentar."))
 		}
+		if m.keyIssue {
+			reasons = append(reasons, m.text("A Soloist key starts with spak_. Check the value you pasted.",
+				"Una clave de Soloist empieza por spak_. Revisa el valor que pegaste."))
+		}
+		screen.reason = strings.Join(reasons, "\n")
 		screen.hints = []string{m.text("Enter: start", "Enter: iniciar")}
 	case setupStarting:
 		screen.action, screen.status = m.text("Starting Soloist...", "Iniciando Soloist..."), m.text("Working", "Trabajando")
 	case setupPairing:
-		deviceStep := m.text("4. Select pulso-<host> or your existing Soloist device name.\n",
-			"4. Selecciona pulso-<equipo> o el nombre de tu dispositivo Soloist.\n")
+		screen.heading = m.text("Pair with Spotify", "Emparejar con Spotify")
+		// Sin nombre descubierto no se inventa un dispositivo: se indica cómo
+		// reconocerlo en Spotify y qué hacer si Soloist ya estaba iniciado (S2).
+		deviceStep := m.text("4. Select the Soloist entry Spotify lists; if you started Soloist yourself, use the name you gave it.\n",
+			"4. Selecciona la entrada de Soloist que muestra Spotify; si iniciaste Soloist tú mismo, usa el nombre que le diste.\n")
+		screen.device = m.text("Device name: unknown.", "Nombre del dispositivo: desconocido.")
 		if m.deviceName != "" {
-			deviceStep = m.text("4. Select the device shown below.\n", "4. Selecciona el dispositivo que aparece abajo.\n")
+			deviceStep = m.text("4. Select the device shown above.\n", "4. Selecciona el dispositivo que aparece arriba.\n")
 			screen.device = m.text("Device: ", "Dispositivo: ") + m.deviceName
 		}
 		screen.action = m.text("1. Leave Pulso open. On your phone, open Spotify with the same account.\n"+
@@ -957,36 +978,23 @@ func (m *setupModel) screen() setupScreen {
 			screen.reason = m.text("Could not save the Soloist key in the system credential store. Enter it again next time.",
 				"No se pudo guardar la clave de Soloist en el almacén de credenciales del sistema. La próxima vez vas a tener que escribirla de nuevo.")
 		}
-		screen.hints = []string{m.text("Enter: recheck", "Enter: volver a comprobar"), m.text("b: back to the key", "b: volver a la clave")}
+		screen.hints, _ = m.pairingHints()
 		if m.service.Diagnose != nil {
 			screen.summary = m.diagnosisSummary()
-			if m.diagnosisOpenable() {
-				screen.hints = append(screen.hints, m.text("d: diagnostics", "d: diagnóstico"))
-			}
 		}
 	case setupPairingStopped:
+		screen.heading = m.text("Pair with Spotify", "Emparejar con Spotify")
 		screen.action = m.text("Soloist stopped. Start it again, then press Enter to recheck.",
 			"Soloist se detuvo. Inícialo de nuevo y pulsa Enter para volver a comprobar.")
 		screen.status = m.text("Soloist stopped", "Soloist detenido")
-		screen.hints = []string{m.text("Enter: recheck", "Enter: volver a comprobar"), m.text("b: back to the key", "b: volver a la clave")}
+		screen.hints, _ = m.pairingHints()
 		if m.service.Diagnose != nil {
 			screen.summary = m.diagnosisSummary()
-			if m.diagnosisOpenable() {
-				screen.hints = append(screen.hints, m.text("d: diagnostics", "d: diagnóstico"))
-			}
 		}
 	case setupPairingDetail:
-		screen.status = m.text("Pairing diagnosis", "Diagnóstico del emparejamiento")
-		screen.detail = m.diagnosisLines()
+		screen.heading = m.text("Pairing diagnosis", "Diagnóstico del emparejamiento")
 		if m.applying {
 			screen.status = m.text("Applying firewall rules...", "Aplicando las reglas del cortafuegos...")
-		} else if m.confirm {
-			screen.hints = []string{m.text("a: confirm · any other key cancels", "a: confirmar · cualquier otra tecla cancela")}
-		} else {
-			screen.hints = []string{m.text("Enter: back", "Enter: volver")}
-			if m.diagnosisApplicable() {
-				screen.hints = append([]string{m.text("a: apply rules", "a: aplicar reglas")}, screen.hints...)
-			}
 		}
 	case setupDone:
 		screen.action, screen.status = m.text("Soloist is ready.", "Soloist está listo."), m.text("Setup complete", "Configuración completa")
@@ -1024,7 +1032,11 @@ func (m *setupModel) screen() setupScreen {
 	if m.saveFailed {
 		screen.reason = m.text("Could not save preferences.", "No se pudieron guardar las preferencias.")
 	}
-	screen.hints = append(screen.hints, m.text("Esc: quit", "Esc: salir"))
+	// La salida se anuncia una sola vez: las etapas que ya la incluyen en su
+	// pie no la repiten.
+	if exit := m.text("Esc: quit", "Esc: salir"); len(screen.hints) == 0 || screen.hints[len(screen.hints)-1] != exit {
+		screen.hints = append(screen.hints, exit)
+	}
 	return screen
 }
 
@@ -1043,15 +1055,35 @@ func (m *setupModel) setupBannerRow(title string, width int) string {
 // hintsWithPreferences agrega los atajos de idioma y tema cuando la terminal
 // tiene ancho suficiente para mostrarlos en la misma fila.
 func (m *setupModel) hintsWithPreferences(hints []string, width int) []string {
-	hints = append([]string{}, hints...)
+	return append(append([]string{}, hints...), m.preferenceHints(width)...)
+}
+
+// preferenceHints nombra los atajos de idioma y tema, o nada cuando el ancho
+// no alcanza para mostrarlos sin desplazar las teclas de la tarea.
+func (m *setupModel) preferenceHints(width int) []string {
 	if width < 60 {
-		return hints
+		return nil
 	}
 	themeLabel := map[string]string{"standard": "Standard", "dark": "Dark", "light": "Light"}[m.preferences.Theme]
-	return append(hints,
-		m.text("F2: language", "F2: idioma")+" ("+m.text("English", "Español")+")",
-		m.text("F3: theme", "F3: tema")+" ("+m.text(themeLabel,
-			map[string]string{"standard": "Estándar", "dark": "Oscuro", "light": "Claro"}[m.preferences.Theme])+")")
+	return []string{
+		m.text("F2: language", "F2: idioma") + " (" + m.text("English", "Español") + ")",
+		m.text("F3: theme", "F3: tema") + " (" + m.text(themeLabel,
+			map[string]string{"standard": "Estándar", "dark": "Oscuro", "light": "Claro"}[m.preferences.Theme]) + ")",
+	}
+}
+
+// pairingHints devuelve las teclas del emparejamiento y el subconjunto que se
+// conserva en un terminal bajo: primero el diagnóstico y la salida (S2).
+func (m *setupModel) pairingHints() (core, compact []string) {
+	core = []string{m.text("Enter: recheck", "Enter: volver a comprobar"), m.text("b: back to the key", "b: volver a la clave")}
+	exit := m.text("Esc: quit", "Esc: salir")
+	compact = []string{exit}
+	if m.diagnosisOpenable() {
+		diagnostics := m.text("d: diagnostics", "d: diagnóstico")
+		core = append(core, diagnostics)
+		compact = []string{diagnostics, exit}
+	}
+	return append(core, exit), compact
 }
 
 func (m *setupModel) text(english, spanish string) string {
@@ -1113,12 +1145,10 @@ func (m *setupModel) firewallSummary() string {
 	}
 }
 
-// diagnosisLines enumera cada hallazgo y cada comando propuesto, uno por línea.
-func (m *setupModel) diagnosisLines() []string {
+// diagnosisCauseLines enumera lo que explica el diagnóstico: la red, las
+// interfaces que compiten por el anuncio y cada hallazgo del cortafuegos.
+func (m *setupModel) diagnosisCauseLines() []string {
 	var lines []string
-	for _, argv := range m.applyFailed {
-		lines = append(lines, m.text("Could not apply: ", "No se pudo aplicar: ")+strings.Join(argv, " "))
-	}
 	if m.diagnosisErr != nil {
 		lines = append(lines, m.text("The diagnosis failed. Check the connection and try again.",
 			"El diagnóstico falló. Revisa la conexión e inténtalo de nuevo."))
@@ -1135,14 +1165,23 @@ func (m *setupModel) diagnosisLines() []string {
 	for _, finding := range m.diagnosis.Firewall.Findings {
 		lines = append(lines, m.findingLine(finding))
 	}
-	for _, command := range m.diagnosis.Firewall.Commands {
-		lines = append(lines, "$ "+strings.Join(command.Argv, " "))
-	}
 	// Un detalle sin problemas ni comandos lo dice en lugar de mostrar una lista
 	// vacía. Un diagnóstico fallido no promete que no haya nada que corregir.
 	if m.diagnosisErr == nil && !m.diagnosisProblems() {
 		lines = append(lines, m.text("Nothing to fix. Pairing can still work.",
 			"No hay nada que corregir. El emparejamiento puede funcionar."))
+	}
+	return lines
+}
+
+// diagnosisCommandLines separa lo que falló de lo que el plan propone ejecutar.
+func (m *setupModel) diagnosisCommandLines() []string {
+	var lines []string
+	for _, argv := range m.applyFailed {
+		lines = append(lines, m.text("Could not apply: ", "No se pudo aplicar: ")+strings.Join(argv, " "))
+	}
+	for _, command := range m.diagnosis.Firewall.Commands {
+		lines = append(lines, "$ "+strings.Join(command.Argv, " "))
 	}
 	return lines
 }
@@ -1200,15 +1239,6 @@ func (m *setupModel) findingLine(f firewall.Finding) string {
 	default:
 		return m.text("The firewall is active.", "El cortafuegos está activo.")
 	}
-}
-
-// setupDetailRows dibuja el detalle una línea por hallazgo, recortada al ancho.
-func setupDetailRows(label string, lines []string, width int) []string {
-	rows := []string{setupLabel.Render(label[:min(width, len(label))])}
-	for _, line := range lines {
-		rows = append(rows, playerFit(line, width))
-	}
-	return rows
 }
 
 func (m *setupModel) checklist() []string {
@@ -1274,6 +1304,10 @@ func (m *setupModel) View() string {
 	if installPhase(m.phase) {
 		return m.installView()
 	}
+	// La clave, el emparejamiento y el diagnóstico comparten la columna única (S2).
+	if assistantPhase(m.phase) {
+		return m.assistantView()
+	}
 	inset := 0
 	if m.width >= 20 {
 		inset = 1
@@ -1315,9 +1349,6 @@ func (m *setupModel) View() string {
 		const sidebarWidth = 25
 		actionWidth := width - sidebarWidth - 3
 		actionRows := setupActionRows(m.text("ACTION", "ACCIÓN"), screen.action, actionWidth)
-		if len(screen.detail) > 0 {
-			actionRows = setupDetailRows(m.text("DIAGNOSTICS", "DIAGNÓSTICO"), screen.detail, actionWidth)
-		}
 		checklist := append([]string{setupLabel.Render(m.text("PROGRESS", "PROGRESO"))}, steps...)
 		for i := 0; i < max(len(actionRows), len(checklist)); i++ {
 			left, right := "", ""
@@ -1334,11 +1365,7 @@ func (m *setupModel) View() string {
 		if m.height >= 18 {
 			body = append(body, "")
 		}
-		if len(screen.detail) > 0 {
-			body = append(body, setupDetailRows(m.text("DIAGNOSTICS", "DIAGNÓSTICO"), screen.detail, width)...)
-		} else {
-			body = append(body, setupActionRows(m.text("ACTION", "ACCIÓN"), screen.action, width)...)
-		}
+		body = append(body, setupActionRows(m.text("ACTION", "ACCIÓN"), screen.action, width)...)
 	}
 
 	var essential []string

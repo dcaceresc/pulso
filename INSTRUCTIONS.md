@@ -43,13 +43,15 @@ Al ejecutar `pulso` sin argumentos aparece un inicio breve a pantalla completa. 
 
 Durante las comprobaciones automáticas solo se muestran PULSO en grande y un icono de pulso, centrados y adaptados al tamaño de la terminal. No hay menú, botones ni progreso por etapas: en cuanto todo está listo, se abre el reproductor automáticamente, sin una espera añadida. El asistente solo muestra las etapas cuando hace falta tu intervención (instalar Soloist, escribir la clave, emparejar o autorizar Spotify).
 
+Las etapas que piden algo usan una sola columna, sin lista lateral de progreso: primero el nombre de la tarea, después el estado, el dispositivo o la ayuda, el motivo de un fallo y, al final, las teclas. La clave de Soloist se sigue viendo enmascarada y completa mientras la escribes, y el aviso de una clave inválida aparece justo encima del campo. En un terminal bajo se conservan primero la salida (`Esc`), el atajo de diagnóstico, el nombre del dispositivo, el campo de la clave y el motivo; la guía y los pasos aparecen cuando caben enteros, nunca recortados.
+
 ## Emparejar Soloist
 
 El emparejamiento lo autoriza Spotify desde su aplicación; no ocurre dentro de Pulso:
 
 1. Crea tu clave de Soloist en el [panel de Spotify para desarrolladores](https://developer.spotify.com/dashboard/soloist). Necesitas Spotify Premium y la clave es personal: no se comparte ni se publica.
 2. Deja el asistente abierto y conecta el teléfono y el equipo a la misma red local.
-3. En la aplicación de Spotify del teléfono, reproduce algo, abre el selector de dispositivos y elige `pulso-<equipo>` (por ejemplo, `pulso-portatil`). Si Pulso no puede obtener el nombre del equipo, aparecerá como **Pulso**. Si Soloist ya estaba en ejecución, selecciona el nombre con el que se inició.
+3. En la aplicación de Spotify del teléfono, reproduce algo, abre el selector de dispositivos y elige el dispositivo que muestra el asistente. El asistente enseña el nombre que Soloist anuncia antes de los pasos; Soloist ya lo normaliza y Pulso no lo recorta ni lo inventa. Cuando Soloist lo inicia Pulso, el nombre es `pulso-<equipo>` (por ejemplo, `pulso-portatil`), o **Pulso** si no puede obtener el nombre del equipo; si Soloist ya estaba en ejecución, conserva el nombre con el que se inició. Mientras el asistente todavía no conoce el nombre, muestra «Nombre del dispositivo: desconocido.» y te pide elegir la entrada de Soloist que aparezca en Spotify o el nombre que le diste al iniciarlo.
 4. En cuanto Spotify confirma la conexión, Pulso abre el reproductor solo. No hace falta pulsar Enter, aunque puedes usarlo para comprobar de inmediato.
 
 Si el dispositivo no aparece, revisa que no haya una red de invitados, aislamiento de clientes o una VPN bloqueando el descubrimiento local.
@@ -62,7 +64,7 @@ Cuando una clave recién escrita arranca Soloist, Pulso la guarda automáticamen
 
 En el paso de emparejamiento el asistente diagnostica por qué el teléfono puede no ver el equipo y resume el resultado con un indicador al principio de la línea: `● OK` en verde cuando no hay nada que revisar, `● Revisar` en ámbar cuando hay un riesgo pero el emparejamiento puede funcionar (por ejemplo, un puente de contenedores compitiendo por el anuncio), y `● Bloqueado` en rojo cuando el diagnóstico identifica una política o una regla que impide el acceso. La palabra acompaña siempre al color, así que se entiende también en una terminal sin color.
 
-El atajo `d: diagnóstico` aparece solo cuando hay algo que revisar: abre el detalle con los hallazgos y, si hay algo que aplicar, los comandos exactos. `Enter` vuelve al paso de emparejamiento. Si el detalle no puede proponer ningún comando, lo dice y no ofrece `a`.
+El atajo `d: diagnóstico` aparece solo cuando hay algo que revisar: abre el detalle con los hallazgos y, si hay algo que aplicar, los comandos exactos. El detalle separa dos grupos: `CAUSA` explica el problema con la red, las interfaces que compiten y los hallazgos, y `COMANDOS` muestra lo que se ejecutaría, incluido lo que falló al aplicarse. La confirmación de dos pasos queda aparte, en las teclas del pie, para que la decisión no se mezcle con los comandos. `Enter` vuelve al paso de emparejamiento. Si el detalle no puede proponer ningún comando, lo dice y no ofrece `a`.
 
 El diagnóstico revisa tres cosas:
 
@@ -74,7 +76,7 @@ Un puente o una VPN rompen el emparejamiento porque Soloist anuncia una sola dir
 
 El puerto de control de Soloist se elige al arrancar y cambia, así que una regla para un puerto concreto queda obsoleta en el siguiente arranque. Lo que se recomienda es un permiso acotado a la red local (por ejemplo `sudo ufw allow from 192.168.1.0/24`), que sigue sirviendo después de que cambie el puerto; es un permiso deliberadamente más amplio que un solo puerto. En Windows el asistente consulta la política efectiva del perfil de la interfaz LAN. Marca el descubrimiento (UDP 5353) como bloqueado solo si confirma que ese perfil bloquea en general las conexiones entrantes no solicitadas. Si no puede concluirlo, muestra «No verificado»; eso no es una prueba de conectividad. El puerto TCP de Spotify Connect no se obtiene del WebSocket local de Soloist y se muestra como desconocido.
 
-El asistente nunca cambia el cortafuegos por sí solo: solo añade reglas después de una confirmación en dos pasos, con `a: aplicar reglas` y una segunda `a`. Cualquier otra tecla cancela la aplicación, y `Esc` sigue cerrando Pulso. Tampoco elimina ni reemplaza reglas existentes, y no necesita permisos de administrador solo para inspeccionar: si no puede leer las reglas, lo dice en pantalla en lugar de suponer que están bien.
+El asistente nunca cambia el cortafuegos por sí solo: solo añade reglas después de una confirmación en dos pasos, con `a: aplicar reglas` y una segunda `a`. La tecla `a` solo aparece cuando la causa, todos los comandos propuestos y la confirmación con su consecuencia caben enteros en la pantalla; si no caben, el detalle pide ampliar la ventana y no permite aplicarlos, ni siquiera con las dos pulsaciones. Un cambio de tamaño que oculta parte del aviso cancela la confirmación pendiente. Cualquier otra tecla cancela la aplicación, y `Esc` sigue cerrando Pulso. Tampoco elimina ni reemplaza reglas existentes, y no necesita permisos de administrador solo para inspeccionar: si no puede leer las reglas, lo dice en pantalla en lugar de suponer que están bien.
 
 ### Reglas manuales de cortafuegos
 

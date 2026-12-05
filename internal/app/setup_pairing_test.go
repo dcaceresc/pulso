@@ -160,7 +160,7 @@ func TestLocalSetupPairingAuthHandoff(t *testing.T) {
 			wantConnections := int32(1)
 			if scenario != "already paired" {
 				wantConnections++
-				expectSetupText(t, model.View(), "Waiting for pairing", "pulso-<host> or your existing Soloist device name")
+				expectSetupText(t, strings.Join(strings.Fields(model.View()), " "), "Waiting for pairing", "Device name: unknown.", "Select the Soloist entry Spotify lists; if you started Soloist yourself, use the name you gave it.")
 				if *players != 0 {
 					t.Fatal("probe opened the player before pairing")
 				}

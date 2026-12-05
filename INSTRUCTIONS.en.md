@@ -43,13 +43,15 @@ Running `pulso` with no arguments shows a brief full-screen startup. It checks, 
 
 During automatic checks, only large PULSO lettering and a pulse icon appear, centered and adapted to the terminal size. There is no menu, buttons or stage progress: as soon as everything is ready, the player opens automatically, without an added delay. The wizard only shows stages when it needs your intervention (install Soloist, type the key, pair or authorize Spotify).
 
+The stages that ask for something use one column, with no sidebar checklist: first the task name, then the state, the device or the help, the reason for a failure and, at the end, the keys. The Soloist key stays masked and complete while you type it, and an invalid-key warning appears right above the field. On a short terminal the exit (`Esc`), the diagnostics shortcut, the device name, the key field and the reason are kept first; the guide and the steps appear when they fit whole, never clipped.
+
 ## Pairing Soloist
 
 Spotify authorizes the pairing from its own app; it does not happen inside Pulso:
 
 1. Create your Soloist key in the [Spotify developer dashboard](https://developer.spotify.com/dashboard/soloist). You need Spotify Premium and the key is personal: do not share or publish it.
 2. Keep the wizard open and connect the phone and the computer to the same local network.
-3. In the Spotify app on your phone, play something, open the device picker and select `pulso-<host>` (for example, `pulso-laptop`). If Pulso cannot get the hostname, it appears as **Pulso**. If Soloist was already running, select the name it was started with.
+3. In the Spotify app on your phone, play something, open the device picker and select the device the wizard shows. The wizard shows the name Soloist announces before the steps; Soloist already normalises it, and Pulso neither clips nor invents it. When Pulso starts Soloist, the name is `pulso-<host>` (for example, `pulso-laptop`), or **Pulso** when it cannot get the hostname; if Soloist was already running, it keeps the name it was started with. While the wizard does not know the name yet, it shows “Device name: unknown.” and asks you to choose the Soloist entry Spotify lists or the name you gave it when starting it.
 4. As soon as Spotify confirms the connection, Pulso opens the player by itself. Enter still works to check immediately.
 
 If the device does not appear, check for guest Wi-Fi, client isolation or a VPN blocking local discovery.
@@ -62,7 +64,7 @@ When a freshly typed key starts Soloist, Pulso stores it automatically in the sy
 
 In the pairing step the wizard diagnoses why the phone may not see the computer and summarises the result with an indicator at the start of the line: `● OK` in green when there is nothing to review, `● Review` in amber when there is a risk but pairing can still work (a container bridge competing for the announcement, for example), and `● Blocked` in red when the diagnosis identifies a policy or rule that prevents access. The word always accompanies the colour, so it still reads on a terminal without colour.
 
-The `d: diagnostics` shortcut appears only when there is something to review: it opens the detail with the findings and, when there is something to apply, the exact commands. `Enter` returns to the pairing step. When the detail can propose no command, it says so and offers no `a`.
+The `d: diagnostics` shortcut appears only when there is something to review: it opens the detail with the findings and, when there is something to apply, the exact commands. The detail separates two groups: `CAUSE` explains the problem with the network, the competing interfaces and the findings, and `COMMANDS` shows what would run, including anything that failed to apply. The two-step confirmation stays apart, in the footer keys, so the decision is not mixed with the commands. `Enter` returns to the pairing step. When the detail can propose no command, it says so and offers no `a`.
 
 The diagnosis checks three things:
 
@@ -74,7 +76,7 @@ A bridge or a VPN breaks pairing because Soloist announces one address at startu
 
 Soloist's control port is chosen at startup and changes, so a rule for one port goes stale on the next start. What is recommended is a LAN-scoped allow (for example `sudo ufw allow from 192.168.1.0/24`), which keeps working after the port changes; it is deliberately broader than a single port. On Windows, the wizard reads the effective policy for the LAN interface profile. It marks discovery (UDP 5353) as blocked only if it confirms the profile blocks unsolicited inbound connections across the board. Otherwise it shows “Not verified”; this is not a connectivity test. Soloist's local WebSocket does not reveal the Spotify Connect TCP port, which is shown as unknown.
 
-The wizard never changes the firewall by itself: it only adds rules after a two-step confirmation, with `a: apply rules` and a second `a`. Any other key cancels the apply step, and `Esc` still quits Pulso. It never removes or replaces existing rules, and it needs no administrator rights just to inspect: when it cannot read the rules, it says so on screen instead of assuming they are fine.
+The wizard never changes the firewall by itself: it only adds rules after a two-step confirmation, with `a: apply rules` and a second `a`. The `a` key appears only when the cause, every proposed command and the confirmation with its consequence fit whole on screen; when they do not, the detail asks you to enlarge the window and does not let you apply them, not even with both presses. A resize that hides part of the warning cancels a pending confirmation. Any other key cancels the apply step, and `Esc` still quits Pulso. It never removes or replaces existing rules, and it needs no administrator rights just to inspect: when it cannot read the rules, it says so on screen instead of assuming they are fine.
 
 ### Manual firewall rules
 
