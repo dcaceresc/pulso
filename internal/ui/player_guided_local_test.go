@@ -413,9 +413,29 @@ func TestGuidedLocalBannerRestoresSetupBranding(t *testing.T) {
 	}
 }
 
-// TestGuidedLocalPanelHeightPolicy fija el alto del panel local: 18 filas es el
-// tope, 17 en el piso de 22 filas y 18 a 108×23 o más alto. La cabecera nueva
-// no roba filas de datos porque el blanco entre la regla y el panel se difiere.
+// TestGuidedLocalTallPanelShowsQueue verifica que la cola puede ocupar las
+// filas extra de una ventana alta sin necesidad de mover el cursor.
+func TestGuidedLocalTallPanelShowsQueue(t *testing.T) {
+	m := guidedSplitModel(t, 120, 40, "en", false, "")
+	track := m.state.Queue[0]
+	m.state.Queue = nil
+	for i := 1; i <= 12; i++ {
+		track.Title = fmt.Sprintf("Queue fixture %02d", i)
+		m.state.Queue = append(m.state.Queue, track)
+	}
+	rows := playerViewRows(t, m, 120, 40)
+	for i := 1; i <= 12; i++ {
+		if playerViewFindRow(rows, fmt.Sprintf("Queue fixture %02d", i)) < 0 {
+			t.Errorf("queue track %d is hidden in the tall panel", i)
+		}
+	}
+	if playerViewFindRow(rows, "Connect catalog") < 0 {
+		t.Fatal("growing the queue hid the catalog connection action")
+	}
+}
+
+// TestGuidedLocalPanelHeightPolicy fija el alto del panel para una cola corta:
+// 17 en el piso de 22 filas y 18 a 108×23 o más alto.
 func TestGuidedLocalPanelHeightPolicy(t *testing.T) {
 	for _, probe := range []struct{ width, height, want int }{
 		{96, 22, 17},

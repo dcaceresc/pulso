@@ -9,8 +9,8 @@ import (
 
 // La escena local sigue el artboard de la etapa 2: contexto veraz y regla,
 // panel centrado de 96 columnas cuando cabe y escena sin marco por debajo. El
-// interior mide 16 filas en el panel de 18 (borde superior, 16 filas y borde
-// inferior), el alto exacto del preset 108×23.
+// panel tiene 18 filas en el preset 108×23 y crece en ventanas más altas
+// solo cuando quedan pistas por mostrar.
 const (
 	guidedLocalPanelWidth = 96
 	guidedLocalPanelRows  = 18
@@ -51,7 +51,11 @@ func (m *playerModel) guidedLocalPlayerView(styles playerStyles) string {
 		panelRoom := max(3, room)
 		panelHeight := min(guidedLocalPanelRows, panelRoom)
 		inner := panelWidth - 2
-		body, cover := m.guidedLocalBody(styles, inner, panelHeight-2, true)
+		body, cover, hidden := m.guidedLocalBody(styles, inner, panelHeight-2, true)
+		if grown := min(panelRoom, panelHeight+hidden); grown > panelHeight {
+			panelHeight = grown
+			body, cover, _ = m.guidedLocalBody(styles, inner, panelHeight-2, true)
+		}
 		label := m.guidedLocalHeading(styles)
 		heading := "─ " + label + " "
 		top := styles.guided.rule.Render("┌─ ") + styles.label.Render(label) +
@@ -68,7 +72,7 @@ func (m *playerModel) guidedLocalPlayerView(styles playerStyles) string {
 		artTop = panelTop + 1 + cover
 		artColumn = coverSixelColumn + indent
 	} else {
-		body, cover := m.guidedLocalBody(styles, w, room, false)
+		body, cover, _ := m.guidedLocalBody(styles, w, room, false)
 		for i := 0; i < room; i++ {
 			appendRow(playerRowAt(body, i))
 		}
@@ -86,9 +90,8 @@ func (m *playerModel) guidedLocalPlayerView(styles playerStyles) string {
 }
 
 // guidedLocalBody compone el interior local con el orden del artboard. Devuelve
-// también la fila donde empieza la carátula, para que la imagen y el respaldo
-// compartan el mismo ancla aunque el contexto desplace la escena.
-func (m *playerModel) guidedLocalBody(styles playerStyles, width, room int, framed bool) ([]playerRow, int) {
+// la fila inicial de la carátula y cuántas pistas no caben en el panel.
+func (m *playerModel) guidedLocalBody(styles playerStyles, width, room int, framed bool) (rows []playerRow, cover, hidden int) {
 	notice := playerSentenceRows(m.statusRows(), max(1, width-guidedLocalMargin))
 	if len(notice) > 3 {
 		notice = notice[:3]
@@ -126,7 +129,8 @@ func (m *playerModel) guidedLocalBody(styles playerStyles, width, room int, fram
 			seps := min(3, slack)
 			slack -= seps
 			suffixBlank := len(notice) == 0 && slack > 0
-			return m.guidedLocalBuild(styles, width, framed, notice, note, tail, q, seps, suffixBlank, headerBlank)
+			rows, cover = m.guidedLocalBuild(styles, width, framed, notice, note, tail, q, seps, suffixBlank, headerBlank)
+			return rows, cover, queueRoom - q
 		}
 		switch {
 		case len(note) > 1:
@@ -136,7 +140,8 @@ func (m *playerModel) guidedLocalBody(styles playerStyles, width, room int, fram
 		case len(tail) > 1:
 			tail = tail[1:]
 		default:
-			return m.guidedLocalBuild(styles, width, framed, notice, note, tail, 1, 0, false, false)
+			rows, cover = m.guidedLocalBuild(styles, width, framed, notice, note, tail, 1, 0, false, false)
+			return rows, cover, queueRoom - 1
 		}
 	}
 }
