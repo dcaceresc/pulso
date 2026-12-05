@@ -68,7 +68,10 @@ func runSetup(stdout io.Writer) error {
 		Inspect: local.inspect,
 		Watch:   local.watchPairing,
 		Install: installManagedSoloist,
-		Start:   local.start,
+		// La ruta gestionada se muestra en la confirmación de instalación; el
+		// instalador sigue usando la misma función y sus mismos errores.
+		InstallTarget: managedSoloistPath,
+		Start:         local.start,
 		Authorize: func(ctx context.Context, clientID string, showURL func(string)) (ui.CatalogAPI, error) {
 			return authorizeSpotifyCatalog(ctx, clientID, openAndShow(showURL))
 		},

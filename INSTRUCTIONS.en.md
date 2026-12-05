@@ -37,7 +37,7 @@ A `go install` build does not update itself: rerun the command when the reposito
 Running `pulso` with no arguments shows a brief full-screen startup. It checks, in order:
 
 1. Whether Soloist is installed and answering on its local WebSocket.
-2. If missing, it offers Spotify's official build for your system. Nothing downloads without your `Y`.
+2. If missing, it explains why it needs Soloist, that the build is Spotify's official one, and the user-folder path where it will install it. Nothing downloads until you ask: the screen offers `Enter: download and install Soloist`, and `Y` still works; it installs the official build in that path, with no administrator rights and without modifying `PATH`. If the install fails, the screen keeps the reason and the `r: retry install` and `c: recheck` keys; `Enter` and `Y` do not repeat the download after a failure. The manual instructions and the official downloads link appear when they fit, never clipped.
 3. If Soloist is installed but stopped, it asks for the Soloist key to start it. When the key starts Soloist, it is stored automatically in the system store and reused on the next launches; if saving fails, the pairing screen says so and you will have to type it again next time.
 4. If a stored Spotify session is still valid, it goes straight to the player.
 

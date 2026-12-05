@@ -100,7 +100,7 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 		err   error
 		want  string
 	}{
-		{"install", SetupMissing, nil, "Install it now?"},
+		{"install", SetupMissing, nil, "Enter: download and install Soloist"},
 		{"key", SetupNeedsKey, nil, "Waiting for key"},
 		{"pairing", SetupAwaitPairing, nil, "Waiting for pairing"},
 		{"inspection error", SetupMissing, errors.New("fixture"), "Could not check Soloist"},

@@ -151,16 +151,18 @@ func TestSetupWelcomeAndConfirmation(t *testing.T) {
 	if cmd != nil || checks != 1 || installs != 0 {
 		t.Fatal("checking Soloist should not install it")
 	}
-	expectSetupView(t, model, "Soloist is not installed. Install it now?", "Y: install | Esc: quit")
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, setupRunes("yes"), {Type: tea.KeyRunes, Runes: []rune{'y'}, Paste: true}} {
+	expectSetupView(t, model, "Pulso needs Soloist", "Enter: download and install Soloist | Esc: quit")
+	expectSetupText(t, setupFlat(model.View()), "Pulso needs Soloist to play audio through the official Spotify client.",
+		"No administrator rights are needed and PATH is not modified.")
+	for _, key := range []tea.KeyMsg{setupRunes("n"), setupRunes("yes"), {Type: tea.KeyRunes, Runes: []rune{'y'}, Paste: true}} {
 		model, cmd = model.Update(key)
 		if cmd != nil || checks != 1 || installs != 0 {
-			t.Fatal("input other than the Y key should not install Soloist")
+			t.Fatal("input other than the install action should not install Soloist")
 		}
-		expectSetupView(t, model, "Soloist is not installed. Install it now?", "Y: install | Esc: quit")
+		expectSetupView(t, model, "Pulso needs Soloist", "Enter: download and install Soloist | Esc: quit")
 	}
 	model, cmd = model.Update(setupRunes("y"))
-	expectSetupView(t, model, "Installing Soloist...", "Esc: quit")
+	expectSetupView(t, model, "Installing Soloist", "Esc: quit")
 	if installs != 0 {
 		t.Fatal("install should run via the returned command")
 	}
@@ -454,7 +456,7 @@ func TestSetupInstallFailureActions(t *testing.T) {
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 			model, _ = runSetupCmd(t, model, model.Init())
 			model, cmd := model.Update(setupRunes("Y"))
-			expectSetupText(t, model.View(), "Working", "Installing Soloist...")
+			expectSetupText(t, model.View(), "Working", "Installing Soloist")
 			if strings.Contains(model.View(), "retry install") || installs != 0 {
 				t.Fatal("installing should not show retry or run synchronously")
 			}
@@ -466,7 +468,7 @@ func TestSetupInstallFailureActions(t *testing.T) {
 				model, _ = model.Update(tea.WindowSizeMsg{Width: width, Height: 30})
 				view := model.View()
 				expectSetupBounds(t, view, width, 30)
-				expectSetupText(t, view, "Retry needed", tc.reason, "Install Soloist manually", "on your PATH", "Y: retry install", "Enter: recheck", "Esc: quit")
+				expectSetupText(t, view, "Installation failed", "Retry needed", tc.reason, "Install Soloist manually", "on your PATH", "r: retry install", "c: recheck", "Esc: quit")
 				if strings.Contains(view, "raw install details") || strings.Contains(view, "Working") {
 					t.Fatal("failure view exposed a raw error or still showed working")
 				}
@@ -476,16 +478,16 @@ func TestSetupInstallFailureActions(t *testing.T) {
 				}
 				t.Logf("\n%s", view)
 			}
-			model, cmd = model.Update(setupRunes("Y"))
-			expectSetupText(t, model.View(), "Working", "Installing Soloist...")
+			model, cmd = model.Update(setupRunes("r"))
+			expectSetupText(t, model.View(), "Working", "Installing Soloist")
 			model, _ = runSetupCmd(t, model, cmd)
-			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			if checks != 1 || installs != 2 {
-				t.Fatal("Enter should schedule a check, not another install")
+			model, cmd = model.Update(setupRunes("c"))
+			if cmd == nil || installs != 2 {
+				t.Fatal("c should schedule a check, not another install")
 			}
-			model, cmd = runSetupCmd(t, model, cmd)
-			if cmd != nil || checks != 2 || installs != 2 {
-				t.Fatal("manual install recheck should inspect exactly once")
+			model, _ = runSetupCmd(t, model, cmd)
+			if checks != 2 || installs != 2 {
+				t.Fatal("secondary recheck should inspect exactly once")
 			}
 			expectSetupText(t, model.View(), "Key:", "Enter: start")
 		})
@@ -859,14 +861,14 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 				Install: func(context.Context) error { return tc.err },
 			}, preferences{Language: "es", Theme: "dark"}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
-			expectSetupText(t, model.View(), "Soloist no está instalado. ¿Quieres instalarlo ahora?", "Y: instalar | Esc: salir")
+			expectSetupText(t, setupFlat(model.View()), "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.", "Enter: descargar e instalar Soloist | Esc: salir")
 			model, cmd := model.Update(setupRunes("Y"))
-			expectSetupText(t, model.View(), "Instalando Soloist...")
+			expectSetupText(t, model.View(), "Instalando Soloist")
 			model, cmd = runSetupCmd(t, model, cmd)
 			if cmd != nil || strings.Contains(model.View(), "raw install details") {
 				t.Fatal("install failure scheduled work or exposed the raw error")
 			}
-			expectSetupText(t, model.View(), "Instala Soloist manualmente", tc.reason, "Y: reintentar instalación", "Enter: volver a comprobar")
+			expectSetupText(t, model.View(), "La instalación falló", "Instala Soloist manualmente", tc.reason, "r: reintentar instalación", "c: volver a comprobar")
 			for _, size := range []tea.WindowSizeMsg{{Width: 100, Height: 30}, {Width: 40, Height: 16}, {Width: 25, Height: 12}, {Width: 5, Height: 3}, {Width: 1, Height: 1}} {
 				model, _ = model.Update(size)
 				view := model.View()
@@ -875,7 +877,7 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 					t.Fatalf("render split a UTF-8 character at %dx%d", size.Width, size.Height)
 				}
 				if size.Width == 100 {
-					expectSetupText(t, view, "ACCIÓN", "PROGRESO", "ESTADO", "F2: idioma (Español)", "F3: tema (Oscuro)")
+					expectSetupText(t, view, "La instalación falló", "ESTADO", "F2: idioma (Español)", "F3: tema (Oscuro)")
 				}
 			}
 		})
