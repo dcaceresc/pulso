@@ -35,8 +35,11 @@ const (
 	playerWideWidth   = 100 // La caja del reproductor usa su banda alta desde este ancho.
 	playerNarrowWidth = 60  // Below this the table and bar keep only their essential columns.
 	playerShortTable  = 20  // Below this the table keeps only its title column.
-	playerSwitcherKey = 40  // Below this the library switcher uses the short key label.
-	playerMinBodyRoom = 4   // Content wins over separator rules in short windows.
+	// En el preset de tres columnas la tabla es más estrecha que la ventana:
+	// conserva artista y duración desde aquí, adaptando el ancho de sus celdas.
+	playerSplitTable  = 48
+	playerSwitcherKey = 40 // Below this the library switcher uses the short key label.
+	playerMinBodyRoom = 4  // Content wins over separator rules in short windows.
 	playerSeekStepMS  = 10_000
 	playerTickEvery   = time.Second
 	// playerFlashFor es lo que duran los avisos y destacados que se apagan solos.
@@ -68,6 +71,12 @@ const (
 	// La banda mínima conserva la tabla cuando el cuerpo tiene la fila de
 	// contexto, el encabezado de la tabla y su regla.
 	playerMinimumTableBody = 3
+	// El preset panorámico del artboard mide 108 columnas: desde ahí la banda
+	// compacta vuelve a componer biblioteca, tabla y cola en columnas cuando
+	// hay catálogo. El estrecho empieza a las 22 filas y termina antes de la
+	// banda media, que ya tiene su propia escalera.
+	playerSplitWideWidth    = 108
+	playerSplitNarrowHeight = 22
 )
 
 // Las zonas con cajas: la biblioteca y la cola tienen ancho fijo y la tabla se
@@ -78,6 +87,11 @@ const (
 	playerQueueZone    = 30 // Ancho de la caja A CONTINUACIÓN.
 	playerZoneGap      = 1  // Columna de separación entre dos cajas.
 	playerZoneMinTable = 4  // Por debajo de este ancho la composición no cabe.
+	// El preset panorámico reparte el ancho como el artboard: biblioteca y cola
+	// ceden dos y cinco columnas para que la tabla conserve título, artista y
+	// duración sin recortar los nombres de las pistas del fixture.
+	playerSplitLibraryZone = 22
+	playerSplitQueueZone   = 25
 )
 
 // La caja del reproductor ocupa el borde inferior: su línea superior lleva el
@@ -1972,6 +1986,22 @@ func playerBand(width, height int) int {
 	return playerBandMinimum
 }
 
+// playerGuidedNarrow es el preset estrecho del artboard: el ancho de una tabla
+// completa y las alturas inmediatamente anteriores a la banda media. La
+// composición vertical usa todo el ancho, así que no depende del catálogo.
+func playerGuidedNarrow(width, height int) bool {
+	return width >= playerNarrowWidth && width < playerCompactWidth &&
+		height >= playerSplitNarrowHeight && height < playerMediumHeight
+}
+
+// playerGuidedWide es la composición de tres columnas del preset panorámico:
+// desde 108 columnas y 22 filas, dentro de la banda compacta, el cuerpo con
+// catálogo recupera la biblioteca, la tabla y la cola.
+func playerGuidedWide(width, height int) bool {
+	return width >= playerSplitWideWidth && height >= playerSplitNarrowHeight &&
+		playerBand(width, height) == playerBandCompact
+}
+
 // playerBodyMinimum son las filas que la composición necesita para leerse: la
 // tabla conserva encabezado y una pista, o el cuerpo deja de pedir reglas. La
 // banda mínima pide solo su fila de contexto: la tabla entra después, cuando
@@ -2018,6 +2048,12 @@ func (m *playerModel) View() string {
 	// Las frases de estado que no caben en su caja ocupan filas reservadas a
 	// todo el ancho, directamente sobre el reproductor.
 	overflow := playerSentenceRows(m.playerOverflowRows(styles), width)
+	// El preset estrecho deja el resumen de cola después de la caja, como el
+	// artboard: es la única fila que sigue al reproductor antes del aviso.
+	var summary []playerRow
+	if m.guidedNarrow() {
+		summary = m.queueSummaryRows(width, styles)
+	}
 	// El reparto cede en este orden: la caja del reproductor, la fila de
 	// contexto, las frases de estado y las filas de la tabla. Las reglas también
 	// ceden antes que el cuerpo mínimo. Sin pie, sus filas vuelven a la tabla.
@@ -2026,14 +2062,14 @@ func (m *playerModel) View() string {
 		rules++
 	}
 	rules++ // La regla del encabezado cede después de la del aviso.
-	room := height - 2 - len(play) - len(status) - len(overflow) - rules
+	room := height - 2 - len(play) - len(status) - len(overflow) - len(summary) - rules
 	for room < playerBodyMinimum(band) && (rules > 0 || len(status) > 0) {
 		if rules > 0 {
 			rules--
 		} else {
 			status = status[:len(status)-1]
 		}
-		room = height - 2 - len(play) - len(status) - len(overflow) - rules
+		room = height - 2 - len(play) - len(status) - len(overflow) - len(summary) - rules
 	}
 	// En la banda mínima la tabla entra antes que el aviso de la sesión: si sus
 	// filas dejan la tabla sin encabezado, el aviso cede. Si tampoco así alcanza
@@ -2044,7 +2080,7 @@ func (m *playerModel) View() string {
 	}
 	for band == playerBandMinimum && room < playerMinimumTableBody && len(status) > noticeRows {
 		status = status[:len(status)-1]
-		room = height - 2 - len(play) - len(status) - len(overflow) - rules
+		room = height - 2 - len(play) - len(status) - len(overflow) - len(summary) - rules
 	}
 	room = max(0, room)
 	body, _ := m.bodyRows(width, styles, room)
@@ -2070,7 +2106,7 @@ func (m *playerModel) View() string {
 	// El hueco que dejó el pie retirado se dibuja en blanco sobre la caja y
 	// debajo de la frase promovida: el marco llena la ventana y el reproductor
 	// sigue al pie, sin separar la frase de la caja.
-	tail := len(play) + len(status) + len(overflow)
+	tail := len(play) + len(status) + len(overflow) + len(summary)
 	if rules >= 2 && len(status) > 0 {
 		tail++
 	}
@@ -2086,6 +2122,9 @@ func (m *playerModel) View() string {
 	rows = append(rows, play...)
 	if rules >= 2 && len(status) > 0 {
 		rows = append(rows, rule)
+	}
+	for _, row := range summary {
+		rows = append(rows, playerRenderRow(row, width))
 	}
 	for _, row := range status {
 		rows = append(rows, playerRenderRow(row, width))
@@ -2198,12 +2237,15 @@ func playerBoxHeight(width, height int) int {
 
 // playerArtSlot es la única regla de la ranura de la carátula: dibujarla y
 // pedirla usan la misma, así una ventana estrecha no descarga una imagen que
-// nunca podría pintar. La banda resuelta decide: las bandas amplia y media
-// gastan la carátula grande de catorce por siete celdas y la compacta la pequeña
-// de siete por cuatro; la banda mínima y la insuficiente no gastan ninguna,
-// por muchas filas que una ventana baja deje a la caja. La ranura vacía es la
-// de una caja sin carátula.
+// nunca podría pintar. El preset estrecho reutiliza la ranura compacta; fuera
+// de él, la banda resuelta decide: las bandas amplia y media gastan la carátula
+// grande de doce por seis celdas y la compacta la pequeña de siete por cuatro;
+// la banda mínima y la insuficiente no gastan ninguna, por muchas filas que una
+// ventana baja deje a la caja. La ranura vacía es la de una caja sin carátula.
 func playerArtSlot(width, height int) artSlot {
+	if playerGuidedNarrow(width, height) {
+		return playerArtCompact
+	}
 	switch playerBand(width, height) {
 	case playerBandWide, playerBandMedium:
 		return playerArtWide
@@ -2712,9 +2754,13 @@ func (m *playerModel) bodyRows(width int, styles playerStyles, room int) ([]play
 	if room <= 0 || width <= 0 {
 		return nil, nil
 	}
+	if zones, queue := m.zoneComposition(); zones {
+		return m.zoneRows(width, styles, room, queue)
+	}
+	if m.guidedNarrow() {
+		return m.guidedNarrowRows(width, styles, room), nil
+	}
 	switch playerBand(width, m.height) {
-	case playerBandWide, playerBandMedium:
-		return m.zoneRows(width, styles, room, playerBand(width, m.height) == playerBandWide)
 	case playerBandCompact:
 		return m.stackedRows(width, styles, room), nil
 	}
@@ -2725,6 +2771,49 @@ func (m *playerModel) bodyRows(width int, styles playerStyles, room int) ([]play
 		return rows, nil
 	}
 	return append(rows, m.tableZoneRows(width, styles, room-1)...), nil
+}
+
+// zoneComposition es la única decisión de las composiciones con cajas: la
+// banda amplia y la media las usan desde siempre y el preset panorámico las
+// recupera dentro de la banda compacta cuando el catálogo está activo. La cola
+// es una columna en la banda amplia y en el preset; en la media se abre con
+// `c` en la tabla.
+func (m *playerModel) zoneComposition() (zones, queue bool) {
+	if m.guidedZones() {
+		return true, true
+	}
+	switch playerBand(m.width, m.height) {
+	case playerBandWide:
+		return true, true
+	case playerBandMedium:
+		return true, false
+	}
+	return false, false
+}
+
+// guidedZones recupera las tres columnas solo cuando hay un catálogo real que
+// llena la biblioteca y la cola; sin él, el cuerpo ocupa todo el ancho.
+func (m *playerModel) guidedZones() bool {
+	return playerGuidedWide(m.width, m.height) && m.library != nil && m.library.source != nil
+}
+
+// guidedNarrow es la composición vertical del preset estrecho; no depende del
+// catálogo, porque el contexto y la lista usan el ancho completo en ambos
+// caminos.
+func (m *playerModel) guidedNarrow() bool {
+	return playerGuidedNarrow(m.width, m.height)
+}
+
+// zoneWidths reparte el ancho de la composición que se está dibujando: el
+// preset panorámico usa el reparto del artboard y las demás cajas conservan su
+// ancho de siempre.
+func (m *playerModel) zoneWidths(queue bool) (library, table, upcoming int) {
+	if queue && m.guidedZones() {
+		library, upcoming = playerSplitLibraryZone, playerSplitQueueZone
+		table = m.width - library - upcoming - 2*playerZoneGap
+		return library, table, upcoming
+	}
+	return playerZoneWidths(m.width, queue)
 }
 
 // playerZoneWidths reparte el ancho de la banda entre las cajas: la biblioteca
@@ -2741,18 +2830,25 @@ func playerZoneWidths(width int, queue bool) (library, table, upcoming int) {
 	return library, table, upcoming
 }
 
-// zoneRows es la composición de cajas de las bandas amplia y media: la
-// biblioteca a la izquierda, la tabla flexible y, solo en la banda amplia, la
-// cola con su bloque de contexto. Las tres cajas comparten alto y cada fila
-// mide exactamente width, así que solo la tabla cede filas. Devuelve además las
-// frases de estado que no caben en su caja y se dibujan a todo el ancho.
+// zoneRows es la composición de cajas de las bandas amplia y media y del
+// preset panorámico: la biblioteca a la izquierda, la tabla flexible y, cuando
+// la composición la pide, la cola con su bloque de contexto. Las tres cajas
+// comparten alto y cada fila mide exactamente width, así que solo la tabla cede
+// filas. Devuelve además las frases de estado que no caben en su caja y se
+// dibujan a todo el ancho.
 func (m *playerModel) zoneRows(width int, styles playerStyles, room int, queue bool) ([]playerRow, []playerRow) {
-	libraryWidth, tableWidth, queueWidth := playerZoneWidths(width, queue)
+	libraryWidth, tableWidth, queueWidth := m.zoneWidths(queue)
 	if room < 2 || tableWidth < playerZoneMinTable {
 		return nil, nil
 	}
 	libraryInterior := libraryWidth - 2
-	libraryContent, overflow := playerZoneState(m.libraryRows(styles, libraryInterior), libraryInterior)
+	libraryRows := m.libraryRows(styles, libraryInterior)
+	if m.guidedZones() {
+		// La caja del preset es más baja que una biblioteca larga: el recorte
+		// conserva la fila seleccionada, que es la que Enter abre.
+		libraryRows = playerLibraryViewport(libraryRows, m.library.sidebarSelected, room-2)
+	}
+	libraryContent, overflow := playerZoneState(libraryRows, libraryInterior)
 	tableInterior := tableWidth - 2
 	tableContent, sentences := playerZoneState(m.tableZoneRows(tableInterior, styles, room-2), tableInterior)
 	library := playerZoneRows(libraryWidth, room, m.text("LIBRARY", "BIBLIOTECA"),
@@ -2774,6 +2870,20 @@ func (m *playerModel) zoneRows(width int, styles playerStyles, room int, queue b
 		rows = append(rows, playerRow{text: line})
 	}
 	return rows, append(overflow, sentences...)
+}
+
+// playerLibraryViewport recorta la lista de listas a las filas visibles y
+// mantiene dentro la fila seleccionada. Sin recorte devuelve las filas tal
+// cual, así una lista que cabe no cambia de sitio ni de tamaño.
+func playerLibraryViewport(rows []playerRow, selected, room int) []playerRow {
+	if room <= 0 {
+		return nil
+	}
+	if len(rows) <= room {
+		return rows
+	}
+	start := min(max(0, selected-room+1), len(rows)-room)
+	return rows[start : start+room]
 }
 
 // playerZoneState separa las frases de estado de una zona: las que caben se
@@ -2810,11 +2920,11 @@ func playerStateMark(text string) string {
 // playerOverflowRows son las frases de estado que no caben en su caja. Se
 // calculan antes del reparto porque su fila a todo el ancho va reservada.
 func (m *playerModel) playerOverflowRows(styles playerStyles) []playerRow {
-	band := playerBand(m.width, m.height)
-	if band != playerBandWide && band != playerBandMedium {
+	zones, queue := m.zoneComposition()
+	if !zones {
 		return nil
 	}
-	library, table, _ := playerZoneWidths(m.width, band == playerBandWide)
+	library, table, _ := m.zoneWidths(queue)
 	libraryInterior, tableInterior := library-2, table-2
 	_, overflow := playerZoneState(m.libraryRows(styles, libraryInterior), libraryInterior)
 	_, sentences := playerZoneState(m.tableRows(tableInterior, styles, 0), tableInterior)
@@ -2960,6 +3070,67 @@ func (m *playerModel) stackedRows(width int, styles playerStyles, room int) []pl
 	return append(rows, m.mainRows(width, styles, max(1, room-1))...)
 }
 
+// guidedNarrowRows compone el preset estrecho: el contexto de la biblioteca,
+// la tabla a todo el ancho y la cola real resumida en una sola línea. La tabla
+// conserva el foco y el desplazamiento de siempre; la fila de contexto toma el
+// acento cuando la biblioteca tiene el foco, para que la zona siga siendo
+// visible sin una caja que la enmarque.
+func (m *playerModel) guidedNarrowRows(width int, styles playerStyles, room int) []playerRow {
+	if width <= 0 || room <= 0 {
+		return nil
+	}
+	contextStyle := styles.label
+	marker, contextWidth := "", width
+	if m.focus == playerFocusSidebar {
+		// El foco no depende solo del color: la fila de contexto lo muestra con
+		// un marcador, como el cursor de la biblioteca en su caja. El marcador
+		// reserva su ancho antes de repartir el texto, así la ayuda de la tecla
+		// no se recorta al añadirlo.
+		marker = "> "
+		contextWidth = max(0, width-lipgloss.Width(marker))
+		contextStyle = styles.accent
+	}
+	text := marker + m.librarySwitcher(contextWidth)
+	rows := []playerRow{{text: text, style: contextStyle}}
+	if room == 1 {
+		return rows
+	}
+	return append(rows, m.mainRows(width, styles, room-1)...)
+}
+
+// queueSummaryRows es la línea de cola del preset estrecho: usa la cola real de
+// Soloist, con la misma frase de estado que la tabla cuando está vacía o no
+// disponible, y no inventa filas ni carátulas.
+func (m *playerModel) queueSummaryRows(width int, styles playerStyles) []playerRow {
+	if width <= 0 {
+		return nil
+	}
+	label := m.text("QUEUE", "COLA")
+	if state, ok := m.queueStateRow(styles); ok {
+		return []playerRow{{text: label + "  " + state.text, style: styles.muted}}
+	}
+	titles := make([]string, 0, 2)
+	total := 0
+	for _, track := range m.state.Queue {
+		title := playerText(track.Title)
+		if title == "" {
+			continue
+		}
+		total++
+		if len(titles) < 2 {
+			titles = append(titles, title)
+		}
+	}
+	if len(titles) == 0 {
+		return nil
+	}
+	text := label + "  " + strings.Join(titles, " · ")
+	if extra := total - len(titles); extra > 0 {
+		text += fmt.Sprintf(m.text(" · +%d more", " · +%d más"), extra)
+	}
+	return []playerRow{{text: text, style: styles.muted}}
+}
+
 func playerCell(row playerRow, width int) string {
 	if width <= 0 {
 		return ""
@@ -3000,9 +3171,9 @@ func (m *playerModel) librarySwitcher(width int) string {
 
 // sidebarRows lista una barra lateral que ninguna banda dibuja ya: solo la usan
 // las pruebas, como fuente del título, de las filas de listas y de las filas de
-// estado. La banda compacta no la usa: dibuja su selector con librarySwitcher, y
-// libraryRows alimenta únicamente la caja de biblioteca de las bandas amplia y
-// media.
+// estado. La banda compacta y el preset estrecho no la usan: dibujan su selector
+// con librarySwitcher, y libraryRows alimenta únicamente la caja de biblioteca de
+// las bandas amplia y media y del preset panorámico.
 func (m *playerModel) sidebarRows(styles playerStyles, width int) []playerRow {
 	rows := []playerRow{{text: m.text("LIBRARY", "BIBLIOTECA"), style: styles.label}}
 	return append(rows, m.libraryRows(styles, width)...)
@@ -3154,6 +3325,10 @@ func (m *playerModel) tableColumns(width int) []playerColumn {
 	title, artist := m.text("Title", "Título"), m.text("Artist", "Artista")
 	duration, short := m.text("Duration", "Duración"), m.text("Dur.", "Dur.")
 	durationWidth, shortWidth := lipgloss.Width(duration), lipgloss.Width(short)
+	narrow := playerNarrowWidth
+	if m.guidedZones() {
+		narrow = playerSplitTable
+	}
 	switch {
 	case width < 12:
 		return []playerColumn{{kind: playerColumnTitle, label: title, width: width}}
@@ -3162,7 +3337,7 @@ func (m *playerModel) tableColumns(width int) []playerColumn {
 			{kind: playerColumnNumber, label: "#", width: 2},
 			{kind: playerColumnTitle, label: title, width: width - 3},
 		}
-	case width < playerNarrowWidth:
+	case width < narrow:
 		return []playerColumn{
 			{kind: playerColumnNumber, label: "#", width: 2},
 			{kind: playerColumnTitle, label: title, width: width - 4 - shortWidth},
