@@ -63,11 +63,11 @@ func assistantLineIndex(t *testing.T, view, needle string) int {
 	return -1
 }
 
-// assistantNoChecklist comprueba que la etapa no volvió a la lista lateral que
-// T2 reemplaza por el encabezado de la tarea.
+// assistantNoChecklist comprueba que la etapa no volvió a la lista antigua de
+// casillas: el reparto guiado usa un navegador de marcadores y una tarea.
 func assistantNoChecklist(t *testing.T, view string) {
 	t.Helper()
-	for _, banned := range []string{"│", "[>]", "[ ]", "PROGRESS", "PROGRESO"} {
+	for _, banned := range []string{"[>]", "[ ]", "PROGRESS", "PROGRESO"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("one-column assistant rendered %q:\n%s", banned, view)
 		}
@@ -76,11 +76,11 @@ func assistantNoChecklist(t *testing.T, view string) {
 
 func TestSetupAssistantKeyStepOneColumn(t *testing.T) {
 	for _, tc := range []struct {
-		name, language, title, heading, status, help, prompt, hints string
+		name, language, orientation, heading, status, help, prompt, hints string
 	}{
-		{"english", "en", "Welcome to Pulso", "Soloist key", "Waiting for key",
+		{"english", "en", "Required 1/3 · now: Key", "Soloist key", "Waiting for key",
 			"Soloist is installed. To create your Soloist key:", "Key: ******", "Enter: start | Esc: quit"},
-		{"spanish", "es", "Bienvenido a Pulso", "Clave de Soloist", "Esperando la clave",
+		{"spanish", "es", "Requerido 1/3 · ahora: Clave", "Clave de Soloist", "Esperando la clave",
 			"Soloist está instalado. Para crear tu clave de Soloist:", "Clave: ******", "Enter: iniciar | Esc: salir"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,7 +93,22 @@ func TestSetupAssistantKeyStepOneColumn(t *testing.T) {
 				if !utf8.ValidString(view) {
 					t.Fatalf("render split a UTF-8 character at %dx%d:\n%s", size.width, size.height, view)
 				}
-				expectSetupText(t, view, tc.title, tc.heading, tc.status, tc.prompt, tc.hints, "Esc:")
+				if size.width >= 60 && size.height >= 22 {
+					expectSetupText(t, view, tc.orientation)
+					if strings.Contains(view, "Welcome to Pulso") || strings.Contains(view, "[ SETUP ]") {
+						t.Fatalf("narrow setup duplicated the orientation:\n%s", view)
+					}
+				} else {
+					title := "Welcome to Pulso"
+					if tc.language == "es" {
+						title = "Bienvenido a Pulso"
+					}
+					expectSetupText(t, view, title)
+					if size.width >= 25 && size.height >= 12 {
+						expectSetupText(t, view, "[ SETUP ]")
+					}
+				}
+				expectSetupText(t, view, tc.heading, tc.status, tc.prompt, tc.hints, "Esc:")
 				if size.width >= 40 {
 					expectSetupText(t, setupFlat(view), tc.help)
 				}
@@ -299,7 +314,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 		view := model.View()
 		expectSetupBounds(t, view, 100, 30)
-		expectSetupText(t, view, "Soloist key", "Waiting for key", "Key:")
+		expectSetupText(t, view, "Soloist key", "Waiting for key", "Key:", "REQUIRED", "│")
 		assistantNoChecklist(t, view)
 		t.Logf("\n%s", view)
 	})
@@ -313,7 +328,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 		view := model.View()
 		expectSetupBounds(t, view, 100, 30)
-		expectSetupText(t, view, "Pair with Spotify", "Waiting for pairing", "d: diagnostics")
+		expectSetupText(t, view, "Pair with Spotify", "Waiting for pairing", "d: diagnostics", "REQUIRED", "│")
 		assistantNoChecklist(t, view)
 		t.Logf("\n%s", view)
 	})
@@ -338,7 +353,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 		view := model.View()
 		expectSetupBounds(t, view, 100, 30)
-		expectSetupText(t, view, "Pair with Spotify", "Soloist stopped. Start it again, then press Enter to recheck.", "Enter: recheck")
+		expectSetupText(t, view, "Pair with Spotify", "Soloist stopped. Start it again, then press Enter to recheck.", "Enter: recheck", "REQUIRED", "│")
 		assistantNoChecklist(t, view)
 		t.Logf("\n%s", view)
 	})
@@ -353,7 +368,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 		view := model.View()
 		expectSetupBounds(t, view, 100, 30)
-		expectSetupText(t, view, "Pairing diagnosis", "CAUSE", "COMMANDS", "a: apply rules")
+		expectSetupText(t, view, "Pairing diagnosis", "CAUSE", "COMMANDS", "a: apply rules", "REQUIRED", "│")
 		assistantNoChecklist(t, view)
 		t.Logf("\n%s", view)
 	})
@@ -363,10 +378,10 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 // deja una pantalla de comprobación con su estado y su salida, no solo la marca.
 func TestSetupPairingRecheckShowsWorkingState(t *testing.T) {
 	for _, tc := range []struct {
-		language, heading, checking, working, quit string
+		language, orientation, heading, checking, working, quit string
 	}{
-		{"en", "Pair with Spotify", "Checking Soloist...", "Working", "Esc: quit"},
-		{"es", "Emparejar con Spotify", "Comprobando Soloist...", "Trabajando", "Esc: salir"},
+		{"en", "Required 2/3 · checking", "Pair with Spotify", "Checking Soloist...", "Working", "Esc: quit"},
+		{"es", "Requerido 2/3 · comprobando", "Emparejar con Spotify", "Comprobando Soloist...", "Trabajando", "Esc: salir"},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
 			model := NewSetupModelWithPreferences(t.Context(), assistantPairingService(nil), preferences{Language: tc.language}, nil)
@@ -375,7 +390,10 @@ func TestSetupPairingRecheckShowsWorkingState(t *testing.T) {
 			model, _ = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, view, "[ SETUP ]", tc.heading, tc.checking, tc.working, tc.quit)
+			expectSetupText(t, view, tc.orientation, tc.heading, tc.checking, tc.working, tc.quit)
+			if strings.Contains(view, "[ SETUP ]") {
+				t.Fatalf("narrow setup duplicated the orientation:\n%s", view)
+			}
 			assistantNoChecklist(t, view)
 			t.Logf("\n%s", view)
 		})

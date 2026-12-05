@@ -29,7 +29,12 @@ func expectSetupView(t *testing.T, model tea.Model, body, hints string) {
 	t.Helper()
 	got := model.View()
 	expectSetupBounds(t, got, 80, 24)
-	expectSetupText(t, got, "Welcome to Pulso", hints)
+	expectSetupText(t, got, "Required ", hints)
+	for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]"} {
+		if strings.Contains(got, banned) {
+			t.Fatalf("narrow setup duplicated the orientation with %q:\n%s", banned, got)
+		}
+	}
 	for _, line := range strings.Split(body, "\n") {
 		if strings.HasPrefix(line, "Key: ") {
 			found := false
@@ -413,13 +418,35 @@ func TestSetupResponsiveWorkspace(t *testing.T) {
 			}
 			view := model.View()
 			expectSetupBounds(t, view, tc.width, tc.height)
-			expectSetupText(t, view, "Welcome to Pulso", "Soloist key", "Key:", "****", "Enter: start", "Esc: quit")
+			expectSetupText(t, view, "Soloist key", "Key:", "****", "Enter: start", "Esc: quit")
 			assistantNoChecklist(t, view)
+			split := tc.width >= setupSplitMinWidth && tc.height >= setupSplitMinHeight
+			narrow := !split && tc.width >= setupNarrowMinWidth && tc.height >= setupNarrowMinHeight
+			switch {
+			case split:
+				expectSetupText(t, view, "REQUIRED", "│")
+				if strings.Contains(view, "Welcome to Pulso") || strings.Contains(view, "[ SETUP ]") {
+					t.Fatalf("split view duplicated the orientation:\n%s", view)
+				}
+			case narrow:
+				expectSetupText(t, view, "Required 1/3 · now: Key")
+				for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]", "│"} {
+					if strings.Contains(view, banned) {
+						t.Fatalf("narrow view kept %q:\n%s", banned, view)
+					}
+				}
+			default:
+				expectSetupText(t, view, "Welcome to Pulso", "STATUS", "Waiting for key")
+				if tc.width >= 25 && tc.height >= 12 {
+					expectSetupText(t, view, "[ SETUP ]")
+				}
+			}
 			if tc.help {
-				expectSetupText(t, setupFlat(view), "Soloist is installed. To create your Soloist key:")
-				expectSetupText(t, view, "[ SETUP ]", "STATUS", "Waiting for key")
-			} else {
-				expectSetupText(t, view, "STATUS", "Waiting for key")
+				flat := setupFlat(view)
+				if split {
+					flat = setupGuidedFlat(view)
+				}
+				expectSetupText(t, flat, "Soloist is installed. To create your Soloist key:")
 			}
 			if strings.Contains(view, "qq") {
 				t.Fatal("resizing exposed the key")
@@ -473,7 +500,7 @@ func TestSetupInstallFailureActions(t *testing.T) {
 					t.Fatal("failure view exposed a raw error or still showed working")
 				}
 				// Long links may be wrapped, but must retain the full address.
-				if !strings.Contains(strings.Join(strings.Fields(view), ""), soloist.DownloadsURL) {
+				if !strings.Contains(setupTaskText(view), soloist.DownloadsURL) {
 					t.Errorf("view missing official downloads link: %s", view)
 				}
 				t.Logf("\n%s", view)
@@ -549,7 +576,7 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("language shortcut scheduled setup work")
 	}
-	expectSetupText(t, model.View(), "Welcome to Pulso", "Key: "+mask, "Enter: start | Esc: quit", "F2: language (English)")
+	expectSetupText(t, model.View(), "Required 1/3 · now: Key", "Key: "+mask, "Enter: start | Esc: quit", "F2: language (English)")
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF2})
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	expectSetupText(t, model.View(), "Iniciando Soloist...")
@@ -835,10 +862,14 @@ func TestSetupThemeCyclesAndPersists(t *testing.T) {
 		expectSetupBounds(t, view, 100, 30)
 		expectSetupText(t, view, "Soloist is ready.", "F2: language (English)", "F3: theme ("+theme.label+")")
 		p := preferences{Theme: theme.value}.Palette()
-		wantBanner := lipgloss.NewStyle().Bold(true).Foreground(p.AccentText).Background(p.Accent).Width(100).Render(" Welcome to Pulso")
+		focus := lipgloss.NewStyle().Bold(true)
+		if theme.value != "standard" {
+			focus = focus.Foreground(p.Accent)
+		}
+		wantNav := focus.Render("SETUP")
 		banner, _, _ := strings.Cut(view, "\n")
-		if banner != wantBanner || banner == previousBanner {
-			t.Fatalf("banner did not use the %s palette: %q", theme.value, banner)
+		if !strings.HasPrefix(banner, wantNav) || banner == previousBanner {
+			t.Fatalf("navigator did not use the %s palette: %q", theme.value, banner)
 		}
 		previousBanner = banner
 		if (theme.value == "dark") != strings.Contains(view, "Could not save preferences.") || strings.Contains(view, "raw save error") {

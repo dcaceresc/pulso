@@ -400,7 +400,11 @@ func expectCatalogExactLink(t *testing.T, view, want string) {
 	for i := range lines {
 		joined := ""
 		for j := i; j < len(lines); j++ {
-			piece := strings.TrimPrefix(lines[j], " ")
+			piece := lines[j]
+			if index := strings.Index(piece, "│ "); index >= 0 {
+				piece = piece[index+len("│ "):]
+			}
+			piece = strings.TrimSpace(piece)
 			if joined == "" && !strings.HasPrefix(piece, "https://") {
 				break
 			}
@@ -451,7 +455,11 @@ func TestSetupCatalogLongApprovalLink(t *testing.T) {
 			view := model.View()
 			t.Logf("%s 100x30:\n%s", tc.language, view)
 			expectSetupBounds(t, view, 100, 30)
-			expectSetupText(t, setupFlat(view), tc.guidance, tc.wrapped)
+			flat := setupFlat(view)
+			if strings.Contains(view, "│") {
+				flat = setupGuidedFlat(view)
+			}
+			expectSetupText(t, flat, tc.guidance, tc.wrapped)
 			expectCatalogExactLink(t, view, link)
 		})
 	}

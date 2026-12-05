@@ -108,7 +108,10 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := NewSetupModel(context.Background(), SetupService{Inspect: func(context.Context) (SetupState, error) { return tc.state, tc.err }})
 			model, _ = runSetupCmd(t, model, model.Init())
-			expectSetupText(t, model.View(), "[ SETUP ]", tc.want)
+			expectSetupText(t, model.View(), "Required ", tc.want)
+			if strings.Contains(model.View(), "[ SETUP ]") || strings.Contains(model.View(), "Welcome to Pulso") {
+				t.Fatalf("narrow startup duplicated the orientation:\n%s", model.View())
+			}
 		})
 	}
 }

@@ -1283,6 +1283,11 @@ func (m *setupModel) View() string {
 	if m.entering && entryPhase(m.phase) {
 		return m.startupView()
 	}
+	// Con espacio suficiente, el navegador de 27 columnas y la tarea comparten
+	// el cuerpo; en el preset estrecho los sustituye una línea de orientación.
+	if m.setupLayout() != setupLayoutTiny {
+		return m.guidedView()
+	}
 	// La instalación usa una sola columna y no cambia el resto del asistente (S1).
 	if installPhase(m.phase) {
 		return m.installView()

@@ -300,6 +300,10 @@ func (m *setupModel) applyPreviewVisible() bool {
 	if !m.diagnosisApplicable() || m.applying {
 		return false
 	}
+	// El reparto guiado mide con el ancho y el alto reales de la tarea (S3).
+	if m.setupLayout() != setupLayoutTiny {
+		return m.guidedApplyPreviewVisible()
+	}
 	width, indent := m.assistantInset()
 	screen := m.screen()
 	rows := m.assistantFrame(screen.heading, width, indent)

@@ -25,7 +25,12 @@ func expectSetupView(t *testing.T, model tea.Model, body, hints string) {
 	t.Helper()
 	got := model.View()
 	expectSetupBounds(t, got, 80, 24)
-	expectSetupText(t, got, "Welcome to Pulso", hints)
+	expectSetupText(t, got, "Required ", hints)
+	for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]"} {
+		if strings.Contains(got, banned) {
+			t.Fatalf("narrow setup duplicated the orientation with %q:\n%s", banned, got)
+		}
+	}
 	for _, line := range strings.Split(body, "\n") {
 		if strings.HasPrefix(line, "Key: ") {
 			found := false

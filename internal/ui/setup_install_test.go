@@ -71,31 +71,32 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 	for _, tc := range []struct {
 		name                string
 		prefs               preferences
-		title, heading      string
+		orientation         string
+		heading             string
 		purpose, scope      string
 		path, label, narrow string
 	}{
 		{
-			name:    "english",
-			prefs:   preferences{},
-			title:   "Welcome to Pulso",
-			heading: "Install Soloist",
-			purpose: "Pulso needs Soloist to play audio through the official Spotify client.",
-			scope:   "No administrator rights are needed and PATH is not modified.",
-			path:    "Target: " + setupInstallTarget,
-			label:   setupInstallLabel,
-			narrow:  "official Spotify",
+			name:        "english",
+			prefs:       preferences{},
+			orientation: "Required 0/3 · now: Install",
+			heading:     "Install Soloist",
+			purpose:     "Pulso needs Soloist to play audio through the official Spotify client.",
+			scope:       "No administrator rights are needed and PATH is not modified.",
+			path:        "Target: " + setupInstallTarget,
+			label:       setupInstallLabel,
+			narrow:      "official Spotify",
 		},
 		{
-			name:    "spanish",
-			prefs:   preferences{Language: "es"},
-			title:   "Bienvenido a Pulso",
-			heading: "Instalar Soloist",
-			purpose: "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.",
-			scope:   "No necesita permisos de administrador y no modifica el PATH.",
-			path:    "Destino: " + setupInstallTarget,
-			label:   setupInstallLabelES,
-			narrow:  "oficial de Spotify",
+			name:        "spanish",
+			prefs:       preferences{Language: "es"},
+			orientation: "Requerido 0/3 · ahora: Instalar",
+			heading:     "Instalar Soloist",
+			purpose:     "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.",
+			scope:       "No necesita permisos de administrador y no modifica el PATH.",
+			path:        "Destino: " + setupInstallTarget,
+			label:       setupInstallLabelES,
+			narrow:      "oficial de Spotify",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,7 +112,11 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
 			flat := setupFlat(view)
-			expectSetupText(t, flat, tc.title, tc.heading, tc.purpose, tc.scope, tc.path, tc.label)
+			expectSetupText(t, view, tc.orientation)
+			expectSetupText(t, flat, tc.heading, tc.purpose, tc.scope, tc.path, tc.label)
+			if strings.Contains(view, "Welcome to Pulso") || strings.Contains(view, "Bienvenido a Pulso") || strings.Contains(view, "[ SETUP ]") {
+				t.Fatalf("narrow offer duplicated the orientation:\n%s", view)
+			}
 			for _, obsolete := range []string{"Install it now?", "¿Instalarlo ahora?", "Waiting for confirmation", "Esperando confirmación", "STATUS", "ESTADO"} {
 				if strings.Contains(flat, obsolete) {
 					t.Fatalf("offer kept obsolete copy %q:\n%s", obsolete, view)
@@ -122,6 +127,11 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 			view = model.View()
 			expectSetupBounds(t, view, 40, 16)
 			expectSetupText(t, setupFlat(view), tc.heading, tc.purpose, tc.scope, tc.path, tc.narrow, tc.label, "Esc:")
+			title := "Welcome to Pulso"
+			if tc.prefs.Language == "es" {
+				title = "Bienvenido a Pulso"
+			}
+			expectSetupText(t, view, title)
 			if !utf8.ValidString(view) {
 				t.Fatalf("narrow render split a character:\n%s", view)
 			}
