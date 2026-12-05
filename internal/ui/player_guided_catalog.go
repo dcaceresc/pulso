@@ -195,8 +195,10 @@ func (m *playerModel) guidedQueueSummary(styles playerStyles) []playerRow {
 	return rows
 }
 
-func (m *playerModel) guidedLocalQueue(styles playerStyles, room int) []playerRow {
+// guidedLocalQueue pinta la cola local al ancho del panel: el título ocupa el
+// interior de la caja y la tabla de la cola cede filas antes que la conexión.
+func (m *playerModel) guidedLocalQueue(styles playerStyles, width, room int) []playerRow {
 	heading := m.text("── LOCAL QUEUE ", "── COLA LOCAL ")
-	rows := []playerRow{{text: heading + strings.Repeat("─", m.width-lipgloss.Width(heading)), style: styles.guided.dim}}
-	return append(rows, m.queueTableRows(m.width, styles, room)...)
+	rows := []playerRow{{text: heading + strings.Repeat("─", width-lipgloss.Width(heading)), style: styles.guided.dim}}
+	return append(rows, m.queueTableRows(width, styles, room)...)
 }

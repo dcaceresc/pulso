@@ -223,16 +223,21 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 			t.Run(fmt.Sprintf("%dx%d/catalog=%t", size[0], size[1], catalog), func(t *testing.T) {
 				m := coverSixelPlayer(t, size[0], size[1])
 				label := " · WITHOUT CATALOG"
+				// El panel centrado de la escena sin catálogo desplaza la columna
+				// de la ranura: la sangría se suma al anclaje fijo del borde.
+				column := 4
 				if catalog {
 					m.library.source = &libraryFake{playlists: libraryPlaylistsFixture()}
 					label = "┌─ NOW PLAYING"
+				} else if size[0] >= 96 {
+					column = 4 + (size[0]-96)/2
 				}
 				view := m.View()
 				rows := strings.Split(ansi.Strip(view), "\n")
 				playerViewExactWidth(t, rows, size[0])
 				top := playerViewFindRow(rows, label)
 				last := coverSixelLastLine(view)
-				if top < 0 || coverSixelImages(view) != 1 || !strings.Contains(last, fmt.Sprintf("\x1b[%d;4H", top+2)) ||
+				if top < 0 || coverSixelImages(view) != 1 || !strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+2, column)) ||
 					!strings.Contains(last, `"1;1;70;80`) || strings.Contains(view, coverInitialsTop(playerArtCompact)) {
 					t.Fatalf("incorrect guided cover placement/raster at top %d: %q", top, last)
 				}
@@ -240,6 +245,115 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 				m.state.PositionMS += 30000
 				if updated := m.View(); updated == view || m.sixel.damage != before {
 					t.Fatal("progress must update outside the Sixel damage rows")
+				}
+			})
+		}
+	}
+}
+
+// TestPlayerGuidedLocalPanelScene fija la composición propia de la escena sin
+// catálogo (S3): el panel del artboard centrado en 96 columnas cuando la
+// ventana alcanza ese ancho y a todo el ancho por debajo, con su propia fila
+// de estado y sin el segmento de dispositivo ni modos; la cola local y la
+// conexión siguen presentes dentro del panel y la escena con catálogo
+// conserva su banner, su leyenda y sus columnas.
+func TestPlayerGuidedLocalPanelScene(t *testing.T) {
+	for _, size := range [][2]int{{108, 23}, {64, 22}} {
+		w, h := size[0], size[1]
+		for _, language := range []string{"es", "en"} {
+			t.Run(fmt.Sprintf("%dx%d/%s", w, h, language), func(t *testing.T) {
+				local, catalog := guidedSplitModel(t, w, h, language, false, ""), guidedSplitModel(t, w, h, language, true, "")
+				localRows := strings.Split(ansi.Strip(local.View()), "\n")
+				catalogRows := strings.Split(ansi.Strip(catalog.View()), "\n")
+				if len(localRows) != h || len(catalogRows) != h {
+					t.Fatalf("height %d/%d, want %d", len(localRows), len(catalogRows), h)
+				}
+				playerViewExactWidth(t, localRows, w)
+				playerViewExactWidth(t, catalogRows, w)
+				localView, catalogView := strings.Join(localRows, "\n"), strings.Join(catalogRows, "\n")
+				want := map[string]struct{ status, heading, queue, connect, player, suffix, nav string }{
+					"es": {"sin catálogo · reproducción local", "┌─ REPRODUCIENDO · SIN CATÁLOGO", "COLA LOCAL",
+						"Conectar catálogo", "reproductor", " · catálogo", "l biblioteca · / buscar · c cola"},
+					"en": {"without catalog · local playback", "┌─ PLAYING · WITHOUT CATALOG", "LOCAL QUEUE",
+						"Connect catalog", "player", " · catalog", "l library · / search · c queue"},
+				}[language]
+				// Contexto de cabecera propio: sin el sufijo del catálogo.
+				if got := strings.TrimRight(localRows[0], " "); !strings.HasPrefix(got, "Pulso") || !strings.HasSuffix(got, want.player) {
+					t.Fatalf("local banner context %q", localRows[0])
+				}
+				if !strings.Contains(localView, want.status) {
+					t.Fatalf("missing the local playback status:\n%s", localView)
+				}
+				// El contexto local remata la fila de estado al borde derecho del panel.
+				statusRow := playerViewFindRow(localRows, "● ")
+				if statusRow < 0 || !strings.HasSuffix(strings.TrimRight(localRows[statusRow], " "), want.status+"│") {
+					t.Fatalf("the local status is not the right edge of the panel: %q", localRows[max(0, statusRow)])
+				}
+				// Sin segmento de dispositivo ni modos de reproducción.
+				for _, absent := range []string{"⇄", "↻"} {
+					if strings.Contains(localView, absent) {
+						t.Fatalf("device or repeat segment in the local scene: %q", absent)
+					}
+				}
+				// Panel centrado en 96 columnas cuando la ventana alcanza ese ancho;
+				// por debajo, todo el ancho.
+				top := playerViewFindRow(localRows, want.heading)
+				if top < 0 {
+					t.Fatalf("missing the local panel heading:\n%s", localView)
+				}
+				if w >= 96 {
+					if !strings.HasPrefix(localRows[top], strings.Repeat(" ", (w-96)/2)+"┌─") {
+						t.Fatalf("the panel is not centered at %d: %q", w, localRows[top])
+					}
+				} else if !strings.HasPrefix(localRows[top], "┌─") {
+					t.Fatalf("the narrow scene must use the full width: %q", localRows[top])
+				}
+				// La cola local real y la conexión viven dentro del panel, y la
+				// leyenda ya no lleva la navegación del catálogo.
+				queueRow := playerViewFindRow(localRows, want.queue)
+				connectRow := playerViewFindRow(localRows, want.connect)
+				// El borde inferior del panel es el último └…┘: el bloque de
+				// iniciales de la carátula dibuja uno más pequeño dentro.
+				bottomRow := -1
+				for i, row := range localRows {
+					if strings.Contains(row, "└") && strings.Contains(row, "┘") {
+						bottomRow = i
+					}
+				}
+				if queueRow <= top || connectRow <= top || bottomRow <= top ||
+					queueRow > bottomRow || connectRow > bottomRow {
+					t.Fatalf("queue and connect must live inside the panel: top %d, queue %d, connect %d, bottom %d", top, queueRow, connectRow, bottomRow)
+				}
+				if !strings.Contains(localView, "Huelga de Dolores") {
+					t.Fatal("the local queue lost the real session queue")
+				}
+				legend := map[string]string{"es": "c cola", "en": "c queue"}[language]
+				if strings.Contains(localRows[h-1], legend) || strings.Contains(localRows[h-1], want.nav) {
+					t.Fatalf("the local legend carries catalog navigation: %q", localRows[h-1])
+				}
+				// La escena con catálogo conserva banner, leyenda y columnas.
+				if got := strings.TrimRight(catalogRows[0], " "); !strings.HasSuffix(got, want.player+want.suffix) {
+					t.Fatalf("catalog banner context %q", catalogRows[0])
+				}
+				nav := want.nav
+				if w == 64 {
+					nav = legend
+				}
+				if !strings.Contains(catalogRows[h-1], nav) {
+					t.Fatalf("catalog legend lost the navigation: %q", catalogRows[h-1])
+				}
+				if w >= 96 && !strings.Contains(catalogView, " │ ") {
+					t.Fatal("the catalog scene lost its columns")
+				}
+				// Las dos escenas no comparten marco: difieren en más que el título.
+				differ := 0
+				for i := 1; i < h-1; i++ {
+					if localRows[i] != catalogRows[i] {
+						differ++
+					}
+				}
+				if differ < 3 {
+					t.Fatalf("the scenes share the same frame beyond the heading: %d differing rows", differ)
 				}
 			})
 		}

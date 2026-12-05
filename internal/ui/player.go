@@ -2128,7 +2128,8 @@ func (m *playerModel) View() string {
 	if boxTop >= len(rows) {
 		boxTop = -1
 	}
-	rows[len(rows)-1] = m.coverSixelFrame(rows, boxTop)
+	// La caja clásica comparte el anclaje del borde izquierdo.
+	rows[len(rows)-1] = m.coverSixelFrame(rows, boxTop, coverSixelColumn)
 	return strings.Join(rows, "\n")
 }
 

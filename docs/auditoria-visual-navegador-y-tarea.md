@@ -34,6 +34,8 @@ Comparé el artboard `02-guided-split.html` con el código y las vistas nativas 
 16. **Selección y modo estrecho con catálogo.** La plantilla distingue en la tabla la pista **sonando** de la pista **en foco** con texto, iconos y fondo inverso. Pulso marca la selección, pero no identifica aparte la pista que suena en esa fila. En estrecho sí reorganiza las secciones, aunque el contexto de biblioteca y el resumen de cola son distintos.
 17. **Sin catálogo.** La plantilla abre con **«Reproduciendo · sin catálogo»**, sin búsqueda ni biblioteca, y separa la cola local. Pulso todavía muestra búsqueda, una fila de biblioteca con opción de conectar y la cola como tabla **antes** de la caja de reproducción. En estrecho también la resume debajo.
 
+   > Estado posterior: la escena local es ahora una composición propia —panel centrado de 96 columnas, estado «sin catálogo · reproducción local» y sin dispositivo, aleatorio ni repetir— y los temas claro y oscuro comparten la paleta guiada con la configuración, en lugar de la paleta de terminal.
+
 **En resumen:** lo que más cambia la apariencia es que **faltan la cabecera y el tema visual, las acciones destacadas se convirtieron en texto al pie y los bloques de información volvieron a párrafos seguidos**. Justo lo que querías evitar con la plantilla.
 
 No modifiqué el código ni el canvas. Los selectores de escena y ancho del navegador no se cuentan como faltantes: son controles de la maqueta, no de Pulso.

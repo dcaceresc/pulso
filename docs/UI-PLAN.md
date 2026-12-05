@@ -114,12 +114,12 @@ BIBLIOTECA: ♪ Rock Chileno  l biblioteca
 
 The two player presets in `02-guided-split.html` (108×23 and 64×22) are compositions within the existing bands. These address audit items **1–2 and 14–17** in [the visual audit](auditoria-visual-navegador-y-tarea.md).
 
-- **1–2: Header and palette.** `Pulso` sits on a full-width cyan bar with the localized player context on the right. In Standard, the guide supplies charcoal `#111720`, text `#e7eef8`, secondary `#98a5b8`, dim `#7b8a9f`, rules `#344052`, cyan `#62d6ee`, inverse selection `#a4ecfa`, and green/yellow/red status roles `#7ed9a0`, `#e8c56f`, `#ef8f8f`. Light and Dark keep their own accents and terminal background; the other layouts are unchanged.
+- **1–2: Header and palette.** `Pulso` sits on a full-width cyan bar with the localized player context on the right. In Standard, the guide supplies charcoal `#111720`, text `#e7eef8`, secondary `#98a5b8`, dim `#7b8a9f`, rules `#344052`, cyan `#62d6ee`, inverse selection `#a4ecfa`, and green/yellow/red status roles `#7ed9a0`, `#e8c56f`, `#ef8f8f`. Light and Dark take the same per-theme guided palette from a single source shared with the setup wizard — Light `#f8fafc` surface with `#1d4ed8` accent, Dark `#111720` surface with `#60a5fa` accent — so surface, rules and status roles agree between both surfaces; the other layouts are unchanged.
 - **14: Now playing and keys.** Both modes use the same five interior rows plus top and bottom edges. The title, artist and album sit beside the cover; playback status and modes sit on its last row, and elapsed/total/remaining, the proportionate bar and actual volume follow below. The footer points to live bindings; when editing search, `Esc` backs out and `Ctrl+C` quits. The full key reference is still `?`.
 - **15–16: Catalog.** At ≥108×22 while the compact band is resolved, library/tracks/queue use **22/55/25** cells at 108 columns, separated by ` │ `; extra width goes to tracks. Queue entries show order and known duration; context shows the actual playback playlist if Soloist names it, and the queue count. At 60–79×22–25, the library selection and list title sit above the track list. The summary after playback shows up to two titles on the first line, then a third with its known duration and the remaining count if present. A track is marked as playing by the live URI, never by title. The focused row is separately inverse and can also be the playing row. `l`, `/`, `c` and the existing cursor keep their behavior.
-- **17: Local player.** At both presets, playback comes first and spans the full width. The local queue appears once below it, followed by a note on unavailable catalog features. There is no idle library, account or search chrome. When connection is supported, `l` then `Enter` uses the existing catalog connection action; it does not interrupt local transport.
+- **17: Local player.** At both presets the local scene is its own composition: from 96 columns it is a centered panel, and below that it keeps the full width. The right side of the status row reads the local playback note, and no device, shuffle or repeat segment is drawn. The local queue appears once inside the panel, followed by a note on unavailable catalog features. There is no idle library, account or search chrome. When connection is supported, `l` then `Enter` uses the existing catalog connection action; it does not interrupt local transport.
 
-**Retained native differences:** The player uses the real 7×4 slot rather than the prototype's 8×3 texture: Sixel extends from column 4 immediately below the heading, with the existing half-block or initials fallback at the same coordinates. Progress is not placed over the artwork. Native playback state, device, volume and durations replace demo values; there is no invented setup-complete message, named Spotify account, fixed playlist categories (songs/albums/artists), or fabricated queue context. Catalog availability does not certify a live Spotify connection; the status line describes the playback connection. A queue with no duration leaves it off. The local title reflects actual play/pause/disconnection rather than always saying it is playing. The mock's `Esc` exit is not adopted; it would contradict the live bindings. Terminals without truecolor can approximate the Standard colors.
+**Retained native differences:** The player uses the real 7×4 slot rather than the prototype's 8×3 texture: Sixel extends immediately below the heading from the scene anchor — column 4 in the catalog scene, and from the centered local panel's own column at 96 columns or more — with the existing half-block or initials fallback at the same coordinates. Progress is not placed over the artwork. Native playback state, device, volume and durations replace demo values; there is no invented setup-complete message, named Spotify account, fixed playlist categories (songs/albums/artists), or fabricated queue context. Catalog availability does not certify a live Spotify connection; the status line describes the playback connection. A queue with no duration leaves it off. The local title reflects actual play/pause/disconnection rather than always saying it is playing. The mock's `Esc` exit is not adopted; it would contradict the live bindings. Terminals without truecolor can approximate the Standard colors.
 
 Deterministic native frame captures: `go test ./internal/ui -run '^TestPlayerGuidedSplitPresets$' -count=1 -v` renders the four frames from fake state without invoking the player or network.
 
@@ -158,25 +158,25 @@ Espacio Pausa · ← → 10 s  ·  l biblioteca · / buscar · c cola           
 ```text
 Pulso                                                                                            reproductor
 
-┌─ REPRODUCIENDO · SIN CATÁLOGO ───────────────────────────────────────────────────────────────────────────┐
-│  ┌─────┐  Estrechez de Corazón                                                                           │
-│  │     │  Los Prisioneros                                                                                │
-│  │ EC  │  La Cultura de la Basura                                                                        │
-│  └─────┘  ● Reproduciendo · ⇄ activado · ↻ todo                                                          │
-│  1:02 / 6:21 (-5:19)  ━━━━━╸────────────────────────────  Volumen 37%                                    │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-── COLA LOCAL ──────────────────────────────────────────────────────────────────────────────────────────────
-›  1  Huelga de Dolores                            Los Miserables                               4:18 en foco
-·  2  Mañana en el puerto                          Cuarteto Mistral                             3:36
-
-
-
-
-
-
-
-Sin catálogo: búsqueda, listas y edición no disponibles.
-Conectar catálogo · l luego Enter
+      ┌─ REPRODUCIENDO · SIN CATÁLOGO ───────────────────────────────────────────────────────────────┐
+      │  ┌─────┐  Estrechez de Corazón                                                               │
+      │  │     │  Los Prisioneros                                                                    │
+      │  │ EC  │  La Cultura de la Basura                                                            │
+      │  └─────┘  ● Reproduciendo                                   sin catálogo · reproducción local│
+      │  1:02 / 6:21 (-5:19)  ━━━━━╸────────────────────────────  Volumen 37%                        │
+      │                                                                                              │
+      │── COLA LOCAL ────────────────────────────────────────────────────────────────────────────────│
+      │›  1  Huelga de Dolores                     Los Miserables                        4:18 en foco│
+      │·  2  Mañana en el puerto                   Cuarteto Mistral                      3:36        │
+      │                                                                                              │
+      │                                                                                              │
+      │                                                                                              │
+      │                                                                                              │
+      │                                                                                              │
+      │                                                                                              │
+      │Sin catálogo: búsqueda, listas y edición no disponibles.                                      │
+      │Conectar catálogo · l luego Enter                                                             │
+      └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Espacio Pausa · ← → 10 s                                                                   ? ayuda · q salir
 ```
@@ -217,20 +217,20 @@ Pulso                                                reproductor
 │  ┌─────┐  Estrechez de Corazón                               │
 │  │     │  Los Prisioneros                                    │
 │  │ EC  │  La Cultura de la Basura                            │
-│  └─────┘  ● Reproduciendo · ⇄ activado · ↻ todo              │
+│  └─────┘  ● Reproduciendo   sin catálogo · reproducción local│
 │  1:02 / 6:21 (-5:19)  ━━━╸──────────────────  Volumen 37%    │
+│                                                              │
+│── COLA LOCAL ────────────────────────────────────────────────│
+│›  1  Huelga de Dolores     Los Miserables        4:18 en foco│
+│·  2  Mañana en el puerto   Cuarteto Mistral      3:36        │
+│                                                              │
+│                                                              │
+│                                                              │
+│                                                              │
+│                                                              │
+│Sin catálogo: búsqueda, listas y edición no disponibles.      │
+│Conectar catálogo · l luego Enter                             │
 └──────────────────────────────────────────────────────────────┘
-── COLA LOCAL ──────────────────────────────────────────────────
-›  1  Huelga de Dolores      Los Miserables         4:18 en foco
-·  2  Mañana en el puerto    Cuarteto Mistral       3:36
-
-
-
-
-
-
-Sin catálogo: búsqueda, listas y edición no disponibles.
-Conectar catálogo · l luego Enter
 ────────────────────────────────────────────────────────────────
 Espacio Pausa · ← → 10 s                       ? ayuda · q salir
 ```

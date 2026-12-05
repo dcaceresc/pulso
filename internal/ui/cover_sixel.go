@@ -193,8 +193,10 @@ func (m *playerModel) coverSixelArt() (coverSixelArt, bool) {
 }
 
 // coverSixelPlan es la imagen que este cuadro debe llevar y dónde: la ranura que la
-// banda resuelta pide, contada desde el borde superior de la caja.
-func (m *playerModel) coverSixelPlan(boxTop int) (coverSixelPlan, bool) {
+// banda resuelta pide, contada desde el borde superior de la caja. La columna
+// la aporta cada escena: el borde izquierdo fijo del catálogo y del reproductor
+// clásico, y la sangría del panel centrado sin catálogo.
+func (m *playerModel) coverSixelPlan(boxTop, column int) (coverSixelPlan, bool) {
 	art, ok := m.coverSixelArt()
 	if !ok || boxTop < 0 {
 		return coverSixelPlan{}, false
@@ -203,7 +205,7 @@ func (m *playerModel) coverSixelPlan(boxTop int) (coverSixelPlan, bool) {
 		key:    art.key,
 		image:  art.image,
 		row:    boxTop + coverSixelRowOffset,
-		column: coverSixelColumn,
+		column: column,
 	}, true
 }
 
@@ -211,11 +213,13 @@ func (m *playerModel) coverSixelPlan(boxTop int) (coverSixelPlan, bool) {
 // línea, que se escribe después de todas las filas que la imagen cubre, y vuelve el
 // cursor a esa línea para que su texto no caiga sobre la ranura. Sin ranura, la
 // codificación se olvida. Cada vista lleva la imagen: calcular una vista no
-// implica que el renderizador haya llegado a escribirla.
-func (m *playerModel) coverSixelFrame(rows []string, boxTop int) string {
+// implica que el renderizador haya llegado a escribirla. La columna es la
+// anchura de la escena que llama: el borde izquierdo comparte la constante y el
+// panel centrado del artboard suma su sangría.
+func (m *playerModel) coverSixelFrame(rows []string, boxTop, column int) string {
 	lastRow := len(rows)
 	last := rows[lastRow-1]
-	plan, ok := m.coverSixelPlan(boxTop)
+	plan, ok := m.coverSixelPlan(boxTop, column)
 	if !ok {
 		m.sixel.forget()
 		return last
