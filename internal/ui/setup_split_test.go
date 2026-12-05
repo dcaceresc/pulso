@@ -724,3 +724,44 @@ func assertSetupContrast(t *testing.T, view string, width int) {
 	}
 	t.Logf("%d columns: minimum text contrast %.2f:1", width, minimum)
 }
+
+// TestGuidedThemePaletteShared fija la paleta por tema como única fuente de
+// las dos escenas guiadas (S2): el asistente deriva todos sus roles de
+// guidedThemeColors, así una edición futura no puede volver a separarlos.
+func TestGuidedThemePaletteShared(t *testing.T) {
+	for _, tc := range []struct {
+		theme string
+		want  guidedThemePalette
+	}{
+		{"standard", guidedThemePalette{
+			bg: "#111720", text: "#e7eef8", muted: "#98a5b8", dim: "#7b8a9f", line: "#344052",
+			accent: "#62d6ee", binding: "#a4ecfa", ink: "#04171f", ok: "#7ed9a0", warn: "#e8c56f", bad: "#ef8f8f"}},
+		{"dark", guidedThemePalette{
+			bg: "#111720", text: "#e7eef8", muted: "#98a5b8", dim: "#7b8a9f", line: "#344052",
+			accent: "#60a5fa", binding: "#bfdbfe", ink: "#101827", ok: "#7ed9a0", warn: "#e8c56f", bad: "#fca5a5"}},
+		{"light", guidedThemePalette{
+			bg: "#f8fafc", text: "#111827", muted: "#4b5563", dim: "#526276", line: "#94a3b8",
+			accent: "#1d4ed8", binding: "#1e40af", ink: "#ffffff", ok: "#166534", warn: "#854d0e", bad: "#b91c1c"}},
+	} {
+		t.Run(tc.theme, func(t *testing.T) {
+			if got := guidedThemeColors(tc.theme); got != tc.want {
+				t.Fatalf("guidedThemeColors(%q) = %+v, want %+v", tc.theme, got, tc.want)
+			}
+			// El asistente consume la misma fuente: sus roles salen de ella
+			// sin reinterpretar ningún valor.
+			setup := setupModel{preferences: preferences{Language: "en", Theme: tc.theme}}
+			p := setup.guidedColors()
+			style := func(fg string) guidedStyle { return guidedStyle{fg: fg, bg: tc.want.bg} }
+			want := guidedPalette{
+				text: style(tc.want.text), muted: style(tc.want.muted), dim: style(tc.want.dim),
+				line: style(tc.want.line), focus: style(tc.want.accent).Bold(true),
+				key: style(tc.want.binding).Bold(true), ok: style(tc.want.ok),
+				warn: style(tc.want.warn), bad: style(tc.want.bad),
+				inverse: guidedStyle{fg: tc.want.ink, bg: tc.want.accent},
+			}
+			if p != want {
+				t.Fatalf("guidedColors() = %+v, want %+v", p, want)
+			}
+		})
+	}
+}

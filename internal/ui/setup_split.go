@@ -308,24 +308,43 @@ type guidedPalette struct {
 	text, muted, dim, line, focus, key, ok, warn, bad, inverse guidedStyle
 }
 
-// La superficie guiada tiene fondo explícito; el estándar no depende del color
-// de fondo del emulador. Claro y oscuro conservan sus acentos de preferencias.
-func (m *setupModel) guidedColors() guidedPalette {
-	bg, fg, muted, dim, line := "#111720", "#e7eef8", "#98a5b8", "#7b8a9f", "#344052"
-	accent, key, ink, ok, warn, bad := "#62d6ee", "#a4ecfa", "#04171f", "#7ed9a0", "#e8c56f", "#ef8f8f"
-	switch m.preferences.Theme {
-	case "dark":
-		accent, key, ink, bad = "#60a5fa", "#bfdbfe", "#101827", "#fca5a5"
-	case "light":
-		bg, fg, muted, dim, line = "#f8fafc", "#111827", "#4b5563", "#526276", "#94a3b8"
-		accent, key, ink, ok, warn, bad = "#1d4ed8", "#1e40af", "#ffffff", "#166534", "#854d0e", "#b91c1c"
+// guidedThemePalette es la única fuente de los valores del artboard por tema
+// (S2): el asistente y el reproductor guiado la consumen para que superficie,
+// texto, reglas, acentos y estados coincidan en standard, dark y light.
+type guidedThemePalette struct {
+	bg, text, muted, dim, line, accent, binding, ink, ok, warn, bad string
+}
+
+// guidedThemeColors traduce el tema elegido a los valores exactos del
+// artboard: standard y dark comparten la superficie oscura y light usa la
+// clara; los acentos y estados cambian con cada tema.
+func guidedThemeColors(theme string) guidedThemePalette {
+	c := guidedThemePalette{
+		bg: "#111720", text: "#e7eef8", muted: "#98a5b8", dim: "#7b8a9f", line: "#344052",
+		accent: "#62d6ee", binding: "#a4ecfa", ink: "#04171f",
+		ok: "#7ed9a0", warn: "#e8c56f", bad: "#ef8f8f",
 	}
-	style := func(color string) guidedStyle { return guidedStyle{fg: color, bg: bg} }
+	switch theme {
+	case "dark":
+		c.accent, c.binding, c.ink, c.bad = "#60a5fa", "#bfdbfe", "#101827", "#fca5a5"
+	case "light":
+		c.bg, c.text, c.muted, c.dim, c.line = "#f8fafc", "#111827", "#4b5563", "#526276", "#94a3b8"
+		c.accent, c.binding, c.ink, c.ok, c.warn, c.bad =
+			"#1d4ed8", "#1e40af", "#ffffff", "#166534", "#854d0e", "#b91c1c"
+	}
+	return c
+}
+
+// La superficie guiada tiene fondo explícito; el estándar no depende del color
+// de fondo del emulador. Los valores salen de la paleta compartida por tema.
+func (m *setupModel) guidedColors() guidedPalette {
+	c := guidedThemeColors(m.preferences.Theme)
+	style := func(color string) guidedStyle { return guidedStyle{fg: color, bg: c.bg} }
 	return guidedPalette{
-		text: style(fg), muted: style(muted), dim: style(dim), line: style(line),
-		focus: style(accent).Bold(true), key: style(key).Bold(true),
-		ok: style(ok), warn: style(warn), bad: style(bad),
-		inverse: guidedStyle{fg: ink, bg: accent},
+		text: style(c.text), muted: style(c.muted), dim: style(c.dim), line: style(c.line),
+		focus: style(c.accent).Bold(true), key: style(c.binding).Bold(true),
+		ok: style(c.ok), warn: style(c.warn), bad: style(c.bad),
+		inverse: guidedStyle{fg: c.ink, bg: c.accent},
 	}
 }
 

@@ -245,3 +245,68 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 		}
 	}
 }
+
+// TestPlayerGuidedPaletteMatchesSetup exige que la escena guiada del
+// reproductor pinte cada rol con la paleta por tema del asistente (S2):
+// superficie, regla, éxito, aviso y leyenda deben coincidir en los tres temas,
+// y los valores exclusivos de la paleta de preferencias no pueden volver.
+func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	for _, theme := range []string{"standard", "dark", "light"} {
+		t.Run(theme, func(t *testing.T) {
+			setup := setupModel{preferences: preferences{Language: "en", Theme: theme}}
+			p := setup.guidedColors()
+			triple := func(hex string) string {
+				painted := lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Render("x")
+				return strings.TrimSuffix(strings.TrimPrefix(painted, "\x1b[38;2;"), "mx\x1b[0m")
+			}
+			onSurface := func(fg, text string) string {
+				return lipgloss.NewStyle().Foreground(lipgloss.Color(fg)).
+					Background(lipgloss.Color(p.text.bg)).Render(text)
+			}
+			m := guidedSplitModel(t, 108, 23, "en", true, "")
+			m.preferences.Theme = theme
+			paused := guidedSplitState("")
+			paused.Status = "paused"
+			m.pending = true
+			m.Update(playerViewState{state: paused, ok: true})
+			raw := strings.Split(m.View(), "\n")
+			// La regla completa pinta la línea y la superficie del tema.
+			dashes := strings.Repeat("─", 108)
+			if ruleRow := playerViewFindRow(raw, dashes); ruleRow < 0 {
+				t.Errorf("%s view has no full rule row", theme)
+			} else if want := onSurface(p.line.fg, dashes); raw[ruleRow] != want {
+				t.Errorf("%s rule row does not match the shared line role: %q", theme, raw[ruleRow])
+			}
+			// El cuerpo hereda la superficie del tema en todas las filas.
+			if !strings.Contains(raw[1], ";48;2;"+triple(p.text.bg)+"m") {
+				t.Errorf("%s body does not paint the shared surface: %q", theme, raw[1])
+			}
+			// Éxito y aviso salen de los roles ok y warn sobre la superficie.
+			view := strings.Join(raw, "\n")
+			for _, want := range []struct{ label, span string }{
+				{"success", onSurface(p.ok.fg, "● Playback connected")},
+				{"warning", onSurface(p.warn.fg, "● Paused")},
+			} {
+				if !strings.Contains(view, want.span) {
+					t.Errorf("%s %s tone does not match the shared palette", theme, want.label)
+				}
+			}
+			// La leyenda usa el rol muted compartido sobre la misma superficie.
+			last := len(raw) - 1
+			if want := onSurface(p.muted.fg, ansi.Strip(raw[last])); raw[last] != want {
+				t.Errorf("%s legend does not match the shared muted role: %q", theme, raw[last])
+			}
+			// Los valores exclusivos de la paleta de preferencias ya no pintan
+			// la escena guiada: el muted oscuro sin superficie y el claro sin
+			// fondo ya no pueden volver.
+			for _, absent := range []string{"38;2;156;163;175", "\x1b[38;2;75;85;99m"} {
+				if strings.Contains(view, absent) {
+					t.Errorf("%s kept the preferences-only value %s", theme, absent)
+				}
+			}
+		})
+	}
+}

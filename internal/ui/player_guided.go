@@ -10,26 +10,26 @@ type guidedPlayerPalette struct {
 	surface, dim, rule, selected, success, warning lipgloss.Style
 }
 
-// La paleta del artboard solo sustituye a Standard en los dos rangos guiados.
+// guidedPlayerStyles aplica la paleta guiada compartida en los tres temas
+// (S2): la superficie, las reglas y los estados salen de guidedThemeColors,
+// igual que en el asistente, en vez de caer a la paleta de preferencias.
 func guidedPlayerStyles(styles playerStyles, theme string) playerStyles {
-	p := guidedPlayerPalette{
-		dim: styles.muted, rule: styles.muted, success: styles.accent, warning: styles.accent,
-		selected: styles.banner,
-	}
-	if theme != "dark" && theme != "light" {
-		color := func(hex string) lipgloss.Color { return lipgloss.Color(hex) }
-		p.surface = lipgloss.NewStyle().Foreground(color("#e7eef8")).Background(color("#111720"))
-		p.dim = p.surface.Foreground(color("#7b8a9f"))
-		p.rule = p.surface.Foreground(color("#344052"))
-		p.success = p.surface.Foreground(color("#7ed9a0"))
-		p.warning = p.surface.Foreground(color("#e8c56f"))
-		p.selected = p.surface.Foreground(color("#111720")).Background(color("#a4ecfa"))
-		styles.accent = p.surface.Bold(true).Foreground(color("#62d6ee"))
-		styles.label = styles.accent
-		styles.muted = p.surface.Foreground(color("#98a5b8"))
-		styles.failure = p.surface.Foreground(color("#ef8f8f"))
-		styles.banner = p.selected.Bold(true).Background(color("#62d6ee"))
-	}
+	c := guidedThemeColors(theme)
+	color := func(hex string) lipgloss.Color { return lipgloss.Color(hex) }
+	p := guidedPlayerPalette{}
+	p.surface = lipgloss.NewStyle().Foreground(color(c.text)).Background(color(c.bg))
+	p.dim = p.surface.Foreground(color(c.dim))
+	p.rule = p.surface.Foreground(color(c.line))
+	p.success = p.surface.Foreground(color(c.ok))
+	p.warning = p.surface.Foreground(color(c.warn))
+	p.selected = p.surface.Foreground(color(c.ink)).Background(color(c.binding))
+	styles.accent = p.surface.Bold(true).Foreground(color(c.accent))
+	styles.label = styles.accent
+	styles.muted = p.surface.Foreground(color(c.muted))
+	styles.failure = p.surface.Foreground(color(c.bad))
+	// El banner empareja la tinta con el acento, igual que la barra del
+	// asistente, para que ambas escenas compartan cabecera y selección.
+	styles.banner = p.selected.Bold(true).Background(color(c.accent))
 	styles.guided = &p
 	return styles
 }
