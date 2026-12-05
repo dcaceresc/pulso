@@ -2194,8 +2194,13 @@ func (m *playerModel) View() string {
 	if boxTop >= len(rows) {
 		boxTop = -1
 	}
-	// La caja clásica comparte el anclaje del borde izquierdo.
-	rows[len(rows)-1] = m.coverSixelFrame(rows, boxTop, coverSixelColumn)
+	// La caja clásica comparte el anclaje del borde izquierdo; la imagen empieza
+	// en su primera fila interior.
+	artTop := -1
+	if boxTop >= 0 {
+		artTop = boxTop + playerArtFirstRow + 1
+	}
+	rows[len(rows)-1] = m.coverSixelFrame(rows, artTop, coverSixelColumn)
 	return strings.Join(rows, "\n")
 }
 

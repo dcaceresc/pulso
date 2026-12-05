@@ -40,19 +40,16 @@ func (m *playerModel) guidedPlaybackStatus(styles playerStyles) (string, lipglos
 // superior, cuatro filas de metadatos y progreso, y borde inferior.
 const guidedPlaybackRows = 7
 
-// guidedPlayback dibuja la caja de reproducción de las dos escenas guiadas:
-// el catálogo la pinta a todo el ancho y cerrada; la escena sin catálogo la
-// pinta al ancho de su panel y deja dentro la cola local y la conexión.
-func (m *playerModel) guidedPlayback(styles playerStyles, catalog bool, width int, extra []playerRow) []string {
+// guidedPlayback dibuja la caja de reproducción del catálogo a todo el ancho
+// y cerrada. La escena sin catálogo tiene su propia composición en
+// player_guided_local.go.
+func (m *playerModel) guidedPlayback(styles playerStyles, width int) []string {
 	w := width
 	p := styles.guided
 	title, artist, album := m.playerBoxText()
 	status, tone := m.guidedPlaybackStatus(styles)
 	live := m.playerBoxCondition() == playerBoxLive
 	label := m.text("NOW PLAYING", "AHORA")
-	if !catalog {
-		label = strings.ToUpper(status) + m.text(" · WITHOUT CATALOG", " · SIN CATÁLOGO")
-	}
 	heading := "─ " + label + " "
 	rows := []string{p.rule.Render("┌─ ") + styles.label.Render(label) + p.rule.Render(" "+strings.Repeat("─", w-2-lipgloss.Width(heading))+"┐")}
 	slot := playerSceneArtSlot(w, m.height)
@@ -64,38 +61,13 @@ func (m *playerModel) guidedPlayback(styles playerStyles, catalog bool, width in
 	// La primera celda de la ranura sigue en columna 4, justo bajo el borde:
 	// coverSixelFrame usa esta misma coordenada para pintar al final del cuadro.
 	statusLine := tone.Render("● " + status)
-	if catalog && live {
+	if live {
 		modes := " · ⇄ " + m.shuffleMode() + " · ↻ " + m.repeatMode()
 		device := playerRemoteDevice(m.state.Device)
 		if device != "" && m.guidedNarrow() {
 			modes += " · " + device
 		}
 		statusLine += styles.muted.Render(playerEllipsis(modes, w-slot.columns-8-lipgloss.Width(statusLine)))
-	}
-	if !catalog {
-		// El panel local remata la fila de estado con el contexto del artboard,
-		// sin dispositivo ni modos de reproducción; el texto se abrevia antes
-		// de invadir la columna de la carátula.
-		local := m.text("without catalog · local playback", "sin catálogo · reproducción local")
-		leftWidth := 2
-		if live {
-			leftWidth = 4 + slot.columns
-		}
-		available := w - 2 - leftWidth - lipgloss.Width(statusLine) - 1
-		// Cuando el texto completo no cabe se usa la variante breve en lugar de
-		// cortarla a mitad de palabra: la escena sigue nombrando el modo local
-		// en el ancho estrecho (S3).
-		if lipgloss.Width(local) > available {
-			if short := m.text("without catalog · local", "sin catálogo · local"); lipgloss.Width(short) <= available {
-				local = short
-			} else {
-				local = playerEllipsis(local, max(0, available))
-			}
-		}
-		if local != "" {
-			statusLine += styles.muted.Render(strings.Repeat(" ",
-				max(1, w-2-leftWidth-lipgloss.Width(statusLine)-lipgloss.Width(local))) + local)
-		}
 	}
 	metadata := []string{styles.accent.Render(playerEllipsis(title, w-slot.columns-8)),
 		styles.muted.Render(playerEllipsis(artist, w-slot.columns-8)),
@@ -122,11 +94,6 @@ func (m *playerModel) guidedPlayback(styles playerStyles, catalog bool, width in
 		progress = p.surface.Render("  ") + m.guidedProgress(styles)
 	}
 	rows = append(rows, bodyLine(progress))
-	// La escena sin catálogo deja la cola local y la conexión dentro de la caja;
-	// el catálogo cierra el cuadro inmediatamente después del progreso.
-	for _, row := range extra {
-		rows = append(rows, p.rule.Render("│")+guidedPlayerCell(row, w-2, styles)+p.rule.Render("│"))
-	}
 	rows = append(rows, p.rule.Render("└"+strings.Repeat("─", w-2)+"┘"))
 	return rows
 }

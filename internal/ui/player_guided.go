@@ -6,11 +6,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// guidedLocalPanelWidth es el ancho del panel del artboard para la escena sin
-// catálogo: 96 columnas cuando la ventana alcanza ese ancho, todo el ancho
-// debajo.
-const guidedLocalPanelWidth = 96
-
 type guidedPlayerPalette struct {
 	surface, dim, rule, selected, success, warning lipgloss.Style
 }
@@ -48,23 +43,15 @@ func guidedPlayerCell(row playerRow, width int, styles playerStyles) string {
 	return playerRenderRow(playerRow{text: row.text, style: row.style.Inherit(styles.guided.surface)}, width)
 }
 
-// guidedLocalPanel resuelve el ancho y la sangría del panel sin catálogo:
-// centrado en la ventana cuando alcanza 96 columnas, a todo el ancho debajo.
-func (m *playerModel) guidedLocalPanel() (width, indent int) {
-	if m.width >= guidedLocalPanelWidth {
-		return guidedLocalPanelWidth, (m.width - guidedLocalPanelWidth) / 2
-	}
-	return m.width, 0
-}
-
 func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	styles = guidedPlayerStyles(styles, m.preferences.Theme)
-	w, h := m.width, m.height
-	catalog := m.library.source != nil
-	context := m.text("player", "reproductor")
-	if catalog {
-		context += m.text(" · catalog", " · catálogo")
+	if m.library.source == nil {
+		return m.guidedLocalPlayerView(styles)
 	}
+	w, h := m.width, m.height
+	// La escena sin catálogo ya salió arriba; este camino siempre tiene catálogo.
+	catalog := true
+	context := m.text("player", "reproductor") + m.text(" · catalog", " · catálogo")
 	rows := []string{styles.banner.Render(playerSpread("Pulso", context, w))}
 	rule := styles.guided.rule.Render(strings.Repeat("─", w))
 	appendRows := func(content []playerRow) {
@@ -78,9 +65,9 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 		notice = notice[:3]
 	}
 	limit := h - 2 - len(notice)
-	var boxTop, panelIndent int
+	var boxTop int
 	if catalog {
-		play := m.guidedPlayback(styles, catalog, w, nil)
+		play := m.guidedPlayback(styles, w)
 		appendRows([]playerRow{m.guidedCatalogStatus(styles), m.guidedSearch(styles, w-2)})
 		rows = append(rows, rule)
 		var summary, overflow []playerRow
@@ -123,49 +110,15 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 		boxTop = len(rows)
 		rows = append(rows, play...)
 		appendRows(summary)
-	} else {
-		// La escena sin catálogo tiene su propia composición (S3): el panel del
-		// artboard se centra en 96 columnas cuando la ventana alcanza ese ancho
-		// y usa todo el ancho debajo; la cola local y la conexión viven dentro
-		// del panel, sin el marco de columnas ni la leyenda del catálogo.
-		appendRows([]playerRow{{}})
-		boxTop = len(rows)
-		panelWidth, indent := m.guidedLocalPanel()
-		panelIndent = indent
-		inner := panelWidth - 2
-		options := m.guidedLocalOptions(styles, inner)
-		// La cola cede filas antes que la conexión; los huecos restantes
-		// quedan entre la cola y la acción, como en el artboard.
-		queue := m.guidedLocalQueue(styles, inner, max(1, limit-12-len(options)))
-		extra := []playerRow{{}}
-		extra = append(extra, queue...)
-		extra = append(extra, playerRow{})
-		for i := 0; i < max(0, limit-11-len(queue)-len(options)); i++ {
-			extra = append(extra, playerRow{})
-		}
-		extra = append(extra, options...)
-		play := m.guidedPlayback(styles, catalog, panelWidth, extra)
-		// El centrado reparte el margen a los dos lados con la superficie del
-		// tema pintada: si los márgenes quedaran en blanco, la tarjeta flotaría
-		// sobre el fondo del terminal en los temas claro y oscuro (S2).
-		pad := guidedSurfacePad(styles, panelIndent)
-		margin := guidedSurfacePad(styles, max(0, w-panelIndent-panelWidth))
-		for _, line := range play {
-			rows = append(rows, pad+line+margin)
-		}
 	}
 	appendRows(notice)
 	for len(rows) < h-2 {
 		appendRows([]playerRow{{}})
 	}
 	rows = append(rows, rule, m.guidedLegend(styles, catalog))
-	// La imagen se ancla a la columna de su caja: el catálogo comparte el borde
-	// izquierdo y el panel centrado suma su sangría.
-	column := coverSixelColumn
-	if !catalog {
-		column += panelIndent
-	}
-	rows[h-1] = m.coverSixelFrame(rows, boxTop, column)
+	// La imagen se ancla a la primera fila interior de la caja del catálogo,
+	// justo debajo de su borde superior.
+	rows[h-1] = m.coverSixelFrame(rows, boxTop+1+playerArtFirstRow, coverSixelColumn)
 	return strings.Join(rows, "\n")
 }
 
@@ -227,34 +180,4 @@ func (m *playerModel) guidedLegend(styles playerStyles, catalog bool) string {
 		}
 	}
 	return styles.muted.Render(playerSpread(left, right, w))
-}
-
-// guidedLocalOptions dibuja el cierre del panel sin catálogo: el aviso, la
-// búsqueda cuando tiene foco y la conexión, todo al ancho interior del panel.
-func (m *playerModel) guidedLocalOptions(styles playerStyles, width int) []playerRow {
-	rows := []playerRow{{text: m.text("Without catalog: search, playlists and editing unavailable.",
-		"Sin catálogo: búsqueda, listas y edición no disponibles."), style: styles.muted}}
-	if m.focus == playerFocusSearch {
-		rows = append(rows, m.guidedSearch(styles, width-2))
-	}
-	if !m.library.canAuthorize() {
-		return rows
-	}
-	if m.library.authorizing() || m.library.notice == libraryNoticeClientID {
-		return append(rows, m.libraryStateRows(styles)...)
-	}
-	if m.library.notice == libraryNoticeAuthFailed {
-		if m.focus == playerFocusSidebar || m.search.active {
-			return append(rows, m.libraryStateRows(styles)...)
-		}
-		return append(rows, playerRow{text: m.text("Spotify unavailable; playback works. l then Enter: retry.",
-			"Spotify no disponible. l luego Enter: reintentar."), style: styles.failure})
-	}
-	connect := m.text("Connect catalog · l then Enter", "Conectar catálogo · l luego Enter")
-	style := styles.accent
-	if m.focus == playerFocusSidebar || m.search.active {
-		connect = m.text("› Connect catalog · Enter", "› Conectar catálogo · Enter")
-		style = styles.guided.selected
-	}
-	return append(rows, playerRow{text: connect, style: style})
 }

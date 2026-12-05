@@ -101,7 +101,7 @@ func TestPlayerViewLifecycle(t *testing.T) {
 	states := make(chan playerState, 1)
 	out := make(chan playerCommand, 1)
 	m := NewPlayerModel(ctx, states, out, 80, 24)
-	playerViewText(t, m, "Pulso", "Loading")
+	playerViewText(t, m, "Local playback", "Loading")
 	playerViewNoFooter(t, m)
 	next := m.Init()
 	if m.Init() != nil {
@@ -184,7 +184,11 @@ func TestPlayerViewResponsiveAndSafeMetadata(t *testing.T) {
 				// dibuja la cuenta, el dispositivo local ni el encabezado clásico.
 				status = "Playing"
 			}
-			playerViewText(t, m, "Pulso", status, "Good news", "Title", "Volume 37%")
+			header := "Pulso"
+			if guided {
+				header = "Local playback"
+			}
+			playerViewText(t, m, header, status, "Good news", "Title", "Volume 37%")
 			if size.width >= 60 {
 				want := []string{"Artist", "彩虹 Title", "1:02", "3:07"}
 				if !guided {
@@ -217,16 +221,16 @@ func TestPlayerViewWorkspaceBounds(t *testing.T) {
 		absent        []string
 	}{
 		{120, 40, []string{
-			"Pulso", "player", "LOCAL QUEUE", "Estrechez de Corazón", "Tren al Sur",
+			"Pulso", "player", "Local playback", "LOCAL QUEUE", "Estrechez de Corazón", "Tren al Sur",
 			"Llueve sobre la Ciudad", "1:02", "6:21", "Volume 37%", "┌─", "└",
 		}, []string{"Search:", "LIBRARY", "#", "Title", "Artist", "Duration", "Device Desk",
 			"UP NEXT", "CONTEXT"}},
 		{100, 30, []string{
-			"Pulso", "player", "LOCAL QUEUE", "Estrechez de Corazón", "1:02", "6:21",
+			"Pulso", "player", "Local playback", "LOCAL QUEUE", "Estrechez de Corazón", "1:02", "6:21",
 			"Volume 37%", "┌─", "└",
 		}, []string{"Search:", "LIBRARY", "#", "Title", "Device Desk", "UP NEXT", "CONTEXT"}},
 		{80, 24, []string{
-			"Pulso", "player", "LOCAL QUEUE", "Estrechez de Corazón", "Volume 37%", "┌─", "└",
+			"Pulso", "player", "Local playback", "LOCAL QUEUE", "Estrechez de Corazón", "Volume 37%", "┌─────┐",
 		}, []string{"LIBRARY:", "#", "Title", "Device Desk"}},
 		{60, 20, []string{
 			"Pulso", "LIBRARY:", "Nothing here yet", "#", "Title", "Artist", "Duration",
@@ -265,7 +269,7 @@ func TestPlayerViewWorkspaceLocalized(t *testing.T) {
 	// La escena local guiada conserva su propia composición y su aviso
 	// localizado; el rescate clásico por debajo del piso mantiene la barra con
 	// búsqueda y la tabla con sus columnas.
-	playerViewText(t, m, "Pulso", "reproductor", "SIN CATÁLOGO", "COLA LOCAL",
+	playerViewText(t, m, "Reproducción local · catálogo opcional", "SIN CATÁLOGO", "COLA LOCAL",
 		"Sin catálogo: búsqueda, listas y edición no disponibles.")
 	playerViewNoFooter(t, m)
 	rows := playerViewRows(t, m, 120, 21)
@@ -2397,10 +2401,10 @@ func TestPlayerGuidedSplitPresets(t *testing.T) {
 				}
 				playerViewExactWidth(t, rows, w)
 				if !catalog {
-					play := playerViewFindRow(rows, "┌─ REPRODUCIENDO · SIN CATÁLOGO")
+					play := playerViewFindRow(rows, "REPRODUCIENDO · SIN CATÁLOGO")
 					queue := playerViewFindRow(rows, "COLA LOCAL")
-					if play < 0 || queue != play+7 {
-						t.Fatalf("local queue must follow the shared playback block: %d, %d", play, queue)
+					if play < 0 || queue != play+11 {
+						t.Fatalf("the local queue must follow the artboard blocks: %d, %d", play, queue)
 					}
 					return
 				}

@@ -27,11 +27,14 @@ func guidedResizeBanner(rows []string, catalog bool) bool {
 		return false
 	}
 	catalogContexts := []string{"player · catalog", "reproductor · catálogo"}
-	localContexts := []string{"player", "reproductor"}
 	if catalog {
 		return hasSuffix(catalogContexts...)
 	}
-	return hasSuffix(localContexts...) && !hasSuffix(catalogContexts...)
+	if !hasSuffix("player", "reproductor") || hasSuffix(catalogContexts...) {
+		return false
+	}
+	context := strings.TrimSpace(ansi.Strip(rows[1]))
+	return strings.HasPrefix(context, "Local playback") || strings.HasPrefix(context, "Reproducción local")
 }
 
 // TestPlayerGuidedResizeFollowsSharedFloor fija la regla compartida con
@@ -202,13 +205,12 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 		for _, size := range [][2]int{{60, 22}, {80, 24}, {100, 24}, {120, 30}} {
 			t.Run(fmt.Sprintf("%dx%d/catalog=%t", size[0], size[1], catalog), func(t *testing.T) {
 				m := coverSixelPlayer(t, size[0], size[1])
-				label := "┌─ PLAYING · WITHOUT CATALOG"
-				column := coverSixelColumn
+				label, row, column := "PLAYING · WITHOUT CATALOG", 3, guidedLocalMargin+1
 				if catalog {
 					m.library.source = &libraryFake{playlists: libraryPlaylistsFixture()}
-					label = "┌─ NOW PLAYING"
+					label, row, column = "┌─ NOW PLAYING", 2, coverSixelColumn
 				} else if size[0] >= guidedLocalPanelWidth {
-					column += (size[0] - guidedLocalPanelWidth) / 2
+					column = coverSixelColumn + (size[0]-guidedLocalPanelWidth)/2
 				}
 				view := m.View()
 				rows := strings.Split(ansi.Strip(view), "\n")
@@ -219,7 +221,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 				}
 				last := coverSixelLastLine(view)
 				if coverSixelImages(view) != 1 ||
-					!strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+2, column)) ||
+					!strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+row, column)) ||
 					!strings.Contains(last, `"1;1;70;80`) {
 					t.Fatalf("%dx%d placed an inconsistent cover image at top %d column %d: %q",
 						size[0], size[1], top, column, last)
@@ -228,7 +230,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 					t.Fatalf("%dx%d drew the initials over the Sixel image", size[0], size[1])
 				}
 				if !strings.Contains(m.sixel.damage, "|70x80|") ||
-					!strings.Contains(m.sixel.damage, fmt.Sprintf("|%d;%d|", top+2, column)) {
+					!strings.Contains(m.sixel.damage, fmt.Sprintf("|%d;%d|", top+row, column)) {
 					t.Fatalf("%dx%d damage does not match the compact slot: %q", size[0], size[1], m.sixel.damage)
 				}
 				before := m.sixel.damage
@@ -242,21 +244,36 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 }
 
 // TestPlayerGuidedResizeKeepsLocalPanelWidth conserva la composición local:
-// panel de 96 columnas centrado cuando la ventana alcanza ese ancho y todo el
-// ancho por debajo, también en las filas que el tema pinta como margen.
+// panel de 96 columnas centrado cuando la ventana alcanza ese ancho y escena
+// sin marco por debajo, también en las filas que el tema pinta como margen.
 func TestPlayerGuidedResizeKeepsLocalPanelWidth(t *testing.T) {
 	m := guidedSplitModel(t, 100, 24, "es", false, "")
-	for _, probe := range []struct{ width, height, panel, indent int }{
-		{80, 24, 80, 0},
-		{100, 24, 96, 2},
-		{120, 30, 96, 12},
+	for _, probe := range []struct {
+		width, height, panel, indent int
+		framed                       bool
+	}{
+		{80, 24, 0, 0, false},
+		{100, 24, 96, 2, true},
+		{120, 30, 96, 12, true},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", probe.width, probe.height), func(t *testing.T) {
 			rows := playerViewRows(t, m, probe.width, probe.height)
+			view := strings.Join(rows, "\n")
+			if !probe.framed {
+				for _, row := range rows {
+					if strings.HasPrefix(row, "┌─") || strings.HasPrefix(row, "└") {
+						t.Fatalf("%dx%d drew an enclosing box: %q", probe.width, probe.height, row)
+					}
+				}
+				if !strings.Contains(view, "COLA LOCAL") {
+					t.Fatalf("%dx%d is not the local scene:\n%s", probe.width, probe.height, view)
+				}
+				return
+			}
 			top := playerViewFindRow(rows, strings.Repeat(" ", probe.indent)+"┌─ ")
 			if top < 0 {
 				t.Fatalf("%dx%d has no panel border at column %d:\n%s",
-					probe.width, probe.height, probe.indent+1, strings.Join(rows, "\n"))
+					probe.width, probe.height, probe.indent+1, view)
 			}
 			line := []rune(rows[top])
 			if probe.indent+probe.panel > len(line) || line[probe.indent] != '┌' || line[probe.indent+probe.panel-1] != '┐' {
@@ -265,7 +282,7 @@ func TestPlayerGuidedResizeKeepsLocalPanelWidth(t *testing.T) {
 			if lipgloss.Width(rows[top]) != probe.width {
 				t.Fatalf("%dx%d row measures %d cells", probe.width, probe.height, lipgloss.Width(rows[top]))
 			}
-			if view := strings.Join(rows, "\n"); strings.Contains(view, "Buscar:") || !strings.Contains(view, "COLA LOCAL") {
+			if strings.Contains(view, "Buscar:") || !strings.Contains(view, "COLA LOCAL") {
 				t.Fatalf("%dx%d is not the local guided scene:\n%s", probe.width, probe.height, view)
 			}
 		})
@@ -326,9 +343,9 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 }
 
 // TestPlayerGuidedResizeKeepsSectionOrder fija el orden que la auditoría pide
-// comprobar en los presets existentes y en los tamaños nuevos (S3): cabecera,
-// estado, búsqueda, regla, contenido, caja de reproducción y leyenda, con la
-// cola dentro de la caja en la escena local y bajo ella en el apilado.
+// comprobar en los presets existentes y en los tamaños nuevos (S1, S3):
+// contexto, regla, cabecera, estado, contenido, caja y leyenda, con la cola
+// dentro de la caja en el catálogo y dentro de la escena local.
 func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 	for _, catalog := range []bool{true, false} {
 		m := guidedSplitModel(t, 64, 22, "es", catalog, "")
@@ -339,7 +356,7 @@ func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 					t.Fatalf("height = %d, want %d", len(rows), size[1])
 				}
 				if !guidedResizeBanner(rows, catalog) {
-					t.Fatalf("row 0 is not the guided banner: %q", rows[0])
+					t.Fatalf("row 0 is not the guided context: %q", rows[0])
 				}
 				if !strings.Contains(rows[size[1]-1], "? ayuda · q salir") {
 					t.Fatalf("the legend is not the last row: %q", rows[size[1]-1])
@@ -347,11 +364,11 @@ func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 				if strings.TrimSpace(rows[size[1]-2]) != strings.Repeat("─", size[0]) {
 					t.Fatalf("the rule is not directly above the legend: %q", rows[size[1]-2])
 				}
-				top := playerViewFindRow(rows, "┌─")
-				if top < 2 {
-					t.Fatalf("playback box starts at row %d:\n%s", top, strings.Join(rows, "\n"))
-				}
 				if catalog {
+					top := playerViewFindRow(rows, "┌─")
+					if top < 2 {
+						t.Fatalf("playback box starts at row %d:\n%s", top, strings.Join(rows, "\n"))
+					}
 					if !strings.Contains(rows[1], "catálogo activo") || !strings.HasPrefix(rows[2], "/ Buscar:") ||
 						strings.TrimSpace(rows[3]) != strings.Repeat("─", size[0]) {
 						t.Fatalf("catalog header order changed:\n%s", strings.Join(rows, "\n"))
@@ -372,12 +389,27 @@ func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 					}
 					return
 				}
-				if strings.TrimSpace(rows[1]) != "" || top != 2 {
-					t.Fatalf("the local scene does not start with its panel:\n%s", strings.Join(rows, "\n"))
+				// Local: banner, contexto, regla y cabecera abren el cuerpo.
+				if !strings.HasPrefix(rows[0], "Pulso") {
+					t.Fatalf("the local banner is missing: %q", rows[0])
 				}
+				if !strings.HasPrefix(strings.TrimSpace(rows[1]), "Reproducción local") {
+					t.Fatalf("the local context is not below the banner: %q", rows[1])
+				}
+				if strings.TrimSpace(rows[2]) != strings.Repeat("─", size[0]) {
+					t.Fatalf("the local rule is not directly below the context: %q", rows[2])
+				}
+				top := playerViewFindRow(rows, "REPRODUCIENDO · SIN CATÁLOGO")
+				if top != 3 {
+					t.Fatalf("the local heading starts at row %d, want 3:\n%s", top, strings.Join(rows, "\n"))
+				}
+				status := playerViewFindRow(rows, "● Reproduciendo")
 				queue := playerViewFindRow(rows, "COLA LOCAL")
-				if queue <= top || queue >= size[1]-2 {
-					t.Fatalf("the local queue is outside the panel: %d", queue)
+				note := playerViewFindRow(rows, "Sin catálogo: búsqueda, listas y edición no disponibles.")
+				connect := playerViewFindRow(rows, "Conectar catálogo")
+				if status <= top || queue <= status || note <= queue || connect <= note || connect >= size[1]-2 {
+					t.Fatalf("the local section order changed: heading %d, status %d, queue %d, note %d, connect %d",
+						top, status, queue, note, connect)
 				}
 			})
 		}

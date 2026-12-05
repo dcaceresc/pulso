@@ -31,7 +31,8 @@ const (
 	// borde de la caja, dos espacios de margen y la primera celda de la imagen.
 	coverSixelColumn = 4
 	// coverSixelRowOffset son las filas (desde uno) que hay del borde superior de
-	// la caja a la primera fila de la imagen: borde y conversión a base uno.
+	// la caja clásica a la primera fila de la imagen: borde y conversión a base
+	// uno. Las escenas guiadas anclan por su propia fila de carátula.
 	coverSixelRowOffset = playerArtFirstRow + 2
 )
 
@@ -192,19 +193,20 @@ func (m *playerModel) coverSixelArt() (coverSixelArt, bool) {
 	return coverSixelArt{key: key, image: img}, true
 }
 
-// coverSixelPlan es la imagen que este cuadro debe llevar y dónde: la ranura que la
-// banda resuelta pide, contada desde el borde superior de la caja. La columna
-// la aporta cada escena: el borde izquierdo fijo del catálogo y del reproductor
-// clásico, y la sangría del panel centrado sin catálogo.
-func (m *playerModel) coverSixelPlan(boxTop, column int) (coverSixelPlan, bool) {
+// coverSixelPlan es la imagen que este cuadro debe llevar y dónde: la ranura
+// que la banda resuelta pide, anclada a la primera fila de carátula que la
+// escena dibuja. La columna la aporta cada escena: el borde izquierdo del
+// catálogo y del reproductor clásico, la sangría del panel local centrado y el
+// margen de la escena local sin marco.
+func (m *playerModel) coverSixelPlan(artTop, column int) (coverSixelPlan, bool) {
 	art, ok := m.coverSixelArt()
-	if !ok || boxTop < 0 {
+	if !ok || artTop < 0 {
 		return coverSixelPlan{}, false
 	}
 	return coverSixelPlan{
 		key:    art.key,
 		image:  art.image,
-		row:    boxTop + coverSixelRowOffset,
+		row:    artTop + 1,
 		column: column,
 	}, true
 }
@@ -214,12 +216,12 @@ func (m *playerModel) coverSixelPlan(boxTop, column int) (coverSixelPlan, bool) 
 // cursor a esa línea para que su texto no caiga sobre la ranura. Sin ranura, la
 // codificación se olvida. Cada vista lleva la imagen: calcular una vista no
 // implica que el renderizador haya llegado a escribirla. La columna es la
-// anchura de la escena que llama: el borde izquierdo comparte la constante y el
-// panel centrado del artboard suma su sangría.
-func (m *playerModel) coverSixelFrame(rows []string, boxTop, column int) string {
+// anchura de la escena que llama: el borde izquierdo comparte la constante, el
+// panel local centrado suma su sangría y la escena sin marco usa su margen.
+func (m *playerModel) coverSixelFrame(rows []string, artTop, column int) string {
 	lastRow := len(rows)
 	last := rows[lastRow-1]
-	plan, ok := m.coverSixelPlan(boxTop, column)
+	plan, ok := m.coverSixelPlan(artTop, column)
 	if !ok {
 		m.sixel.forget()
 		return last
