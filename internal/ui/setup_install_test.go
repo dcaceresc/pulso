@@ -26,6 +26,22 @@ func setupFlat(view string) string {
 	return strings.Join(strings.Fields(view), " ")
 }
 
+// setupOfferTail devuelve la última fila de la explicación de la oferta, justo
+// antes del atajo: si esa fila no cierra su frase, la pantalla dejó texto a
+// medias.
+func setupOfferTail(view string) string {
+	last := ""
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(line, "Enter:") {
+			return strings.TrimSpace(last)
+		}
+		if strings.TrimSpace(line) != "" {
+			last = line
+		}
+	}
+	return ""
+}
+
 func setupInstallModel(t *testing.T, service SetupService, p preferences) tea.Model {
 	t.Helper()
 	model := NewSetupModelWithPreferences(context.Background(), service, p, nil)
@@ -414,6 +430,124 @@ func TestSetupInstallCompactFailureKeepsReasonAndSafeExit(t *testing.T) {
 			}
 			if strings.Contains(joined, "https://") {
 				t.Fatalf("compact failure clipped the downloads link:\n%s", view)
+			}
+			t.Logf("\n%s", view)
+		})
+	}
+}
+
+// TestSetupInstallCompactOfferKeepsCompleteCopy: la oferta completa se
+// conserva donde cabe y, cuando el terminal se encoge, se sustituye por una
+// versión breve y entera —motivo, descarga desde Spotify para este usuario,
+// acción y salida—, nunca por una frase cortada (S1).
+func TestSetupInstallCompactOfferKeepsCompleteCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name, heading  string
+		prefs          preferences
+		purpose, scope string
+		why, source    string
+		label, exit    string
+		target         string
+	}{
+		{
+			name:    "english",
+			prefs:   preferences{},
+			heading: "Install Soloist",
+			purpose: "Pulso needs Soloist to play audio through the official Spotify client.",
+			scope:   "No administrator rights are needed and PATH is not modified.",
+			why:     "Pulso needs Soloist to play audio.",
+			source:  "Enter downloads Soloist from Spotify into your user folder.",
+			label:   setupInstallLabel,
+			exit:    "Esc: quit",
+			target:  "Target: " + setupInstallTarget,
+		},
+		{
+			name:    "spanish",
+			prefs:   preferences{Language: "es"},
+			heading: "Instalar Soloist",
+			purpose: "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.",
+			scope:   "No necesita permisos de administrador y no modifica el PATH.",
+			why:     "Pulso necesita Soloist para reproducir audio.",
+			source:  "Enter lo descarga de Spotify en tu carpeta de usuario.",
+			label:   setupInstallLabelES,
+			exit:    "Esc: salir",
+			target:  "Destino: " + setupInstallTarget,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			installs := 0
+			model := setupInstallModel(t, SetupService{
+				Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+				InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+				Install:       func(context.Context) error { installs++; return nil },
+			}, tc.prefs)
+			for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 30, Height: 10}} {
+				model, _ = model.Update(size)
+				view := model.View()
+				expectSetupBounds(t, view, size.Width, size.Height)
+				if !utf8.ValidString(view) {
+					t.Fatalf("render split a character at %dx%d:\n%s", size.Width, size.Height, view)
+				}
+				flat := setupFlat(view)
+				expectSetupText(t, flat, tc.heading, tc.label, tc.exit)
+				if size.Width == 80 {
+					// Mientras el alto alcanza, la oferta conserva todo el detalle.
+					expectSetupText(t, flat, tc.purpose, tc.scope, tc.target)
+					t.Logf("\n%s", view)
+					continue
+				}
+				// Ya compacta, la oferta dice por qué hace falta Soloist y de
+				// dónde sale, sin dejar la frase a medias.
+				expectSetupText(t, flat, tc.why, tc.source)
+				if tail := setupOfferTail(view); !strings.HasSuffix(tail, ".") {
+					t.Fatalf("compact offer left a dangling sentence %q:\n%s", tail, view)
+				}
+				t.Logf("\n%s", view)
+			}
+			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if cmd == nil || installs != 0 {
+				t.Fatal("compact offer dropped the install action")
+			}
+		})
+	}
+}
+
+// TestSetupInstallTinyOfferAsksToEnlarge: sin alto para explicar la oferta, la
+// pantalla pide ampliar en vez de dejar una frase a medias; sin alto ni para el
+// aviso, no queda copia parcial (S1).
+func TestSetupInstallTinyOfferAsksToEnlarge(t *testing.T) {
+	for _, tc := range []struct {
+		name, notice string
+		prefs        preferences
+	}{
+		{"english", "Enlarge the window to read the install offer.", preferences{}},
+		{"spanish", "Amplía la ventana para leer la oferta de instalación.", preferences{Language: "es"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := setupInstallModel(t, SetupService{
+				Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+				InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+				Install:       func(context.Context) error { return nil },
+			}, tc.prefs)
+			model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 6})
+			view := model.View()
+			expectSetupBounds(t, view, 30, 6)
+			expectSetupText(t, setupFlat(view), tc.notice)
+			for _, partial := range []string{"Pulso needs Soloist", "Pulso necesita Soloist"} {
+				if strings.Contains(setupFlat(view), partial) {
+					t.Fatalf("tiny offer kept partial copy %q:\n%s", partial, view)
+				}
+			}
+			t.Logf("\n%s", view)
+
+			model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 5})
+			view = model.View()
+			expectSetupBounds(t, view, 30, 5)
+			flat := setupFlat(view)
+			for _, banned := range []string{"Pulso needs Soloist", "Pulso necesita Soloist", "Enlarge the window", "Amplía la ventana"} {
+				if strings.Contains(flat, banned) {
+					t.Fatalf("offer kept %q without room:\n%s", banned, view)
+				}
 			}
 			t.Logf("\n%s", view)
 		})

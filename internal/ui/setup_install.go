@@ -124,9 +124,18 @@ func (m *setupModel) installView() string {
 		remaining = m.height - len(rows)
 		appendBlock(target)
 	default: // setupConfirmInstall
-		// El atajo explícito y la salida segura se reservan antes de la acción,
-		// aunque se dibujen después de ella.
-		rows = append(rows, action[:min(len(action), max(0, remaining-len(hints)))]...)
+		// El atajo y la salida se reservan antes de la explicación, aunque se
+		// dibujen después de ella. La explicación se muestra entera en la
+		// variante más completa que quepa; si no cabe ninguna, se invita a
+		// ampliar la ventana en lugar de cortar una frase (S1).
+		room := max(0, remaining-len(hints))
+		var offer []string
+		for _, variant := range m.installOfferBlocks(screen, width, indent) {
+			if len(variant) <= room && len(variant) > len(offer) {
+				offer = variant
+			}
+		}
+		rows = append(rows, offer...)
 		remaining = m.height - len(rows)
 		appendBlock(hints)
 		remaining = m.height - len(rows)
@@ -136,6 +145,26 @@ func (m *setupModel) installView() string {
 		rows = append(rows, "")
 	}
 	return strings.Join(rows, "\n")
+}
+
+// installOfferBlocks devuelve las variantes de la explicación de la oferta de
+// la más completa a la más breve: la copia completa, un resumen que conserva el
+// motivo, la descarga desde Spotify y el destino de usuario, y la invitación a
+// ampliar la ventana. La vista dibuja siempre una variante entera: una frase
+// cortada deja de explicar el motivo o el alcance (S1).
+func (m *setupModel) installOfferBlocks(screen setupScreen, width int, indent string) [][]string {
+	wrap := func(text string) []string {
+		return installIndent(installWrap(text, width), indent)
+	}
+	return assistantVariants(
+		wrap(screen.action),
+		wrap(m.text("Pulso needs Soloist to play audio.\n"+
+			"Enter downloads Soloist from Spotify into your user folder.",
+			"Pulso necesita Soloist para reproducir audio.\n"+
+				"Enter lo descarga de Spotify en tu carpeta de usuario.")),
+		wrap(m.text("Enlarge the window to read the install offer.",
+			"Amplía la ventana para leer la oferta de instalación.")),
+	)
 }
 
 // installGroups coloca los grupos completos en una fila y solo los reparte por
