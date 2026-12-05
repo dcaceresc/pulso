@@ -22,20 +22,23 @@ const (
 	docsPlan    = "docs/UI-PLAN.md"
 )
 
-// docsBandProbe nombra cada banda de la matriz con un tamaño que la dibuja y el
-// nombre con que la llaman los documentos de cada lengua.
+// docsBandProbe nombra cada fila de la matriz con un tamaño que la dibuja y el
+// nombre con que la llaman los documentos de cada lengua. Las filas guiadas
+// llevan su composición (0 ninguna, 1 apilada, 2 panorámica); las clásicas
+// conservan la banda que resuelve su tamaño.
 type docsBandProbe struct {
+	guided         int
 	band           int
 	width, height  int
 	nameES, nameEN string
 }
 
 var docsBands = []docsBandProbe{
-	{playerBandWide, 140, 40, "Amplio", "Wide"},
-	{playerBandMedium, 100, 30, "Medio", "Medium"},
-	{playerBandCompact, 80, 24, "Compacto", "Compact"},
-	{playerBandMinimum, 40, 12, "Mínimo", "Minimum"},
-	{playerBandInsufficient, 39, 11, "Insuficiente", "Insufficient"},
+	{2, -1, 108, 23, "Guiado panorámico", "Guided panoramic"},
+	{1, -1, 64, 22, "Guiado estrecho", "Guided narrow"},
+	{0, playerBandCompact, 80, 20, "Compacto", "Compact"},
+	{0, playerBandMinimum, 40, 12, "Mínimo", "Minimum"},
+	{0, playerBandInsufficient, 39, 11, "Insuficiente", "Insufficient"},
 }
 
 func docsText(t *testing.T, name string) string {
@@ -187,19 +190,20 @@ func docsCondition(lang string, index int) string {
 	}
 	switch index {
 	case 0:
-		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d", width, playerFullWidth, and, height, playerFullHeight)
+		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d", width, playerSplitWideWidth, and, height, setupNarrowMinHeight)
 	case 1:
-		// El ancho es un piso: la banda media también recoge las ventanas anchas
-		// cuyo alto no llega a la banda amplia, y la matriz lo dice.
-		medium := fmt.Sprintf("%s ≥ %d %s %s ≥ %d", width, playerMediumWidth, and, height, playerMediumHeight)
-		if lang == "es" {
-			return medium + fmt.Sprintf(", también con más de %d columnas si el alto no llega a la banda amplia", playerFullWidth)
-		}
-		return medium + fmt.Sprintf(", also above %d columns when the height misses the wide band", playerFullWidth)
+		return fmt.Sprintf("%s ≥ %d %s %s ≤ %d %s %s ≥ %d",
+			width, setupNarrowMinWidth, and, width, playerSplitWideWidth-1, and, height, setupNarrowMinHeight)
 	case 2:
-		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d", width, playerCompactWidth, and, height, playerCompactHeight)
+		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d %s %s ≤ %d",
+			width, playerCompactWidth, and, height, playerCompactHeight, and, height, setupNarrowMinHeight-1)
 	case 3:
-		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d", width, playerMinWidth, and, height, playerMinHeight)
+		if lang == "es" {
+			return fmt.Sprintf("%s ≥ %d %s %s ≥ %d fuera de las filas anteriores",
+				width, playerMinWidth, and, height, playerMinHeight)
+		}
+		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d outside the rows above",
+			width, playerMinWidth, and, height, playerMinHeight)
 	}
 	return fmt.Sprintf("%s < %d %s %s < %d", width, playerMinWidth, or, height, playerMinHeight)
 }
@@ -310,9 +314,26 @@ func TestDocsMatrixMatchesTheLayout(t *testing.T) {
 		}
 		for i, probe := range docsBands {
 			row := rows[i]
-			if got := playerBand(probe.width, probe.height); got != probe.band {
-				t.Fatalf("%s: row %d describes a band that %dx%d does not resolve to (got %d)",
-					doc.name, i+1, probe.width, probe.height, got)
+			switch probe.guided {
+			case 1:
+				if !playerGuidedNarrow(probe.width, probe.height) {
+					t.Fatalf("%s: row %d describes a stacked scene that %dx%d does not resolve to",
+						doc.name, i+1, probe.width, probe.height)
+				}
+			case 2:
+				if !playerGuidedWide(probe.width, probe.height) {
+					t.Fatalf("%s: row %d describes a panoramic scene that %dx%d does not resolve to",
+						doc.name, i+1, probe.width, probe.height)
+				}
+			default:
+				if playerGuidedEligible(probe.width, probe.height) {
+					t.Fatalf("%s: row %d describes a fallback that %dx%d resolves to the guided scene",
+						doc.name, i+1, probe.width, probe.height)
+				}
+				if got := playerBand(probe.width, probe.height); got != probe.band {
+					t.Fatalf("%s: row %d describes a band that %dx%d does not resolve to (got %d)",
+						doc.name, i+1, probe.width, probe.height, got)
+				}
 			}
 			if doc.band >= 0 {
 				want := probe.nameEN
@@ -332,15 +353,38 @@ func TestDocsMatrixMatchesTheLayout(t *testing.T) {
 				}
 				continue
 			}
-			if got := docsNumbers(row[doc.player]); len(got) == 0 || got[0] != playerBoxBand(probe.width) {
-				t.Errorf("%s: row %d declares %q interior rows, want %d", doc.name, i+1, row[doc.player], playerBoxBand(probe.width))
+			wantRows := playerBoxBand(probe.width)
+			if probe.guided != 0 {
+				wantRows = guidedPlaybackRows
 			}
-			slot := playerArtSlot(probe.width, probe.height)
+			if got := docsNumbers(row[doc.player]); len(got) == 0 || got[0] != wantRows {
+				t.Errorf("%s: row %d declares %q player rows, want %d", doc.name, i+1, row[doc.player], wantRows)
+			}
+			slot := playerSceneArtSlot(probe.width, probe.height)
 			if want := docsCover(docsCoverWord(doc.lang, slot.ok())); docsCover(row[doc.cover]) != want {
 				t.Errorf("%s: row %d declares cover %q, want %q", doc.name, i+1, row[doc.cover], want)
 			}
 			if got, want := docsCoverSize(row[doc.cover]), docsSlotSize(slot); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s: row %d declares the cover size %v, want %v", doc.name, i+1, got, want)
+			}
+		}
+		// El piso compartido con Configuración y el corte de columnas del
+		// reproductor: el mismo tamaño no puede caer en dos escenas.
+		for _, probe := range []struct {
+			width, height  int
+			stacked, split bool
+		}{
+			{60, 22, true, false},
+			{107, 22, true, false},
+			{108, 22, false, true},
+			{59, 30, false, false},
+			{120, 21, false, false},
+		} {
+			if got := playerGuidedNarrow(probe.width, probe.height); got != probe.stacked {
+				t.Errorf("playerGuidedNarrow(%d, %d) = %t, want %t", probe.width, probe.height, got, probe.stacked)
+			}
+			if got := playerGuidedWide(probe.width, probe.height); got != probe.split {
+				t.Errorf("playerGuidedWide(%d, %d) = %t, want %t", probe.width, probe.height, got, probe.split)
 			}
 		}
 	}

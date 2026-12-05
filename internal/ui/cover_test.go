@@ -213,10 +213,11 @@ func TestCoverReplacesInitialsFromLoadedRow(t *testing.T) {
 	m = coverState(t, m, coverTrackState(coverFixtureURI))
 
 	view := strings.Join(playerViewRows(t, m, 120, 40), "\n")
-	if got, want := strings.Count(view, coverUpperHalf), playerArtWide.columns*playerArtWide.rows; got != want {
+	slot := playerSceneArtSlot(120, 40)
+	if got, want := strings.Count(view, coverUpperHalf), slot.columns*slot.rows; got != want {
 		t.Fatalf("the cover draws %d half blocks, want %d:\n%s", got, want, view)
 	}
-	for _, gone := range []string{coverInitialsTop(playerArtWide), "EC"} {
+	for _, gone := range []string{coverInitialsTop(slot), "EC"} {
 		if strings.Contains(view, gone) {
 			t.Fatalf("the initials block survived the cover (%q):\n%s", gone, view)
 		}
@@ -241,7 +242,7 @@ func TestCoverFetchFailureKeepsInitials(t *testing.T) {
 	m = coverState(t, m, coverTrackState(coverFixtureURI))
 
 	view := strings.Join(playerViewRows(t, m, 120, 40), "\n")
-	if !strings.Contains(view, coverInitialsTop(playerArtWide)) || !strings.Contains(view, "EC") {
+	if !strings.Contains(view, coverInitialsTop(playerSceneArtSlot(120, 40))) || !strings.Contains(view, "EC") {
 		t.Fatalf("the initials block is gone after a failed download:\n%s", view)
 	}
 	if strings.Contains(view, coverUpperHalf) {
@@ -279,7 +280,7 @@ func TestCoverSlowFetchKeepsFirstPaint(t *testing.T) {
 	<-started
 
 	view := strings.Join(playerViewRows(t, m, 120, 40), "\n")
-	if !strings.Contains(view, coverInitialsTop(playerArtWide)) || strings.Contains(view, coverUpperHalf) {
+	if !strings.Contains(view, coverInitialsTop(playerSceneArtSlot(120, 40))) || strings.Contains(view, coverUpperHalf) {
 		t.Fatalf("the first paint waited for the picture:\n%s", view)
 	}
 
@@ -290,7 +291,7 @@ func TestCoverSlowFetchKeepsFirstPaint(t *testing.T) {
 		t.Fatalf("unexpected model %T", model)
 	}
 	view = strings.Join(playerViewRows(t, after, 120, 40), "\n")
-	if strings.Contains(view, coverInitialsTop(playerArtWide)) || !strings.Contains(view, coverUpperHalf) {
+	if strings.Contains(view, coverInitialsTop(playerSceneArtSlot(120, 40))) || !strings.Contains(view, coverUpperHalf) {
 		t.Fatalf("the cover did not replace the initials once it arrived:\n%s", view)
 	}
 }
@@ -396,7 +397,7 @@ func TestCoverFallbackRemembersItsFailure(t *testing.T) {
 		t.Fatalf("a track without cover downloaded %v", downloaded)
 	}
 	view := strings.Join(playerViewRows(t, m, 120, 40), "\n")
-	if !strings.Contains(view, coverInitialsTop(playerArtWide)) || strings.Contains(view, coverUpperHalf) {
+	if !strings.Contains(view, coverInitialsTop(playerSceneArtSlot(120, 40))) || strings.Contains(view, coverUpperHalf) {
 		t.Fatalf("the failed fallback did not keep the initials:\n%s", view)
 	}
 	if notice := m.playerNoticeText(); notice != "" {
@@ -416,16 +417,17 @@ func TestCoverKeepsInitialsWithoutImage(t *testing.T) {
 	m = coverSettle(t, opened.(*playerModel), cmd)
 	m = coverState(t, m, coverTrackState(coverFixtureURI))
 
-	// La caja de 80 columnas dibuja la ranura; por debajo, ni ranura ni imagen.
+	// La escena guiada conserva la ranura compacta; por debajo del piso, la
+	// banda mínima no tiene ranura ni imagen.
 	view := strings.Join(playerViewRows(t, m, 120, 40), "\n")
-	if !strings.Contains(view, coverInitialsTop(playerArtWide)) || !strings.Contains(view, "EC") {
+	if !strings.Contains(view, coverInitialsTop(playerSceneArtSlot(120, 40))) || !strings.Contains(view, "EC") {
 		t.Fatalf("the initials block is gone without an image:\n%s", view)
 	}
 	if strings.Contains(view, coverUpperHalf) {
 		t.Fatalf("a track without cover drew a picture:\n%s", view)
 	}
-	narrow := strings.Join(playerViewRows(t, m, 79, 23), "\n")
-	if strings.Contains(narrow, coverInitialsTop(playerArtWide)) || strings.Contains(narrow, coverUpperHalf) {
+	narrow := strings.Join(playerViewRows(t, m, 79, 21), "\n")
+	if strings.Contains(narrow, coverInitialsTop(playerArtCompact)) || strings.Contains(narrow, coverUpperHalf) {
 		t.Fatalf("the art slot survived below 80 columns:\n%s", narrow)
 	}
 	if got := fetch.requested(); len(got) != 0 {
@@ -724,16 +726,16 @@ func TestCoverCellSizeUsesOnlyValidMeasurements(t *testing.T) {
 }
 
 // TestCoverSixelScalesToTheSlotInPixels fija la medida de la imagen: la ranura
-// en píxeles, columnas por ancho de celda y filas por alto de celda. Con una
-// celda de diez por veinte píxeles, la ranura de 12×6 celdas de 120×34 pide
-// 120×120 píxeles y la de 7×4 de 80×24 pide 70×80, y lo codificado declara
-// ese tamaño y no el número de celdas.
+// en píxeles, columnas por ancho de celda y filas por alto de celda. Las escenas
+// guiadas usan la ranura compacta, así que con una celda de diez por veinte
+// píxeles piden 70×80 píxeles y lo codificado declara ese tamaño y no el número
+// de celdas.
 func TestCoverSixelScalesToTheSlotInPixels(t *testing.T) {
 	for _, tt := range []struct {
 		width, height       int
 		pixels, pixelHeight int
 	}{
-		{120, 34, 120, 120},
+		{120, 34, 70, 80},
 		{80, 24, 70, 80},
 	} {
 		m := coverSixelPlayer(t, tt.width, tt.height)
@@ -795,7 +797,7 @@ func TestCoverSixelLeavesTheSlotBlank(t *testing.T) {
 	if got := strings.Count(view, coverUpperHalf); got != 0 {
 		t.Fatalf("the graphical slot draws %d half blocks, want none", got)
 	}
-	if strings.Contains(view, coverInitialsTop(playerArtWide)) {
+	if strings.Contains(view, coverInitialsTop(playerSceneArtSlot(120, 40))) {
 		t.Fatal("the initials block survived the cover")
 	}
 }
@@ -840,8 +842,11 @@ func TestCoverSixelRequiresMeasuredStartupScale(t *testing.T) {
 	}
 }
 
-func coverWideRaster(cellWidth, cellHeight int) string {
-	return fmt.Sprintf(`"1;1;%d;%d`, playerArtWide.columns*cellWidth, playerArtWide.rows*cellHeight)
+// coverSceneRaster declara el raster de la ranura que dibuja la escena: las
+// escenas guiadas usan siempre la compacta.
+func coverSceneRaster(cellWidth, cellHeight int) string {
+	slot := playerSceneArtSlot(120, 34)
+	return fmt.Sprintf(`"1;1;%d;%d`, slot.columns*cellWidth, slot.rows*cellHeight)
 }
 
 func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
@@ -850,11 +855,11 @@ func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
 	size := tea.WindowSizeMsg{Width: 120, Height: 34}
 	m.Update(size)
-	if view := m.View(); !strings.Contains(view, coverWideRaster(10, 20)) {
+	if view := m.View(); !strings.Contains(view, coverSceneRaster(10, 20)) {
 		t.Fatal("initial size must preserve the measured startup raster")
 	}
 	m.Update(size)
-	if view := m.View(); coverSixelImages(view) != 1 || !strings.Contains(view, coverWideRaster(10, 20)) || strings.Contains(view, coverUpperHalf) {
+	if view := m.View(); coverSixelImages(view) != 1 || !strings.Contains(view, coverSceneRaster(10, 20)) || strings.Contains(view, coverUpperHalf) {
 		t.Fatal("a later unmeasured resize must keep the startup raster and Sixel active")
 	}
 }
@@ -872,7 +877,7 @@ func TestCoverSixelRemeasuresAfterZeroSize(t *testing.T) {
 		t.Fatal("a zero-size grid must not emit Sixel")
 	}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
-	if view := m.View(); !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverWideRaster(10, 20)) {
+	if view := m.View(); !strings.Contains(view, coverSceneRaster(8, 16)) || strings.Contains(view, coverSceneRaster(10, 20)) {
 		t.Fatal("restored grid must use the newly measured raster")
 	}
 }
@@ -886,24 +891,24 @@ func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
 		}
 		return cell
 	}
-	if view := m.View(); !strings.Contains(view, coverWideRaster(10, 20)) {
+	if view := m.View(); !strings.Contains(view, coverSceneRaster(10, 20)) {
 		t.Fatal("missing startup raster")
 	}
 	size := tea.WindowSizeMsg{Width: 120, Height: 34}
 	m.Update(size)
-	if view := m.View(); !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverWideRaster(10, 20)) {
+	if view := m.View(); !strings.Contains(view, coverSceneRaster(8, 16)) || strings.Contains(view, coverSceneRaster(10, 20)) {
 		t.Fatal("resize did not replace the old raster with the measured pixel size")
 	}
 	// Un resize que no puede medir conserva la última celda válida: Sixel sigue
 	// activo y la carátula no cae al raster de medios bloques.
 	cell = coverCell{}
 	m.Update(size)
-	if view := m.View(); coverSixelImages(view) != 1 || !strings.Contains(view, coverWideRaster(8, 16)) || strings.Contains(view, coverUpperHalf) {
+	if view := m.View(); coverSixelImages(view) != 1 || !strings.Contains(view, coverSceneRaster(8, 16)) || strings.Contains(view, coverUpperHalf) {
 		t.Fatal("an unmeasured resize must keep the last cell and Sixel active")
 	}
 	cell = coverCell{width: 9, height: 18}
 	m.Update(size)
-	if view := m.View(); !strings.Contains(view, coverWideRaster(9, 18)) || strings.Contains(view, coverWideRaster(8, 16)) {
+	if view := m.View(); !strings.Contains(view, coverSceneRaster(9, 18)) || strings.Contains(view, coverSceneRaster(8, 16)) {
 		t.Fatal("a verified cell replaces the preserved raster with the new measurement")
 	}
 }

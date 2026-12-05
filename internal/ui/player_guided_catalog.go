@@ -23,8 +23,19 @@ func (m *playerModel) guidedTrackHeading(styles playerStyles) playerRow {
 
 func (m *playerModel) guidedOverflow(styles playerStyles) []playerRow {
 	_, left := playerZoneState(m.libraryRows(styles, playerSplitLibraryZone), playerSplitLibraryZone)
-	_, middle := playerZoneState(m.tableRows(m.guidedTableWidth(), styles, 0), m.guidedTableWidth())
+	_, middle := playerZoneState(m.guidedTableRows(m.guidedTableWidth(), styles, 0), m.guidedTableWidth())
 	return playerSentenceRows(append(left, middle...), m.width)
+}
+
+// guidedTableRows es tableRows sin la confirmación destructiva: esa frase se
+// promueve entera sobre la caja en las dos escenas guiadas, así que la tabla no
+// conserva una copia recortada ni la cuenta como desbordamiento.
+func (m *playerModel) guidedTableRows(width int, styles playerStyles, room int) []playerRow {
+	rows := m.tableRows(width, styles, room)
+	if m.saveTo.phase == saveConfirming && len(rows) > 0 {
+		rows = rows[1:]
+	}
+	return rows
 }
 
 func (m *playerModel) guidedSplitRows(styles playerStyles, room int) []playerRow {
@@ -35,7 +46,7 @@ func (m *playerModel) guidedSplitRows(styles playerStyles, room int) []playerRow
 		left = playerLibraryViewport(left, m.library.sidebarSelected, room-2)
 	}
 	left, _ = playerZoneState(left, widths[0])
-	middle, _ := playerZoneState(m.tableRows(widths[1], styles, max(0, room-2)), widths[1])
+	middle, _ := playerZoneState(m.guidedTableRows(widths[1], styles, max(0, room-2)), widths[1])
 	upNext := m.guidedQueueColumn(styles, max(0, room-2))
 	divider := p.rule.Render(" │ ")
 	heads := [3]playerRow{
@@ -70,7 +81,81 @@ func (m *playerModel) guidedStackedRows(styles playerStyles, room int) []playerR
 	}
 	body := []playerRow{{text: marker + m.librarySwitcher(w-lipgloss.Width(marker)), style: m.zoneEdge(playerFocusSidebar, styles)},
 		m.guidedTrackHeading(styles)}
-	return append(body, m.tableRows(w, styles, max(0, room-len(body)))...)
+	return append(body, m.guidedTableRows(w, styles, max(0, room-len(body)))...)
+}
+
+// guidedPromptLines envuelve la confirmación destructiva por palabras. Una
+// palabra más ancha que la ventana no se parte: el corte dentro de una palabra
+// deja de ser una lectura inequívoca del nombre, así que se informa que no cabe
+// y se usa el respaldo seguro.
+func guidedPromptLines(text string, width int) ([]string, bool) {
+	if width <= 0 {
+		return nil, false
+	}
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		if lipgloss.Width(word) > width {
+			return nil, false
+		}
+		switch {
+		case line == "":
+			line = word
+		case lipgloss.Width(line)+1+lipgloss.Width(word) <= width:
+			line += " " + word
+		default:
+			lines = append(lines, line)
+			line = word
+		}
+	}
+	if line == "" {
+		return nil, false
+	}
+	return append(lines, line), true
+}
+
+// guidedConfirmationRows dibuja la confirmación destructiva con los mismos
+// cortes por palabra que valida removePromptFits.
+func guidedConfirmationRows(phase savePhase, prompt string, width int) []playerRow {
+	if phase != saveConfirming {
+		return nil
+	}
+	lines, ok := guidedPromptLines(prompt, width)
+	if !ok {
+		return nil
+	}
+	rows := make([]playerRow, 0, len(lines))
+	for _, line := range lines {
+		rows = append(rows, playerRow{text: line})
+	}
+	return rows
+}
+
+// removePromptFits informa si la confirmación destructiva cabe entera y sin
+// cortar palabras en la escena guiada. Sin sitio no se abre una confirmación que
+// Enter ejecutaría a ciegas: la acción se queda en el respaldo seguro de
+// siempre, el aviso de retirada fallida, que no toca Spotify. En el respaldo
+// clásico no cambia nada.
+func (m *playerModel) removePromptFits() bool {
+	lines, ok := guidedPromptLines(m.removePrompt(), m.width)
+	if !ok {
+		return false
+	}
+	notice := playerSentenceRows(m.statusRows(), m.width)
+	if len(notice) > 3 {
+		notice = notice[:3]
+	}
+	limit := m.height - 2 - len(notice)
+	switch {
+	case playerGuidedNarrow(m.width, m.height):
+		summary := len(m.guidedQueueSummary(m.styles()))
+		return len(lines) <= limit-4-guidedPlaybackRows-summary
+	case playerGuidedWide(m.width, m.height):
+		// El cuerpo del reparto conserva sus filas mínimas; el resto de frases
+		// promovidas ceden antes que la confirmación.
+		return len(lines) <= limit-4-guidedPlaybackRows-playerMinBodyRoom
+	}
+	return true
 }
 
 // Los tres contenidos de la tabla comparten cursor y desplazamiento. En las
@@ -137,14 +222,19 @@ func (m *playerModel) guidedQueueColumn(styles playerStyles, room int) []playerR
 	if room <= 0 {
 		return nil
 	}
+	context := m.guidedQueueContext(styles)
 	if state, ok := m.queueStateRow(styles); ok {
-		return []playerRow{state}
+		// Una cola vacía conserva el contexto real de Soloist cuando la columna
+		// tiene filas: el aviso de vacío ocupa la primera y el contexto va al pie.
+		rows := []playerRow{state}
+		if len(context) == 0 || len(context)+len(rows) > room {
+			return rows
+		}
+		for len(rows)+len(context) < room {
+			rows = append(rows, playerRow{})
+		}
+		return append(rows, context...)
 	}
-	context := []playerRow{{text: m.text("CONTEXT", "CONTEXTO"), style: styles.guided.dim}}
-	if name := playerText(m.state.PlaylistContext); name != "" {
-		context = append(context, playerRow{text: name, style: styles.muted})
-	}
-	context = append(context, playerRow{text: fmt.Sprintf(m.text("%d queued", "%d en cola"), len(m.state.Queue)), style: styles.muted})
 	if room < len(context)+2 {
 		context = nil
 	}
@@ -165,6 +255,16 @@ func (m *playerModel) guidedQueueColumn(styles playerStyles, room int) []playerR
 		rows = append(rows, context...)
 	}
 	return rows
+}
+
+// guidedQueueContext es el bloque CONTEXTO de la columna: la lista que Soloist
+// informa y el recuento real de la cola, sin inventar filas.
+func (m *playerModel) guidedQueueContext(styles playerStyles) []playerRow {
+	context := []playerRow{{text: m.text("CONTEXT", "CONTEXTO"), style: styles.guided.dim}}
+	if name := playerText(m.state.PlaylistContext); name != "" {
+		context = append(context, playerRow{text: name, style: styles.muted})
+	}
+	return append(context, playerRow{text: fmt.Sprintf(m.text("%d queued", "%d en cola"), len(m.state.Queue)), style: styles.muted})
 }
 
 func (m *playerModel) guidedQueueSummary(styles playerStyles) []playerRow {

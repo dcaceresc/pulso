@@ -36,6 +36,10 @@ func (m *playerModel) guidedPlaybackStatus(styles playerStyles) (string, lipglos
 	return m.text("Connected", "Conectado"), styles.muted
 }
 
+// guidedPlaybackRows es el alto del bloque de reproducción guiado: borde
+// superior, cuatro filas de metadatos y progreso, y borde inferior.
+const guidedPlaybackRows = 7
+
 // guidedPlayback dibuja la caja de reproducción de las dos escenas guiadas:
 // el catálogo la pinta a todo el ancho y cerrada; la escena sin catálogo la
 // pinta al ancho de su panel y deja dentro la cola local y la conexión.
@@ -51,7 +55,7 @@ func (m *playerModel) guidedPlayback(styles playerStyles, catalog bool, width in
 	}
 	heading := "─ " + label + " "
 	rows := []string{p.rule.Render("┌─ ") + styles.label.Render(label) + p.rule.Render(" "+strings.Repeat("─", w-2-lipgloss.Width(heading))+"┐")}
-	slot := playerArtSlot(w, m.height)
+	slot := playerSceneArtSlot(w, m.height)
 	var art []string
 	var colored bool
 	if live {

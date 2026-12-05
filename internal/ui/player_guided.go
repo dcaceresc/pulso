@@ -84,19 +84,32 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 		appendRows([]playerRow{m.guidedCatalogStatus(styles), m.guidedSearch(styles, w-2)})
 		rows = append(rows, rule)
 		var summary, overflow []playerRow
+		// La confirmación destructiva se promueve entera y envuelta por palabras
+		// en las dos escenas guiadas: la tabla no guarda una copia recortada y
+		// Enter nunca se ejecuta sobre un nombre partido.
+		confirmation := guidedConfirmationRows(m.saveTo.phase, m.removePrompt(), w)
 		if m.guidedNarrow() {
 			summary = m.guidedQueueSummary(styles)
 		} else {
 			overflow = m.guidedOverflow(styles)
-			// Una frase excepcionalmente larga no puede sacar del cuadro
-			// ni la carátula ni las filas imprescindibles de navegación.
-			if maxOverflow := limit - len(rows) - len(play) - playerMinBodyRoom; len(overflow) > maxOverflow {
-				overflow = overflow[:maxOverflow]
-				last := &overflow[len(overflow)-1]
-				last.text = playerFit(last.text, w-1) + "…"
+			// Una frase excepcionalmente larga no puede sacar del cuadro ni la
+			// carátula ni las filas imprescindibles de navegación; la
+			// confirmación no cede sus filas.
+			maxOverflow := limit - len(rows) - len(play) - playerMinBodyRoom - len(confirmation)
+			if maxOverflow < 0 {
+				maxOverflow = 0
+			}
+			if len(overflow) > maxOverflow {
+				if maxOverflow == 0 {
+					overflow = nil
+				} else {
+					overflow = overflow[:maxOverflow]
+					last := &overflow[len(overflow)-1]
+					last.text = playerFit(last.text, w-1) + "…"
+				}
 			}
 		}
-		room := limit - len(rows) - len(play) - len(summary) - len(overflow)
+		room := limit - len(rows) - len(play) - len(summary) - len(overflow) - len(confirmation)
 		if m.guidedNarrow() {
 			body := m.guidedStackedRows(styles, room)
 			for i := 0; i < room; i++ {
@@ -106,6 +119,7 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 			appendRows(m.guidedSplitRows(styles, room))
 		}
 		appendRows(overflow)
+		appendRows(confirmation)
 		boxTop = len(rows)
 		rows = append(rows, play...)
 		appendRows(summary)

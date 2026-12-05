@@ -172,7 +172,7 @@ func (m *playerModel) coverSixelArt() (coverSixelArt, bool) {
 	if !m.sixel.active() || m.quit || m.help || m.playerBoxCondition() != playerBoxLive {
 		return coverSixelArt{}, false
 	}
-	slot := playerArtSlot(m.width, m.height)
+	slot := playerSceneArtSlot(m.width, m.height)
 	if !slot.ok() {
 		return coverSixelArt{}, false
 	}
@@ -229,7 +229,7 @@ func (m *playerModel) coverSixelFrame(rows []string, boxTop, column int) string 
 		return last
 	}
 	first := plan.row - 1
-	end := first + playerArtSlot(m.width, m.height).rows
+	end := first + playerSceneArtSlot(m.width, m.height).rows
 	if first < 0 || end > len(rows) {
 		return last
 	}

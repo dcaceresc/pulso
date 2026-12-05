@@ -68,7 +68,7 @@ func TestSearchFirstPageReplacesTable(t *testing.T) {
 	if len(queries) != 1 || queries[0] != "tren" || len(offsets) != 1 || offsets[0] != 0 {
 		t.Fatalf("search requests = %q %v, want the first page of tren", queries, offsets)
 	}
-	view := playerViewText(t, m, "Search: tren · 42 tracks", ">1 Tren al Sur", "5:36", "6:21", "3:56")
+	view := playerViewText(t, m, "Search: tren · 42 tracks", "›  1  Tren al Sur", "5:36", "6:21", "3:56")
 	if strings.Contains(view, "Rock Chileno · 42") {
 		t.Fatalf("the playlist table survived the search:\n%s", view)
 	}
@@ -81,7 +81,7 @@ func TestSearchSecondPageLoadsPastCursor(t *testing.T) {
 	source := &libraryFake{playlists: libraryPlaylistsFixture(), items: libraryTracksFixture(42), search: searchTracksFixture(42)}
 	m, _ := searchWorkspace(t, preferences{}, playerState{Connected: true, SessionID: 3}, source)
 	m = searchSubmit(t, m, "tren")
-	playerViewText(t, m, ">1 Tren al Sur")
+	playerViewText(t, m, "›  1  Tren al Sur")
 
 	for range 3 {
 		var cmd tea.Cmd
@@ -94,7 +94,7 @@ func TestSearchSecondPageLoadsPastCursor(t *testing.T) {
 	if len(offsets) != 2 || offsets[1] != spotifyCatalogPageSize {
 		t.Fatalf("search offsets = %v, want a second page at the shared page size", offsets)
 	}
-	playerViewText(t, m, ">4 Página dos")
+	playerViewText(t, m, "›  4  Página dos")
 }
 
 func TestSearchEnterPlaysTheBoundSession(t *testing.T) {
@@ -102,7 +102,7 @@ func TestSearchEnterPlaysTheBoundSession(t *testing.T) {
 	m, out := searchWorkspace(t, preferences{}, playerState{Connected: true, SessionID: 21}, source)
 	m = searchSubmit(t, m, "tren")
 	m, _ = m.Update(playerViewKey("j"))
-	playerViewText(t, m, ">2 Estrechez de Corazón")
+	playerViewText(t, m, "›  2  Estrechez de Corazón")
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd != nil {
 		t.Fatal("playing a result scheduled work")
@@ -135,17 +135,17 @@ func TestSearchEscapeRestoresThePlaylistTable(t *testing.T) {
 	m, cmd := libraryOpenFirst(t, m)
 	m = librarySettle(t, m, cmd)
 	m, _ = m.Update(playerViewKey("j"))
-	playerViewText(t, m, ">2 Estrechez de Corazón")
+	playerViewText(t, m, "›  2  Estrechez de Corazón")
 
 	m = searchSubmit(t, m, "tren")
-	playerViewText(t, m, ">1 Tren al Sur")
+	playerViewText(t, m, "›  1  Tren al Sur")
 	// The first Esc leaves the results, the second one behaves as today.
 	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if cmd != nil {
 		t.Fatal("leaving the search results scheduled work")
 	}
-	view := playerViewText(t, m, "Rock Chileno · 42 tracks", ">2 Estrechez de Corazón")
-	if strings.Contains(view, ">1 Tren al Sur") {
+	view := playerViewText(t, m, "Rock Chileno · 42 tracks", "›  2  Estrechez de Corazón")
+	if strings.Contains(view, "›  1  Tren al Sur") {
 		t.Fatalf("the search results survived Esc:\n%s", view)
 	}
 	// Esc nunca sale: el segundo Esc deja la tabla como estaba.
@@ -254,7 +254,9 @@ func TestSearchUnauthorizedRow(t *testing.T) {
 		{"es", "● Sin Spotify. Enter: conectar"},
 	} {
 		t.Run(tt.language, func(t *testing.T) {
-			m, out, _ := libraryNewPlayer(t, 120, 40, preferences{Language: tt.language}, playerState{Connected: true, SessionID: 3}, nil, authorize, "fixture-client")
+			// El respaldo clásico conserva la tabla donde vive la fila sin
+			// autorización; la escena local guiada no dibuja tabla.
+			m, out, _ := libraryNewPlayer(t, 120, 21, preferences{Language: tt.language}, playerState{Connected: true, SessionID: 3}, nil, authorize, "fixture-client")
 			m, _ = m.Update(playerViewKey("/"))
 			m, _ = m.Update(playerViewKey("tren"))
 			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})

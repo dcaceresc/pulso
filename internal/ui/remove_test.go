@@ -182,7 +182,7 @@ func TestRemoveConfirmsWithTrackAndPlaylist(t *testing.T) {
 	api := newSaveFake(libraryPlaylistsFixture())
 	m, out, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("j"))
-	playerViewText(t, m, ">2 Estrechez de Corazón")
+	playerViewText(t, m, "›  2  Estrechez de Corazón")
 	m, cmd := m.Update(playerViewKey("x"))
 	if cmd != nil {
 		t.Fatal("asking to remove scheduled work")
@@ -208,7 +208,7 @@ func TestRemoveConfirmsWithTrackAndPlaylist(t *testing.T) {
 	if len(api.removed()) != 0 {
 		t.Fatalf("Esc removed %+v", api.removed())
 	}
-	playerViewText(t, m, "Rock Chileno", "Estrechez de Corazón", ">2 Estrechez de Corazón")
+	playerViewText(t, m, "Rock Chileno", "Estrechez de Corazón", "›  2  Estrechez de Corazón")
 	if len(out) != 0 {
 		t.Fatal("cancelling the removal sent a playback command")
 	}
@@ -252,13 +252,15 @@ func removeListingRows(t *testing.T, m tea.Model, width, height int) string {
 	start := -1
 	for i, row := range rows {
 		plain := ansi.Strip(row)
+		// La escena guiada nombra la tabla con su encabezado y salta su regla;
+		// el respaldo clásico usa el encabezado de columnas.
+		if start < 0 && strings.Contains(plain, "TRACKS · ") {
+			start = i + 2
+		}
 		if start < 0 && strings.Contains(plain, "#") && strings.Contains(plain, "Title") {
 			start = i
 		}
-		if compactPlayerTop(plain) {
-			if start < 0 {
-				t.Fatalf("the player box came before the listing header:\n%s", strings.Join(rows, "\n"))
-			}
+		if start >= 0 && (compactPlayerTop(plain) || strings.HasPrefix(plain, "┌─")) {
 			return strings.Join(rows[start:i], "\n")
 		}
 	}

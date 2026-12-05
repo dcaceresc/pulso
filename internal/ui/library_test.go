@@ -395,7 +395,8 @@ func TestLibraryPlaylistSelectionLoadsTracks(t *testing.T) {
 		t.Fatalf("track request = %v %v, want the first page of rock", tracks, uris)
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Rock Chileno · 42 canciones", "#", "Título", "Artista", "Duración", ">1", "Tren al Sur", "5:36", "6:21", "3:56"} {
+	// La escena guiada nombra la tabla y sus pistas sin encabezado de columnas.
+	for _, want := range []string{"Rock Chileno · 42 canciones", "PISTAS · ", "›  1", "Tren al Sur", "5:36", "6:21", "3:56"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q in the table:\n%s", want, view)
 		}
@@ -410,7 +411,7 @@ func TestLibraryPagesPastLoadedRows(t *testing.T) {
 	m, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true, SessionID: 3}, source, nil, "")
 	m, cmd := libraryOpenFirst(t, m)
 	m = librarySettle(t, m, cmd)
-	playerViewText(t, m, ">1", "Tren al Sur", "5:36")
+	playerViewText(t, m, "›  1", "Tren al Sur", "5:36")
 
 	// Three rows are loaded, so moving past the last one asks for the next page.
 	for range 3 {
@@ -423,7 +424,7 @@ func TestLibraryPagesPastLoadedRows(t *testing.T) {
 	if _, tracks, _ := source.requests(); len(tracks) != 2 || tracks[1] != spotifyCatalogPageSize {
 		t.Fatalf("track requests = %v, want a second page at the shared page size", tracks)
 	}
-	playerViewText(t, m, ">4", "Página dos")
+	playerViewText(t, m, "›  4", "Página dos")
 }
 
 func TestLibraryRestrictedPlaylist(t *testing.T) {
@@ -579,13 +580,13 @@ func TestLibraryAuthorizeOnDemand(t *testing.T) {
 		return fake, nil
 	}
 	m, out, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true, SessionID: 2}, nil, authorize, "fixture-client")
-	playerViewText(t, m, "No Spotify. Enter: connect")
+	playerViewText(t, m, "Connect catalog · l then Enter")
 	if len(out) != 0 {
 		t.Fatal("the call to action sent a playback command")
 	}
-	// The stacked layout keeps a localized call to action in its summary row.
+	// La escena local conserva la acción dentro de su panel, también a 80×24.
 	playerViewRows(t, m, 80, 24)
-	playerViewText(t, m, "LIBRARY: ● No Spotify. Enter: connect")
+	playerViewText(t, m, "Connect catalog · l then Enter")
 
 	m = libraryFocusSidebar(t, m)
 	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -626,8 +627,8 @@ func TestLibraryMissingClientIDNotice(t *testing.T) {
 		short    string
 		want     string
 	}{
-		{"en", "Restart Pulso", "LIBRARY: ! Restart Pulso and complete the Spotify step."},
-		{"es", "Reinicia Pulso", "BIBLIOTECA: ! Reinicia Pulso y completa el paso de Spotify."},
+		{"en", "Restart Pulso", "! Restart Pulso and complete the Spotify step."},
+		{"es", "Reinicia Pulso", "! Reinicia Pulso y completa el paso de Spotify."},
 	} {
 		t.Run(tt.language, func(t *testing.T) {
 			m, _, _ := libraryNewPlayer(t, 120, 40, preferences{Language: tt.language}, playerState{Connected: true}, nil, authorize, "fixture-client")
@@ -644,7 +645,7 @@ func TestLibraryMissingClientIDNotice(t *testing.T) {
 				t.Fatal("the authorize seam ran without a Client ID")
 			default:
 			}
-			// The sidebar truncates; the stacked summary carries the whole notice.
+			// La escena local conserva la frase entera dentro de su panel.
 			playerViewText(t, m, tt.short)
 			playerViewRows(t, m, 80, 24)
 			playerViewText(t, m, tt.want)

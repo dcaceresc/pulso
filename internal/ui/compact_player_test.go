@@ -19,9 +19,11 @@ func compactPlayerTop(row string) bool {
 }
 
 func TestCompactPlayerGeometry(t *testing.T) {
+	// La escena guiada no usa esta caja: el respaldo clásico solo alcanza la
+	// banda compacta por debajo del piso de 22 filas y gasta su ranura de 7×4.
 	for _, size := range []struct{ w, h, cols, rows, total, start int }{
-		{120, 34, 12, 6, 10, 1}, {80, 24, 7, 4, 7, 0},
-		{100, 25, 7, 4, 7, 0}, {180, 50, 12, 6, 10, 1},
+		{120, 21, 7, 4, 7, 0}, {80, 20, 7, 4, 7, 0},
+		{100, 21, 7, 4, 7, 0}, {180, 21, 7, 4, 7, 0},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m := coverSixelPlayer(t, size.w, size.h)
@@ -60,17 +62,23 @@ func TestCompactPlayerGeometry(t *testing.T) {
 	}
 }
 
-func TestCompactPlayerAdjacentFramesAndContext(t *testing.T) {
+// TestPlayerGuidedSplitAdjacentFramesAndContext fija que el reparto guiado
+// conserva la cola pegada a la caja y su contexto, sin una regla intermedia: la
+// caja ocupa las siete filas anteriores a la regla del pie.
+func TestPlayerGuidedSplitAdjacentFramesAndContext(t *testing.T) {
 	m := e6DeclaredWorkspace(t)
-	rows := playerViewRows(t, m, 120, 34)
-	top := 34 - 10
-	if !compactPlayerTop(rows[top]) || !strings.HasPrefix(rows[top-1], "└") || strings.Count(rows[top-1], "┘") != 3 {
-		t.Fatalf("upper frames must touch player:\n%s", strings.Join(rows, "\n"))
+	rows := playerViewRows(t, m, 120, 30)
+	bottom := len(rows) - 3
+	if !strings.HasPrefix(rows[bottom], "└") || !strings.HasSuffix(rows[bottom], "┘") {
+		t.Fatalf("the player box does not end directly above the footer rule:\n%s", strings.Join(rows, "\n"))
 	}
-	if !strings.Contains(strings.Join(rows[:top], "\n"), "CONTEXTO") {
+	if !strings.HasPrefix(rows[bottom-6], "┌─ AHORA ") {
+		t.Fatalf("the guided box is not seven rows tall:\n%s", strings.Join(rows, "\n"))
+	}
+	if !strings.Contains(strings.Join(rows[:bottom-6], "\n"), "CONTEXTO") {
 		t.Fatal("queue context removed")
 	}
-	if rows[2] != strings.Repeat("─", 120) {
+	if rows[3] != strings.Repeat("─", 120) {
 		t.Fatal("header separator removed")
 	}
 }
@@ -119,12 +127,17 @@ func TestCompactPlayerShowsRemoteDeviceAt60Columns(t *testing.T) {
 	t.Fatal("missing player header")
 }
 
-func TestCompactWholeFrameFocus(t *testing.T) {
+// TestPlayerGuidedSplitFocusAccentsItsHeadings sustituye el foco de marcos
+// completos del respaldo clásico —inalcanzable sobre el piso guiado— por el de
+// la composición que sí se dibuja: cada encabezado de columna toma el acento
+// cuando su zona tiene el foco, la cola solo cuando la tabla la muestra, y la
+// caja del reproductor sigue apagada.
+func TestPlayerGuidedSplitFocusAccentsItsHeadings(t *testing.T) {
 	profile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	m := e6DeclaredWorkspace(t).(*playerModel)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	for _, step := range []struct {
 		key   tea.KeyMsg
 		focus playerPanel
@@ -142,60 +155,37 @@ func TestCompactWholeFrameFocus(t *testing.T) {
 			t.Fatalf("key %v focus %v, want %v", step.key, m.focus, step.focus)
 		}
 		rows := strings.Split(m.View(), "\n")
-		styles := m.styles()
-		expectedBottom := ""
-		activeEdges := 0
-		for _, zone := range []struct {
-			offset, width int
-			active        bool
-		}{
-			{0, 25, m.focus == playerFocusSidebar},
-			{26, 63, m.focus == playerFocusTable},
-			{90, 30, step.queue},
-		} {
+		styles := guidedPlayerStyles(m.styles(), m.preferences.Theme)
+		heading := m.mainTitle()
+		if m.saveTo.phase == saveIdle && !m.search.active && m.library.open() {
+			heading = m.text("TRACKS · ", "PISTAS · ") + heading
+		}
+		header := playerViewFindRow(rows, m.text("LIBRARY", "BIBLIOTECA"), heading, m.text("QUEUE", "COLA"))
+		if header < 0 {
+			t.Fatalf("missing the three guided headings:\n%s", strings.Join(rows, "\n"))
+		}
+		check := func(label string, width int, active bool) {
 			style := styles.muted
-			if zone.active {
+			if active {
 				style = styles.accent
-				activeEdges += 2
 			}
-			if expectedBottom != "" {
-				expectedBottom += " "
-			}
-			expectedBottom += style.Render("└") + style.Render(strings.Repeat("─", zone.width-2)) + style.Render("┘")
-			plain := []rune(ansi.Strip(rows[3]))
-			label := string(plain[zone.offset+1 : zone.offset+zone.width-1])
-			if !strings.Contains(rows[3], style.Render("┌")+style.Render(label)+style.Render("┐")) {
-				t.Fatalf("heading/top run not using whole-frame focus: %q", rows[3])
+			if !strings.Contains(rows[header], style.Render(playerPad(label, width))) {
+				t.Fatalf("heading %q does not use the expected focus: %q", label, rows[header])
 			}
 		}
-		bottom := 0
-		for i := 4; i < 24; i++ {
-			if strings.HasPrefix(ansi.Strip(rows[i]), "└") {
-				bottom = i
-				break
-			}
+		check(m.text("LIBRARY", "BIBLIOTECA"), playerSplitLibraryZone, m.focus == playerFocusSidebar)
+		check(heading, m.guidedTableWidth(), m.focus == playerFocusTable)
+		check(m.text("QUEUE", "COLA"), playerSplitQueueZone, step.queue)
+		boxTop := playerViewFindRow(rows, "┌─ AHORA")
+		if boxTop < 0 {
+			t.Fatalf("missing the guided player box:\n%s", strings.Join(rows, "\n"))
 		}
-		if rows[bottom] != expectedBottom {
-			t.Fatalf("whole bottom frame focus mismatch: %q", rows[bottom])
+		if !strings.HasPrefix(rows[boxTop], styles.guided.rule.Render("┌─ ")) {
+			t.Fatalf("player status frame is not neutral: %q", rows[boxTop])
 		}
-		if strings.Count(rows[4], styles.accent.Render("│")) != activeEdges ||
-			strings.Count(rows[4], styles.muted.Render("│")) != 6-activeEdges {
-			t.Fatalf("vertical frame focus mismatch: %q", rows[4])
-		}
-		top := 34 - 10
-		for _, row := range rows[top+1 : 33] {
-			if strings.Count(row, styles.muted.Render("│")) != 2 {
-				t.Fatalf("player vertical edges not muted: %q", row)
-			}
-		}
-		if rows[33] != styles.muted.Render("└")+styles.muted.Render(strings.Repeat("─", 118))+styles.muted.Render("┘") {
-			t.Fatal("player bottom is not muted")
-		}
-		header := rows[top]
-		run := strings.Repeat("─", 118-lipgloss.Width("─ "+m.playerBoxState(114)+" "))
-		if !strings.HasPrefix(header, styles.muted.Render("┌")+styles.muted.Render("─ ")) ||
-			!strings.HasSuffix(header, styles.muted.Render(run)+styles.muted.Render("┐")) {
-			t.Fatalf("player status frame is not neutral: %q", header)
+		bottom := styles.guided.rule.Render("└" + strings.Repeat("─", 118) + "┘")
+		if rows[len(rows)-3] != bottom {
+			t.Fatalf("player bottom is not muted: %q", rows[len(rows)-3])
 		}
 	}
 }

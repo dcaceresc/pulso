@@ -68,12 +68,11 @@ const (
 	// La banda mínima conserva la tabla cuando el cuerpo tiene la fila de
 	// contexto, el encabezado de la tabla y su regla.
 	playerMinimumTableBody = 3
-	// El preset panorámico del artboard mide 108 columnas: desde ahí la banda
-	// compacta vuelve a componer biblioteca, tabla y cola en columnas cuando
-	// hay catálogo. El estrecho empieza a las 22 filas y termina antes de la
-	// banda media, que ya tiene su propia escalera.
-	playerSplitWideWidth    = 108
-	playerSplitNarrowHeight = 22
+	// El preset panorámico del artboard mide 108 columnas: desde ahí la escena
+	// guiada compone biblioteca, tabla y cola en columnas. Por debajo, y siempre
+	// sobre el piso compartido con Configuración, la composición es apilada. El
+	// piso de filas es el mismo del asistente (S1).
+	playerSplitWideWidth = 108
 )
 
 // Las zonas con cajas: la biblioteca y la cola tienen ancho fijo y la tabla se
@@ -549,6 +548,10 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		// Cambiar de tamaño revalida la confirmación destructiva guiada: si el
+		// texto puede dejar de caber, la confirmación se cierra entera y Enter ya
+		// no puede quitar nada. Los demás diálogos no se tocan.
+		m.invalidateRemovalOnResize(msg.Width, msg.Height)
 		m.sixel.resize(msg.Width, msg.Height)
 		m.width, m.height = msg.Width, msg.Height
 		// Una ventana que crece hasta la ranura de la carátula pide lo que antes
@@ -634,6 +637,11 @@ func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.invalidateDiscover()
 		}
 		m.state = msg.state
+		// Un aviso nuevo puede quitar filas a la escena: una confirmación de
+		// retirada que deja de caber se invalida antes de dibujarse recortada.
+		if m.saveTo.phase == saveConfirming && !m.removePromptFits() {
+			m.invalidateRemoval(true)
+		}
 		// Sin una pista en reproducción el selector de guardado se queda sin qué
 		// guardar; quitar una fila de la lista abierta no depende de la reproducción.
 		if m.saveTo.phase != saveIdle && m.saveTo.action == saveActionAdd && !soloist.IsTrackURI(m.state.Track.URI) {
@@ -1173,7 +1181,6 @@ func (m *playerModel) openRemove() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	m.saveTo.phase = saveConfirming
 	m.saveTo.action = saveActionRemove
 	m.saveTo.target = m.library.playlist
 	m.saveTo.removeTrackURI, m.saveTo.removeTrackName = track.URI, playerText(track.Name)
@@ -1182,7 +1189,47 @@ func (m *playerModel) openRemove() tea.Cmd {
 	m.saveTo.notice, m.saveTo.noticeName, m.saveTo.noticeAt = saveNoticeNone, "", time.Time{}
 	m.saveTo.noticeTrack = m.saveTo.removeTrackName
 	m.saveTo.retried = false
+	// Una confirmación destructiva que no cabe entera no se abre: el aviso de
+	// retirada fallida ya existe, no toca Spotify y evita ejecutar a ciegas.
+	if !m.removePromptFits() {
+		m.invalidateRemoval(true)
+		return nil
+	}
+	m.saveTo.phase = saveConfirming
 	return nil
+}
+
+// invalidateRemoval cierra una confirmación de retirada pendiente sin tocar
+// Spotify ni los demás diálogos. El aviso de fallo se usa cuando la acción se
+// rechaza; al cambiar el tamaño la confirmación solo se descarta.
+func (m *playerModel) invalidateRemoval(notice bool) {
+	if m.saveTo.phase == saveConfirming {
+		m.closeSave()
+	}
+	m.saveTo.removeTrackURI = ""
+	if notice {
+		m.saveTo.action = saveActionRemove
+		m.saveTo.notice = saveNoticeFailed
+		m.saveTo.noticeName = m.saveTargetName()
+	}
+}
+
+// invalidateRemovalOnResize descarta una confirmación de retirada guiada cuando
+// cambian las dimensiones. El respaldo clásico conserva su comportamiento; sí se
+// invalida cuando la confirmación cruza el piso guiado en cualquier dirección.
+func (m *playerModel) invalidateRemovalOnResize(width, height int) {
+	if m.saveTo.phase != saveConfirming || m.saveTo.action != saveActionRemove {
+		return
+	}
+	if width == m.width && height == m.height {
+		return
+	}
+	wasGuided := playerGuidedEligible(m.width, m.height)
+	nowGuided := playerGuidedEligible(width, height)
+	if !wasGuided && !nowGuided {
+		return
+	}
+	m.invalidateRemoval(false)
 }
 
 // removeRow is the highlighted track of the browsed playlist with the snapshot
@@ -1278,6 +1325,12 @@ func (m *playerModel) confirmSave() tea.Cmd {
 		m.saveTo.trackURI = m.state.Track.URI
 		return m.requestSave(m.saveTo.writer, playlist)
 	case saveConfirming:
+		// Última defensa: si la confirmación dejó de caber entre el dibujo y la
+		// tecla, Enter no envía ninguna retirada.
+		if !m.removePromptFits() {
+			m.invalidateRemoval(true)
+			return nil
+		}
 		return m.requestRemove(m.saveTo.writer)
 	case saveScopeOffered:
 		return m.reauthorizeWrites()
@@ -1367,6 +1420,12 @@ func (m *playerModel) reloadRemoval(msg tea.Msg) {
 	m.saveTo.removeSnapshot = snapshot
 	if name != "" {
 		m.saveTo.removeTrackName = name
+	}
+	// La lista releída puede traer un nombre más largo: la confirmación se
+	// revalida entera antes de volver a quedar armada.
+	if !m.removePromptFits() {
+		m.invalidateRemoval(true)
+		return
 	}
 	m.saveTo.noticeTrack = m.removeTrackLabel()
 }
@@ -1983,19 +2042,26 @@ func playerBand(width, height int) int {
 	return playerBandMinimum
 }
 
-// playerGuidedNarrow es el preset estrecho del artboard: el ancho de una tabla
-// completa y las alturas inmediatamente anteriores a la banda media. La
-// composición vertical usa todo el ancho, así que no depende del catálogo.
-func playerGuidedNarrow(width, height int) bool {
-	return width >= playerNarrowWidth && width < playerCompactWidth &&
-		height >= playerSplitNarrowHeight && height < playerMediumHeight
+// playerGuidedEligible es la regla que comparten Configuración y Reproductor:
+// desde el piso del asistente (60 columnas × 22 filas) el reproductor usa su
+// escena guiada. Por debajo queda el respaldo clásico con su propia escalera de
+// bandas, sin cambiar ninguna de sus vistas.
+func playerGuidedEligible(width, height int) bool {
+	return width >= setupNarrowMinWidth && height >= setupNarrowMinHeight
 }
 
-// playerGuidedWide es el rango panorámico, desde 108 columnas y 22 filas,
-// dentro de la banda compacta. Con catálogo usa tres columnas.
+// playerGuidedNarrow es la composición apilada del rango guiado: usa todo el
+// ancho mientras no haya columnas para el reparto panorámico. No depende del
+// catálogo, porque el contexto y la lista usan el ancho completo en ambos
+// caminos.
+func playerGuidedNarrow(width, height int) bool {
+	return playerGuidedEligible(width, height) && width < playerSplitWideWidth
+}
+
+// playerGuidedWide es el reparto en tres columnas desde el ancho del artboard
+// (108 columnas), con el mismo piso de filas que el asistente.
 func playerGuidedWide(width, height int) bool {
-	return width >= playerSplitWideWidth && height >= playerSplitNarrowHeight &&
-		playerBand(width, height) == playerBandCompact
+	return playerGuidedEligible(width, height) && width >= playerSplitWideWidth
 }
 
 // playerBodyMinimum son las filas que la composición necesita para leerse: la
@@ -2236,17 +2302,15 @@ func playerBoxHeight(width, height int) int {
 	return playerBoxInterior(width, height) + 2
 }
 
-// playerArtSlot es la única regla de la ranura de la carátula: dibujarla y
+// playerArtSlot es la regla de la ranura del respaldo clásico: dibujarla y
 // pedirla usan la misma, así una ventana estrecha no descarga una imagen que
-// nunca podría pintar. El preset estrecho reutiliza la ranura compacta; fuera
-// de él, la banda resuelta decide: las bandas amplia y media gastan la carátula
-// grande de doce por seis celdas y la compacta la pequeña de siete por cuatro;
-// la banda mínima y la insuficiente no gastan ninguna, por muchas filas que una
-// ventana baja deje a la caja. La ranura vacía es la de una caja sin carátula.
+// nunca podría pintar. La banda resuelta decide: las bandas amplia y media
+// gastan la carátula grande de doce por seis celdas y la compacta la pequeña de
+// siete por cuatro; la banda mínima y la insuficiente no gastan ninguna, por
+// muchas filas que una ventana baja deje a la caja. La ranura vacía es la de una
+// caja sin carátula. Las escenas guiadas no usan esta regla: reservan siempre la
+// ranura compacta (ver playerSceneArtSlot).
 func playerArtSlot(width, height int) artSlot {
-	if playerGuidedNarrow(width, height) {
-		return playerArtCompact
-	}
 	switch playerBand(width, height) {
 	case playerBandWide, playerBandMedium:
 		return playerArtWide
@@ -2254,6 +2318,18 @@ func playerArtSlot(width, height int) artSlot {
 		return playerArtCompact
 	}
 	return artSlot{}
+}
+
+// playerSceneArtSlot es la ranura que la escena dibuja y pide. Las escenas
+// guiadas usan siempre la compacta porque su bloque de reproducción reserva
+// cuatro filas de carátula; el respaldo clásico conserva la regla de su banda.
+// Una sola función decide para ambas, así la imagen, la petición y el daño no
+// pueden discrepar (S2).
+func playerSceneArtSlot(width, height int) artSlot {
+	if playerGuidedEligible(width, height) {
+		return playerArtCompact
+	}
+	return playerArtSlot(width, height)
 }
 
 // playerBoxLayout reparte las filas interiores de la caja: el título la
@@ -2464,7 +2540,7 @@ func (m *playerModel) coverRequest() tea.Cmd {
 	if m.covers == nil || m.quit || m.playerBoxCondition() != playerBoxLive {
 		return nil
 	}
-	if !playerArtSlot(m.width, m.height).ok() {
+	if !playerSceneArtSlot(m.width, m.height).ok() {
 		return nil
 	}
 	return m.covers.request(m.ctx, playerText(m.state.Track.URI))
