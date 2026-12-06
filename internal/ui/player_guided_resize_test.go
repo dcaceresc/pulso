@@ -270,7 +270,7 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 			if m.View() == "" {
 				t.Fatalf("%dx%d quit while typing in the search field", size[0], size[1])
 			}
-			if view := ansi.Strip(m.View()); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Ctrl+C salir") {
+			if view := ansi.Strip(m.View()); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: Ctrl+C") {
 				t.Fatalf("%dx%d search field did not consume q:\n%s", size[0], size[1], view)
 			}
 			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -305,7 +305,7 @@ func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 				if !guidedResizeBanner(rows) {
 					t.Fatalf("row 0 is not the guided context: %q", rows[0])
 				}
-				if !strings.Contains(rows[size[1]-1], "? ayuda · q salir") {
+				if !strings.Contains(rows[size[1]-1], "Salir: q") {
 					t.Fatalf("the legend is not the last row: %q", rows[size[1]-1])
 				}
 				if strings.TrimSpace(rows[size[1]-2]) != strings.Repeat("─", size[0]) {

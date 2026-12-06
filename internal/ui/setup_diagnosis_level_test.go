@@ -196,7 +196,7 @@ func TestSetupPairingGreenKeepsTheStepAsIs(t *testing.T) {
 	model := setupLevelModel(t, "en", cleanReport(), activePlan(), nil, nil)
 	view := model.View()
 	expectSetupText(t, view, "Waiting for pairing", "● OK",
-		"b: back to the key", "Esc: quit")
+		"b: back to the key", "Quit: Esc")
 	expectSetupAction(t, view, "Check again", "Enter")
 	if strings.Contains(view, "d: diagnostics") || strings.Contains(view, "1 virtual interface") {
 		t.Fatalf("green level still offers the detail:\n%s", view)

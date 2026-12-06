@@ -127,7 +127,7 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
 			view = model.View()
 			expectSetupBounds(t, view, 40, 16)
-			expectSetupText(t, setupFlat(view), tc.heading, tc.purpose, tc.scope, tc.path, tc.narrow, tc.label, "Esc:")
+			expectSetupText(t, setupFlat(view), tc.heading, tc.purpose, tc.scope, tc.path, tc.narrow, tc.label, ": Esc")
 			title := "Welcome to Pulso"
 			if tc.prefs.Language == "es" {
 				title = "Bienvenido a Pulso"
@@ -344,7 +344,7 @@ func TestSetupInstallingShowsTruthfulState(t *testing.T) {
 				model, _ = model.Update(size)
 				view := model.View()
 				expectSetupBounds(t, view, size.Width, size.Height)
-				expectSetupText(t, view, tc.heading, tc.working, tc.path, "Esc:")
+				expectSetupText(t, view, tc.heading, tc.working, tc.path, ": Esc")
 				if size.Width == 80 {
 					expectSetupText(t, setupFlat(view), tc.action)
 				} else {
@@ -385,7 +385,7 @@ func TestSetupInstallingShowsActivityWithoutFabricatingProgress(t *testing.T) {
 				model, _ = model.Update(size)
 				view := model.View()
 				expectSetupBounds(t, view, size.Width, size.Height)
-				expectSetupText(t, view, tc.label, "▶", tc.working, "Esc:")
+				expectSetupText(t, view, tc.label, "▶", tc.working, ": Esc")
 				if !strings.Contains(view, "░") {
 					t.Fatalf("la instalación no dibuja la barra indeterminada:\n%s", view)
 				}
@@ -468,7 +468,7 @@ func TestSetupInstallFailurePreservesRecoveryCopy(t *testing.T) {
 			flat := setupFlat(view)
 			expectSetupText(t, flat, "Installation failed", "Retry needed", tc.reason, tc.advice,
 				"Install Soloist manually from the official Spotify downloads", "Put the executable on your PATH",
-				"Target: "+setupInstallTarget, "c: recheck", "Esc: quit")
+				"Target: "+setupInstallTarget, "c: recheck", "Quit: Esc")
 			expectSetupAction(t, view, "Retry installation", "r")
 			for _, obsolete := range []string{"Enter: retry install", "r: recheck"} {
 				if strings.Contains(flat, obsolete) {
@@ -488,7 +488,7 @@ func TestSetupInstallFailurePreservesRecoveryCopy(t *testing.T) {
 			expectSetupBounds(t, view, 40, 16)
 			flat = setupFlat(view)
 			expectSetupText(t, flat, "Installation failed", tc.reason, "Install Soloist manually", "PATH",
-				"Target:", "r: retry install", "c: recheck", "Esc:")
+				"Target:", "r: retry install", "c: recheck", ": Esc")
 			if !strings.Contains(strings.Join(strings.Fields(view), ""), soloist.DownloadsURL) {
 				t.Fatalf("compact failure dropped the whole official downloads link:\n%s", view)
 			}
@@ -507,9 +507,9 @@ func TestSetupInstallCompactFailureKeepsReasonAndSafeExit(t *testing.T) {
 		retry, recheck  string
 		quit            string
 	}{
-		{"30x10 english", preferences{}, 30, 10, "Installation failed", "Retry needed", "Soloist download timed out.", "r: retry install", "c: recheck", "Esc: quit"},
-		{"30x10 spanish", preferences{Language: "es"}, 30, 10, "La instalación falló", "Reintento necesario", "Se agotó el tiempo de descarga de Soloist.", "r: reintentar instalación", "c: volver a comprobar", "Esc: salir"},
-		{"40x12 spanish", preferences{Language: "es"}, 40, 12, "La instalación falló", "Reintento necesario", "Se agotó el tiempo de descarga de Soloist.", "r: reintentar instalación", "c: volver a comprobar", "Esc: salir"},
+		{"30x10 english", preferences{}, 30, 10, "Installation failed", "Retry needed", "Soloist download timed out.", "r: retry install", "c: recheck", "Quit: Esc"},
+		{"30x10 spanish", preferences{Language: "es"}, 30, 10, "La instalación falló", "Reintento necesario", "Se agotó el tiempo de descarga de Soloist.", "r: reintentar instalación", "c: volver a comprobar", "Salir: Esc"},
+		{"40x12 spanish", preferences{Language: "es"}, 40, 12, "La instalación falló", "Reintento necesario", "Se agotó el tiempo de descarga de Soloist.", "r: reintentar instalación", "c: volver a comprobar", "Salir: Esc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, tc.prefs,
@@ -564,7 +564,7 @@ func TestSetupInstallCompactOfferKeepsCompleteCopy(t *testing.T) {
 			why:     "Pulso needs Soloist to play audio.",
 			source:  "Enter downloads Soloist from Spotify into your user folder.",
 			label:   setupInstallLabel,
-			exit:    "Esc: quit",
+			exit:    "Quit: Esc",
 			target:  "Target: " + setupInstallTarget,
 		},
 		{
@@ -576,7 +576,7 @@ func TestSetupInstallCompactOfferKeepsCompleteCopy(t *testing.T) {
 			why:     "Pulso necesita Soloist para reproducir audio.",
 			source:  "Enter lo descarga de Spotify en tu carpeta de usuario.",
 			label:   setupInstallLabelES,
-			exit:    "Esc: salir",
+			exit:    "Salir: Esc",
 			target:  "Destino: " + setupInstallTarget,
 		},
 	} {
@@ -699,7 +699,7 @@ func TestSetupInstallTargetPreservesSpacesAndStripsControls(t *testing.T) {
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 10})
 	view = model.View()
 	expectSetupBounds(t, view, 30, 10)
-	expectSetupText(t, setupFlat(view), "Soloist download timed out.", "r: retry install", "Esc: quit")
+	expectSetupText(t, setupFlat(view), "Soloist download timed out.", "r: retry install", "Quit: Esc")
 	if strings.Contains(view, "Target:") || strings.Contains(view, "very-long-segment") {
 		t.Fatalf("compact failure clipped a long target instead of omitting it:\n%s", view)
 	}

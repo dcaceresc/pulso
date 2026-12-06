@@ -278,7 +278,7 @@ func (m *setupModel) assistantDetailBlocks(screen setupScreen, probe bool, width
 // detailHints devuelve las teclas del diagnóstico y el subconjunto compacto.
 // La consecuencia de confirmar solo aparece cuando el aviso completo cabe.
 func (m *setupModel) detailHints(offerApply, confirming bool) (core, compact []string) {
-	exit := m.text("Esc: quit", "Esc: salir")
+	exit := m.text("Quit: Esc", "Salir: Esc")
 	back := m.text("Enter: back", "Enter: volver")
 	switch {
 	case m.applying:

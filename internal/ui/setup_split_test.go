@@ -302,7 +302,7 @@ func TestSetupGuidedTinyKeepsExistingEssentials(t *testing.T) {
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
 	view := model.View()
 	expectSetupBounds(t, view, 40, 16)
-	expectSetupText(t, view, "Welcome to Pulso", "[ SETUP ]", "Soloist key", "Waiting for key", "Key:", "Enter: start", "Esc: quit")
+	expectSetupText(t, view, "Welcome to Pulso", "[ SETUP ]", "Soloist key", "Waiting for key", "Key:", "Enter: start", "Quit: Esc")
 	expectNoNavigator(t, view)
 
 	model = setupGuidedModel(t, SetupAwaitPairing, "es")
@@ -310,7 +310,7 @@ func TestSetupGuidedTinyKeepsExistingEssentials(t *testing.T) {
 	view = model.View()
 	expectSetupBounds(t, view, 25, 8)
 	expectSetupText(t, setupFlat(view), "Esperando el emparejamiento")
-	expectSetupText(t, view, "Esc: salir")
+	expectSetupText(t, view, "Salir: Esc")
 	expectNoNavigator(t, view)
 	t.Logf("\n%s", view)
 }
@@ -365,7 +365,7 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 	expectSetupText(t, setupGuidedFlat(view), "Install Soloist", "Pulso needs Soloist to play audio through the official Spotify client.",
 		"Source: official Spotify build", "Permissions: user folder only", "No administrator rights are needed and PATH is not modified.",
 		"Target: "+setupInstallTarget)
-	expectSetupText(t, view, "Esc: quit")
+	expectSetupText(t, view, "Quit: Esc")
 	expectSetupAction(t, view, "Install Soloist", "Enter / Y")
 	expectSetupText(t, view, "Required 0/4")
 	for _, banned := range []string{"OPTIONAL", "Optional 1", "optional: catalog", "OPCIONAL", "Opcional"} {
@@ -388,7 +388,7 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 	}
 	expectSetupText(t, setupFlat(view), "Pulso needs Soloist to play audio through the official Spotify client.",
 		"Source: official Spotify build", "Permissions: user folder only", "No administrator rights are needed and PATH is not modified.",
-		"Target: "+setupInstallTarget, "Esc: quit")
+		"Target: "+setupInstallTarget, "Quit: Esc")
 	expectSetupAction(t, view, "Install Soloist", "Enter / Y")
 	expectNoGuidedChrome(t, view)
 	t.Logf("\n%s", view)
@@ -403,7 +403,7 @@ func TestSetupGuidedInstallFailureKeepsRecoveryVisible(t *testing.T) {
 	flat := setupFlat(view)
 	expectSetupText(t, flat, "Installation failed", "Soloist download timed out.", "Check your connection and retry.",
 		"Install Soloist manually from the official Spotify downloads", "Put the executable on your PATH",
-		"c: recheck", "Esc: quit")
+		"c: recheck", "Quit: Esc")
 	expectSetupAction(t, view, "Retry installation", "r")
 	expectSetupText(t, view, "Required 0/4 · now: Install")
 	if !strings.Contains(strings.Join(strings.Fields(view), ""), "https://developer.spotify.com") {
@@ -428,7 +428,7 @@ func TestSetupGuidedInstallingShowsTruthfulState(t *testing.T) {
 	expectSetupBounds(t, view, 64, 22)
 	expectSetupText(t, setupFlat(view), "Installing Soloist", "Working",
 		"Downloading the official Spotify build and installing it in your user folder.",
-		"Target: "+setupInstallTarget, "Esc: quit")
+		"Target: "+setupInstallTarget, "Quit: Esc")
 	if strings.Contains(view, "%") || strings.Contains(view, "retry") {
 		t.Fatalf("working state fabricated progress or offered a retry:\n%s", view)
 	}
@@ -512,7 +512,7 @@ func TestSetupGuidedCatalogLinkUsesTaskSpace(t *testing.T) {
 	view := model.View()
 	expectSetupBounds(t, view, 108, 23)
 	expectSetupText(t, setupGuidedFlat(view), "Enlarge the terminal to see the authorization link.")
-	expectSetupText(t, view, "e: edit Client ID", "Esc: quit")
+	expectSetupText(t, view, "e: edit Client ID", "Quit: Esc")
 	for _, banned := range []string{"F4", "s: skip", "Continue without catalog", "optional", "OPTIONAL"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("pending catalog kept the skip with %q:\n%s", banned, view)
@@ -782,6 +782,39 @@ func TestGuidedThemePaletteShared(t *testing.T) {
 			}
 			if p != want {
 				t.Fatalf("guidedColors() = %+v, want %+v", p, want)
+			}
+		})
+	}
+}
+
+// TestGuidedFooterIsOneLeftList fija el pie del asistente (T5, S6): una sola
+// lista alineada a la izquierda con la acción primero y la tecla después; el
+// tema se retira entero cuando no cabe, después el idioma, y ningún elemento
+// se recorta nunca.
+func TestGuidedFooterIsOneLeftList(t *testing.T) {
+	for _, probe := range []struct {
+		name     string
+		width    int
+		language string
+		want     string
+	}{
+		{"108-es", 108, "es", " Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3"},
+		{"108-en", 108, "en", " Quit: Esc | Language (English): F2 | Theme (Standard): F3"},
+		// 56 columnas dejan el tema entero justo; con una menos se retira.
+		{"56-es", 56, "es", " Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3"},
+		{"55-es", 55, "es", " Salir: Esc | Idioma (Español): F2"},
+		{"52-en", 52, "en", " Quit: Esc | Language (English): F2"},
+		{"32-es", 32, "es", " Salir: Esc"},
+		{"32-en", 32, "en", " Quit: Esc"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			m := &setupModel{preferences: preferences{Language: probe.language, Theme: "standard"}, width: probe.width, height: 22}
+			footer := m.guidedFooter()
+			if got := lipgloss.Width(ansi.Strip(footer)); got != probe.width {
+				t.Fatalf("footer measures %d, want %d: %q", got, probe.width, ansi.Strip(footer))
+			}
+			if trimmed := strings.TrimRight(ansi.Strip(footer), " "); trimmed != probe.want {
+				t.Fatalf("guided footer %q, want %q", trimmed, probe.want)
 			}
 		})
 	}

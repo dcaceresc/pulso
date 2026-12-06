@@ -50,16 +50,16 @@ func TestSetupApplyPreviewGatesIncompleteScreens(t *testing.T) {
 		notice, apply, back, exit string
 	}{
 		{"english 80x12", "en", 80, 12,
-			"Enlarge the window to review and apply the rules.", "a: apply rules", "Enter: back", "Esc: quit"},
+			"Enlarge the window to review and apply the rules.", "a: apply rules", "Enter: back", "Quit: Esc"},
 		{"spanish 30x10", "es", 30, 10,
-			"Amplía la ventana para revisar y aplicar las reglas.", "a: aplicar reglas", "Enter: volver", "Esc: salir"},
+			"Amplía la ventana para revisar y aplicar las reglas.", "a: aplicar reglas", "Enter: volver", "Salir: Esc"},
 		{"english 40x10", "en", 40, 10,
-			"Enlarge the window to review and apply the rules.", "a: apply rules", "Enter: back", "Esc: quit"},
+			"Enlarge the window to review and apply the rules.", "a: apply rules", "Enter: back", "Quit: Esc"},
 		// El aviso de armar cabe, pero el de confirmar con su consecuencia no:
 		// `a` se oculta desde el principio en lugar de prometer una confirmación
 		// que la pantalla no puede mostrar.
 		{"english 45x15", "en", 45, 15,
-			"Enlarge the window to review and apply the rules.", "a: apply rules", "Enter: back", "Esc: quit"},
+			"Enlarge the window to review and apply the rules.", "a: apply rules", "Enter: back", "Quit: Esc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model, applied := consentModel(t, tc.language)
@@ -103,7 +103,7 @@ func TestSetupApplyPreviewKeepsTwoStepAtFullSize(t *testing.T) {
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "CAUSE", "COMMANDS",
 		"$ sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp",
-		"$ sudo ufw allow from 192.168.1.0/24", "a: apply rules", "Esc: quit")
+		"$ sudo ufw allow from 192.168.1.0/24", "a: apply rules", "Quit: Esc")
 	expectSetupAction(t, view, "Back to pairing", "Enter")
 	model, scheduled := pressApply(model, "a")
 	if scheduled || len(*applied) != 0 {

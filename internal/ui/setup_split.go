@@ -330,13 +330,26 @@ func (m *setupModel) guidedBar() string {
 	return inverse.Bold(true).Render(left) + inverse.Render(strings.Repeat(" ", gap)+right)
 }
 
+// guidedFooter une la leyenda del asistente en una sola lista alineada a la
+// izquierda (T5, S6): acción primero y tecla después, elementos separados por
+// « | ». El tema se retira entero cuando no cabe, después el idioma; la
+// salida queda siempre y ningún elemento se recorta.
 func (m *setupModel) guidedFooter() string {
-	exit := " " + m.text("Esc: quit", "Esc: salir")
-	settings := strings.Join(m.preferenceHints(m.width), " · ") + " "
-	if lipgloss.Width(exit)+lipgloss.Width(settings) >= m.width {
-		settings = m.text("F2: language · F3: theme", "F2: idioma · F3: tema") + " "
+	items := append([]string{m.text("Quit: Esc", "Salir: Esc")}, m.wizardPreferenceItems()...)
+	used := ""
+	for _, item := range items {
+		candidate := item
+		if used != "" {
+			candidate = used + " | " + item
+		}
+		// La fila guarda un margen a la izquierda; si el elemento siguiente no
+		// cabe entero se retira con todos los que le siguen.
+		if 1+lipgloss.Width(candidate) > m.width {
+			break
+		}
+		used = candidate
 	}
-	return m.guidedColors().muted.Render(guidedSpread(exit, settings, m.width))
+	return m.guidedColors().muted.Render(" " + used + strings.Repeat(" ", max(0, m.width-1-lipgloss.Width(used))))
 }
 
 // guidedGeometry reserva la franja, el pie y las reglas antes de ajustar la

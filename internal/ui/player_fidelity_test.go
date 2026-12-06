@@ -61,7 +61,7 @@ func TestPlayerFidelityPresets(t *testing.T) {
 						t.Errorf("missing %q", want)
 					}
 				}
-				if footer := rows[h-1]; !strings.Contains(footer, "Espacio Pausa") || !strings.Contains(footer, "← → 10 s") || !strings.Contains(footer, "q salir") || strings.Contains(footer, "Esc Salir") {
+				if footer := rows[h-1]; !strings.Contains(footer, "Pausa: Espacio") || !strings.Contains(footer, "10 s: ← →") || !strings.Contains(footer, "Salir: q") {
 					t.Errorf("untruthful legend: %q", footer)
 				}
 				if catalog {
@@ -80,11 +80,11 @@ func TestPlayerFidelityPresets(t *testing.T) {
 					for _, key := range []tea.KeyMsg{playerViewKey("/"), playerViewKey("q")} {
 						m.Update(key)
 					}
-					if view := ansi.Strip(m.View()); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Ctrl+C salir") || strings.Contains(view, "q salir") {
+					if view := ansi.Strip(m.View()); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: Ctrl+C") || strings.Contains(view, "Salir: q") {
 						t.Fatal("search did not consume q as text and update the legend")
 					}
 					m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-					if view := ansi.Strip(m.View()); !strings.Contains(view, "sonando · en foco") || !strings.Contains(view, "q salir") {
+					if view := ansi.Strip(m.View()); !strings.Contains(view, "sonando · en foco") || !strings.Contains(view, "Salir: q") {
 						t.Fatal("Esc did not restore table focus and the ordinary legend")
 					}
 				} else {
@@ -112,6 +112,98 @@ func TestPlayerFidelityPresets(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestPlayerGuidedLegendIsOneLeftList fija la leyenda del pie (T5, S6): una
+// sola lista alineada a la izquierda con la acción primero y la tecla después,
+// cada elemento entero o ausente y ningún grupo en la mitad derecha.
+func TestPlayerGuidedLegendIsOneLeftList(t *testing.T) {
+	for _, probe := range []struct {
+		name          string
+		width, height int
+		language      string
+		want          string
+	}{
+		{"108x23-es", 108, 23, "es", "Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Ayuda: ? | Salir: q"},
+		{"108x23-en", 108, 23, "en", "Pause: Space | 10 s: ← → | Library: l | Search: / | Queue: c | Help: ? | Quit: q"},
+		// La secuencia manda: Buscar no cabe y la lista se detiene ahí, sin
+		// traer un elemento posterior como Cola.
+		{"64x22-es", 64, 22, "es", "Pausa: Espacio | 10 s: ← → | Biblioteca: l | Salir: q"},
+		{"64x22-en", 64, 22, "en", "Pause: Space | 10 s: ← → | Library: l | Search: / | Quit: q"},
+		{"60x22-es", 60, 22, "es", "Pausa: Espacio | 10 s: ← → | Biblioteca: l | Salir: q"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			m := guidedSplitModel(t, probe.width, probe.height, probe.language, true, "")
+			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[probe.height-1], " ")
+			if legend != probe.want {
+				t.Fatalf("legend %q, want %q", legend, probe.want)
+			}
+			if strings.Contains(legend, "  ") {
+				t.Fatalf("the legend left a spread gap: %q", legend)
+			}
+			// En pausa la primera acción vuelve a Reproducir con la misma tecla.
+			m.state.Status = "paused"
+			paused := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[probe.height-1], " ")
+			if !strings.HasPrefix(paused, m.text("Play", "Reproducir")+": "+m.text("Space", "Espacio")) {
+				t.Fatalf("paused legend %q does not start with the play item", paused)
+			}
+		})
+	}
+}
+
+// TestPlayerGuidedSearchFocusLegendListsFieldKeys fija la variante con el
+// campo de búsqueda enfocado (T5, S6): la leyenda nombra solo las teclas que
+// de verdad funcionan ahí, con la acción primero.
+func TestPlayerGuidedSearchFocusLegendListsFieldKeys(t *testing.T) {
+	for _, probe := range []struct {
+		name, language, want string
+	}{
+		{"es", "es", "Buscar: Enter | Volver: Esc | Salir: Ctrl+C"},
+		{"en", "en", "Search: Enter | Back: Esc | Quit: Ctrl+C"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			m := guidedSplitModel(t, 108, 23, probe.language, true, "")
+			m.Update(playerViewKey("/"))
+			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[22], " ")
+			if legend != probe.want {
+				t.Fatalf("search-focus legend %q, want %q", legend, probe.want)
+			}
+			for _, gone := range []string{"Pausa", "Biblioteca", "Espacio", "Salir: q", "q quit"} {
+				if strings.Contains(legend, gone) {
+					t.Fatalf("search-focus legend still carries %q: %q", gone, legend)
+				}
+			}
+		})
+	}
+}
+
+// TestPlayerGuidedSaveLegendListsPanelKeys fija la variante del selector de
+// guardado (T5, S6): `Esc` cierra el panel, `?` abre la ayuda y `q` sigue
+// saliendo, siempre con la acción primero.
+func TestPlayerGuidedSaveLegendListsPanelKeys(t *testing.T) {
+	for _, probe := range []struct {
+		name, language, want string
+	}{
+		{"es", "es", "Cerrar: Esc | Ayuda: ? | Salir: q"},
+		{"en", "en", "Close: Esc | Help: ? | Quit: q"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			m, _, _ := libraryNewPlayer(t, 108, 23, preferences{Language: probe.language}, guidedSplitState(""),
+				newSaveFake(libraryPlaylistsFixture()), nil, "")
+			opened, cmd := libraryOpenFirst(t, m)
+			m = librarySettle(t, opened, cmd)
+			player := m.(*playerModel)
+			player.Update(playerViewKey("a"))
+			if player.saveTo.phase == saveIdle {
+				t.Fatal("the save chooser did not open")
+			}
+			m = player
+			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[22], " ")
+			if legend != probe.want {
+				t.Fatalf("save legend %q, want %q", legend, probe.want)
+			}
+		})
 	}
 }
 
@@ -294,7 +386,7 @@ func TestPlayerFidelityPauseAndDisconnect(t *testing.T) {
 			}
 			foot := ansi.Strip(rows[size[1]-1])
 			if step.connected {
-				if !strings.Contains(foot, "Space Play") || !strings.Contains(ansi.Strip(view), "1:02 / 6:21 (-5:19)") {
+				if !strings.Contains(foot, "Play: Space") || !strings.Contains(ansi.Strip(view), "1:02 / 6:21 (-5:19)") {
 					t.Fatal("pause lost resume or the last known playhead")
 				}
 			} else if plain := ansi.Strip(view); strings.Contains(foot, "Space") || strings.Contains(plain, "Volume 37%") ||

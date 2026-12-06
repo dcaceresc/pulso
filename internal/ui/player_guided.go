@@ -177,34 +177,63 @@ func (m *playerModel) guidedSearch(styles playerStyles, width int) playerRow {
 	return playerRow{text: text, painted: true}
 }
 
-func (m *playerModel) guidedLegend(styles playerStyles, catalog bool) string {
-	w := m.width
-	left := m.text("Space Play · ← → 10 s", "Espacio Reproducir · ← → 10 s")
-	if m.playerBoxCondition() != playerBoxLive {
-		left = ""
-	} else if playerPlaying(m.state.Status) {
-		left = m.text("Space Pause · ← → 10 s", "Espacio Pausa · ← → 10 s")
-	}
-	right := m.text("? help · q quit", "? ayuda · q salir")
+// guidedLegendItems reúne los elementos de la leyenda en el orden global →
+// zonas (T5, S6): acción primero y tecla después, y solo las teclas que de
+// verdad funcionan en cada variante. Con el campo de búsqueda enfocado las
+// letras de zona son texto; con el selector de guardado abierto `Esc` cierra
+// el panel; sin sesión viva el transporte no se anuncia.
+func (m *playerModel) guidedLegendItems(catalog bool) []string {
 	switch {
 	case m.focus == playerFocusSearch:
-		left = m.text("Esc back", "Esc volver")
+		var items []string
 		if catalog {
-			left = m.text("Enter Search · Esc back", "Enter Buscar · Esc volver")
+			items = append(items, m.text("Search: Enter", "Buscar: Enter"))
 		}
-		right = m.text("Ctrl+C quit", "Ctrl+C salir")
+		return append(items, m.text("Back: Esc", "Volver: Esc"), m.text("Quit: Ctrl+C", "Salir: Ctrl+C"))
 	case m.saveTo.phase != saveIdle:
-		left = m.text("Esc close", "Esc cerrar")
-	case catalog:
-		nav := m.text("c queue", "c cola")
-		if !m.guidedNarrow() {
-			nav = m.text("l library · / search · c queue", "l biblioteca · / buscar · c cola")
-		}
-		if left == "" {
-			left = nav
-		} else if lipgloss.Width(left+nav+right)+6 <= w {
-			left += "  ·  " + nav
+		return []string{
+			m.text("Close: Esc", "Cerrar: Esc"),
+			m.text("Help: ?", "Ayuda: ?"),
+			m.text("Quit: q", "Salir: q"),
 		}
 	}
-	return styles.muted.Render(playerSpread(left, right, w))
+	var items []string
+	if m.playerBoxCondition() == playerBoxLive {
+		action := m.text("Play", "Reproducir")
+		if playerPlaying(m.state.Status) {
+			action = m.text("Pause", "Pausa")
+		}
+		items = append(items, action+": "+m.text("Space", "Espacio"), m.text("10 s: ← →", "10 s: ← →"))
+	}
+	if catalog {
+		items = append(items, m.text("Library: l", "Biblioteca: l"), m.text("Search: /", "Buscar: /"), m.text("Queue: c", "Cola: c"))
+	}
+	return append(items, m.text("Help: ?", "Ayuda: ?"), m.text("Quit: q", "Salir: q"))
+}
+
+// guidedLegend dibuja la leyenda del pie como una sola lista alineada a la
+// izquierda (T5, S6): acción primero y tecla después, elementos separados por
+// « | » y retirados enteros cuando no caben, nunca recortados. La primera
+// acción y la salida quedan garantizadas en el piso guiado.
+func (m *playerModel) guidedLegend(styles playerStyles, catalog bool) string {
+	items := m.guidedLegendItems(catalog)
+	first, last := items[0], items[len(items)-1]
+	if lipgloss.Width(first)+3+lipgloss.Width(last) > m.width {
+		// Por debajo del mínimo guiado la fila manda como el resto de la escena.
+		return styles.muted.Render(playerFit(first+" | "+last, m.width))
+	}
+	// room reserva la tecla de salida: un elemento del medio solo entra si su
+	// lista sigue dejando « | » más la salida dentro del ancho. El orden fijo
+	// manda la prioridad: al primer elemento que no cabe se detiene la lista,
+	// sin traer uno posterior que cabría.
+	room := m.width - lipgloss.Width(last) - 3
+	text := first
+	for _, item := range items[1 : len(items)-1] {
+		if lipgloss.Width(text)+3+lipgloss.Width(item) > room {
+			break
+		}
+		text += " | " + item
+	}
+	text += " | " + last
+	return styles.muted.Render(text + strings.Repeat(" ", max(0, m.width-lipgloss.Width(text))))
 }

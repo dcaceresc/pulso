@@ -46,7 +46,7 @@ During automatic checks, only large PULSO lettering and a pulse icon appear, cen
 
 In the guided views, the top bar places **Pulso** on the left and **setup** on the right. Standard uses a charcoal background and cyan accents; Light and Dark retain their contrast. At 108×23, the 27-column navigator shows all four steps as required — Install, Key, Pair and Catalog — with `Required n/4`. It shows actual state in symbols and words (`✓` done, `▸` now, `○` pending). At 64×22 a single line gives the count and current step instead.
 
-The primary action is highlighted inside the task, with its key on the right; alternatives sit below it. `Esc` quits and `F2` and `F3` change language and theme from the footer. The key is masked in its field, with any invalid-key warning directly above it. Very small terminals keep the compact view: fields, warnings and useful keys come first, and guidance appears if it fits.
+The primary action is highlighted inside the task, with its key on the right; alternatives sit below it. The footer is one left-aligned list with the action first and the key second —`Quit: Esc | Language (English): F2 | Theme (Standard): F3`—; when the width does not reach, the theme is dropped whole and then the language, never clipped. The key is masked in its field, with any invalid-key warning directly above it. Very small terminals keep the compact view: fields, warnings and useful keys come first, and guidance appears if it fits.
 
 On a minimum-size terminal the required-step marker, the Client ID field and `Esc` are kept before the saved Client ID details.
 

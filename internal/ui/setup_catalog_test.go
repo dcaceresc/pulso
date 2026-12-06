@@ -70,9 +70,9 @@ func TestSetupCatalogKeysCannotSkipTheRequiredStep(t *testing.T) {
 			}
 			// Fuera del campo, la única salida del paso es `e` y `Esc` (S5).
 			if state == "pending" || state == "failed" {
-				expectSetupText(t, model.View(), "e: edit Client ID", "Esc: quit")
+				expectSetupText(t, model.View(), "e: edit Client ID", "Quit: Esc")
 			} else {
-				expectSetupText(t, model.View(), "Esc: quit")
+				expectSetupText(t, model.View(), "Quit: Esc")
 			}
 			for _, banned := range []string{"F4", "s: skip", "Continue without catalog", "Optional.", "Playback works without it"} {
 				if strings.Contains(model.View(), banned) {
@@ -251,7 +251,7 @@ func TestSetupCatalogFailureStaysInItsStep(t *testing.T) {
 	}
 	model, _ = runSetupCmd(t, model, cmd)
 	view := setupFlat(model.View())
-	expectSetupText(t, view, "did not finish", "e: edit Client ID", "Esc: quit", "Without the catalog")
+	expectSetupText(t, view, "did not finish", "e: edit Client ID", "Quit: Esc", "Without the catalog")
 	for _, banned := range []string{"F4", "s: skip", "continue without", "Continue without"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("a catalog failure offers a skip with %q:\n%s", banned, view)
@@ -319,7 +319,7 @@ func TestSetupCatalogLayoutFitsTerminalSizes(t *testing.T) {
 			view := model.View()
 			t.Logf("%s %dx%d:\n%s", tc.name, tc.width, tc.height, view)
 			expectSetupBounds(t, view, tc.width, tc.height)
-			exit := map[string]string{"en": "Esc: quit", "es": "Esc: salir"}[tc.language]
+			exit := map[string]string{"en": "Quit: Esc", "es": "Salir: Esc"}[tc.language]
 			expectSetupText(t, setupFlat(view), exit)
 			for _, banned := range []string{"F4", "s: skip", "s: omitir", "Opcional.", "Optional.", "omitir"} {
 				if strings.Contains(view, banned) {
@@ -450,7 +450,7 @@ func TestSetupCatalogLongApprovalLink(t *testing.T) {
 				t.Logf("%s %dx%d:\n%s", tc.language, size[0], size[1], view)
 				expectSetupBounds(t, view, size[0], size[1])
 				flat := setupFlat(view)
-				expectSetupText(t, flat, tc.notice, "Esc:")
+				expectSetupText(t, flat, tc.notice, ": Esc")
 				for _, unwanted := range []string{"exact link", "enlace exacto", "https://", "accounts.spotify.com"} {
 					if strings.Contains(flat, unwanted) {
 						t.Fatalf("%dx%d promised or clipped %q without showing the link:\n%s", size[0], size[1], unwanted, view)
@@ -476,8 +476,8 @@ func TestSetupCatalogLongApprovalLink(t *testing.T) {
 func TestSetupCatalogCompactKeepsRequiredTagBeforeSavedID(t *testing.T) {
 	catalogTestStore(t)
 	cases := []struct{ language, tag, exit string }{
-		{"en", "STEP 4 OF 4 · REQUIRED", "Esc: quit"},
-		{"es", "PASO 4 DE 4 · REQUERIDO", "Esc: salir"},
+		{"en", "STEP 4 OF 4 · REQUIRED", "Quit: Esc"},
+		{"es", "PASO 4 DE 4 · REQUERIDO", "Salir: Esc"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.language, func(t *testing.T) {

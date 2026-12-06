@@ -26,22 +26,22 @@ type helpSection struct {
 func (m *playerModel) helpSections() []helpSection {
 	return []helpSection{
 		{m.text("Global", "Global"), []helpEntry{
-			{"q / Ctrl+C", m.text("quit", "salir")},
-			{"Space", m.text("play or pause", "reproducir o pausar")},
-			{"←→", m.text("seek 10 s", "salto de 10 s")},
+			{"q / Ctrl+C", m.text("Quit", "Salir")},
+			{"Space", m.text("Play or pause", "Reproducir o pausar")},
+			{"←→", m.text("10 s", "10 s")},
 			{"n / b", m.text("next or previous track", "pista siguiente o anterior")},
 			{"+/-", m.text("volume", "volumen")},
 			{"s", m.text("shuffle playback", "aleatorio de la reproducción")},
 			{"r", m.text("repeat off, all, one", "repetir apagado, todo, una")},
 			{"d", m.text("discover songs similar to the playing track", "descubrir canciones parecidas a la que suena")},
-			{"F2 / F3", m.text("language or theme", "idioma o tema")},
-			{"?", m.text("help", "ayuda")},
+			{"F2 / F3", m.text("Language or theme", "Idioma o tema")},
+			{"?", m.text("Help", "Ayuda")},
 			{"Esc", m.text("back to the table or cancel", "volver a la tabla o cancelar")},
 		}},
 		{m.text("Zones", "Zonas"), []helpEntry{
-			{"l", m.text("library", "biblioteca")},
+			{"l", m.text("Library", "Biblioteca")},
 			{"/", m.text("search: q s r + - are text", "búsqueda: q s r + - son texto")},
-			{"c", m.text("queue", "cola")},
+			{"c", m.text("Queue", "Cola")},
 		}},
 		{m.text("Library", "Biblioteca"), []helpEntry{
 			{"↑↓/jk", m.text("move the cursor", "mover el cursor")},

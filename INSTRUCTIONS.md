@@ -46,7 +46,7 @@ Durante las comprobaciones automáticas solo se muestran PULSO en grande y un ic
 
 En las vistas guiadas, la barra superior coloca **Pulso** a la izquierda y **configuración** a la derecha. El tema Estándar usa fondo carbón y acentos cian; Claro y Oscuro conservan sus contrastes. En 108×23, el navegador de 27 columnas muestra los cuatro pasos como requeridos —Instalar, Clave, Vincular y Catálogo— con el recuento `Requerido n/4`. Muestra el estado real con símbolos y palabras (`✓` hecho, `▸` ahora, `○` pendiente). En 64×22 lo sustituye una sola línea con el recuento y el paso actual.
 
-La acción principal aparece como franja dentro de la tarea, con su tecla a la derecha; las alternativas van debajo. `Esc` sale y `F2` y `F3` cambian el idioma y el tema desde el pie. La clave se enmascara en el campo y el aviso de clave inválida aparece justo encima. Los terminales muy pequeños conservan la vista compacta: primero los campos, los avisos y las teclas útiles; después la guía, si cabe.
+La acción principal aparece como franja dentro de la tarea, con su tecla a la derecha; las alternativas van debajo. El pie es una única lista alineada a la izquierda con la acción primero y la tecla después —`Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3`—; cuando el ancho no alcanza, el tema se retira entero y después el idioma, sin recortar ninguno. La clave se enmascara en el campo y el aviso de clave inválida aparece justo encima. Los terminales muy pequeños conservan la vista compacta: primero los campos, los avisos y las teclas útiles; después la guía, si cabe.
 
 En un terminal mínimo la marca de paso requerido, el campo del Client ID y `Esc` se conservan antes que los detalles del Client ID guardado.
 

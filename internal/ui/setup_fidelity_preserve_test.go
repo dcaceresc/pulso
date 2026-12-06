@@ -70,7 +70,7 @@ func TestSetupPreservedNativeFrames(t *testing.T) {
 			}
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
 			model = completeSetup(t, model, model.Init())
-			exit := localized("Esc: quit", "Esc: salir")
+			exit := localized("Quit: Esc", "Salir: Esc")
 			if tc.scene == "key" {
 				model, _ = model.Update(setupRunes("masked-fixture"))
 			}

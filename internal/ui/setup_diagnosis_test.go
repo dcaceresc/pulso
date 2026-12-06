@@ -123,7 +123,7 @@ func TestSetupPairingDetailListsFindingsAndCommands(t *testing.T) {
 	}
 	view := model.View()
 	expectSetupBounds(t, view, 80, 24)
-	expectSetupText(t, view, "a: apply rules", "Esc: quit",
+	expectSetupText(t, view, "a: apply rules", "Quit: Esc",
 		"Virtual interface: docker0 172.18.0.1",
 		"Discovery (UDP 5353) is blocked.",
 		"sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp",
@@ -273,7 +273,7 @@ func TestSetupPairingWithoutDiagnosisIsUnchanged(t *testing.T) {
 	view := model.View()
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "Waiting for pairing",
-		"b: back to the key", "Esc: quit", "On the same network")
+		"b: back to the key", "Quit: Esc", "On the same network")
 	expectSetupAction(t, view, "Check again", "Enter")
 	if strings.Contains(view, "d: diagnostics") || strings.Contains(view, "Net ") {
 		t.Fatalf("nil Diagnose added diagnosis content:\n%s", view)
