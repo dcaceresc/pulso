@@ -78,9 +78,9 @@ func TestSetupAssistantKeyStepOneColumn(t *testing.T) {
 	for _, tc := range []struct {
 		name, language, orientation, heading, status, help, prompt, hints string
 	}{
-		{"english", "en", "Required 1/3 · now: Key", "Soloist key", "Waiting for key",
+		{"english", "en", "Required 1/4 · now: Key", "Soloist key", "Waiting for key",
 			"Soloist is installed. To create your Soloist key:", "Key: ******", "Enter: start | Esc: quit"},
-		{"spanish", "es", "Requerido 1/3 · ahora: Clave", "Clave de Soloist", "Esperando la clave",
+		{"spanish", "es", "Requerido 1/4 · ahora: Clave", "Clave de Soloist", "Esperando la clave",
 			"Soloist está instalado. Para crear tu clave de Soloist:", "Clave: ******", "Enter: iniciar | Esc: salir"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -391,8 +391,8 @@ func TestSetupPairingRecheckShowsWorkingState(t *testing.T) {
 	for _, tc := range []struct {
 		language, orientation, heading, checking, working, quit string
 	}{
-		{"en", "Required 2/3 · checking", "Pair with Spotify", "Checking Soloist...", "Working", "Esc: quit"},
-		{"es", "Requerido 2/3 · comprobando", "Emparejar con Spotify", "Comprobando Soloist...", "Trabajando", "Esc: salir"},
+		{"en", "Required 2/4 · checking", "Pair with Spotify", "Checking Soloist...", "Working", "Esc: quit"},
+		{"es", "Requerido 2/4 · comprobando", "Emparejar con Spotify", "Comprobando Soloist...", "Trabajando", "Esc: salir"},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
 			model := NewSetupModelWithPreferences(t.Context(), assistantPairingService(nil), preferences{Language: tc.language}, nil)

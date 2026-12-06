@@ -434,6 +434,8 @@ func (m *setupModel) openPlayer() (tea.Model, tea.Cmd) {
 // authorization, and playback does not.
 func (m *setupModel) afterSoloist() (tea.Model, tea.Cmd) {
 	m.progress = SetupReady
+	// spotifyDone only means the catalog was authorized: the skip path is gone
+	// and every writer pairs it with a real CatalogAPI (S5).
 	if m.spotifyDone {
 		return m.openPlayer()
 	}
@@ -459,6 +461,10 @@ func (m *setupModel) restoreSpotify() (tea.Model, tea.Cmd) {
 // beginSpotify opens the Spotify step. A remembered Client ID only needs the
 // browser approval, so the instructions appear only when nothing is stored.
 func (m *setupModel) beginSpotify() (tea.Model, tea.Cmd) {
+	// Internal path unreachable in production: the app always injects an
+	// authorizer (internal/app/setup_service.go), so no key or phase can leave
+	// the required catalog step unconfigured. It exists only so the focused
+	// tests without the hook keep their meaning.
 	if m.service.Authorize == nil {
 		return m.openPlayer()
 	}
@@ -494,7 +500,7 @@ func (m *setupModel) startSpotify() tea.Cmd {
 }
 
 // cancelSpotify ends an in-flight authorization attempt and fences off its
-// late messages, so editing the Client ID or skipping releases the loopback port.
+// late messages, so editing the Client ID releases the loopback port.
 func (m *setupModel) cancelSpotify() {
 	if m.cancelAuth != nil {
 		m.cancelAuth()
@@ -511,12 +517,6 @@ func awaitSpotify(events <-chan setupSpotifyMsg) tea.Cmd {
 		}
 		return nil
 	}
-}
-
-func (m *setupModel) skipSpotify() (tea.Model, tea.Cmd) {
-	m.cancelSpotify()
-	m.spotifyDone = true
-	return m.openPlayer()
 }
 
 // changePreferences toggles language or cycles the theme and persists the result.
@@ -677,18 +677,11 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.entering = false
 		}
 		if m.phase == setupSpotify {
-			// F4 no es texto: omite el catálogo en los tres estados, también
-			// dentro del campo, así que nunca compite con lo que se escribe (S3).
-			// Alt+F4 no es F4: no debe omitir ni cancelar el intento.
-			if msg.Type == tea.KeyF4 && !msg.Alt {
-				return m.skipSpotify()
-			}
-			// `s` y `e` solo son atajos fuera de la entrada: los caracteres
-			// escritos o pegados en el Client ID nunca se interceptan.
+			// El catálogo ya no se omite con ninguna tecla (S5): F4 y las letras
+			// no dejan el paso. `e` solo es atajo fuera de la entrada: los
+			// caracteres escritos o pegados en el Client ID nunca se interceptan.
 			if m.spotify != setupSpotifyClientID && msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 {
 				switch msg.Runes[0] {
-				case 's', 'S':
-					return m.skipSpotify()
 				case 'e', 'E':
 					m.cancelSpotify()
 					m.spotify, m.clientIssue, m.spotifyURL = setupSpotifyClientID, false, ""
@@ -1296,7 +1289,7 @@ func (m *setupModel) View() string {
 	if assistantPhase(m.phase) {
 		return m.assistantView()
 	}
-	// El catálogo opcional usa la misma columna y deja salir con F4 (S3).
+	// El catálogo requerido usa la misma columna única (S5).
 	if catalogPhase(m.phase) {
 		return m.catalogView()
 	}

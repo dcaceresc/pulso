@@ -10,8 +10,8 @@ import (
 )
 
 // La vista guiada reproduce el reparto del artboard con datos reales del
-// asistente: un navegador de 27 columnas con los pasos requeridos y el catálogo
-// opcional, y una tarea a su derecha. En el preset estrecho el navegador se
+// asistente: un navegador de 27 columnas con los cuatro pasos requeridos
+// (S5) y una tarea a su derecha. En el preset estrecho el navegador se
 // sustituye por una sola línea de orientación; en terminales muy pequeñas no se
 // dibuja ninguno de los dos y se conserva la prioridad de siempre (S1, S3).
 
@@ -62,7 +62,6 @@ const (
 	setupStepPending setupStepState = iota
 	setupStepCurrent
 	setupStepDone
-	setupStepSkipped
 )
 
 type setupNavStep struct {
@@ -72,22 +71,25 @@ type setupNavStep struct {
 
 type setupNavigator struct {
 	required     []setupNavStep
-	optional     []setupNavStep
 	requiredDone int
 	current      int
 	checking     bool
 }
 
 // setupNav deriva el estado de cada paso de las fases y del último estado
-// confirmado. No guarda progreso propio ni añade pasos: el catálogo solo existe
-// cuando el servicio ofrece autorización (S1).
+// confirmado. El catálogo es el cuarto paso requerido: existe siempre y no se
+// puede omitir (S5).
 func (m *setupModel) setupNav() setupNavigator {
 	labels := []string{
 		m.text("Install", "Instalar"),
 		m.text("Key", "Clave"),
 		m.text("Pair", "Vincular"),
+		m.text("Catalog", "Catálogo"),
 	}
 	done := min(3, max(0, int(m.progress)))
+	// El catálogo solo cuenta como hecho con la autorización real: no hay
+	// estado intermedio ni omisión (S5).
+	catalogDone := m.spotifyDone && m.spotifyAPI != nil
 	current := -1
 	switch m.phase {
 	case setupChecking, setupCheckFailed, setupConfirmInstall, setupInstalling, setupInstallFailed:
@@ -111,6 +113,9 @@ func (m *setupModel) setupNav() setupNavigator {
 		// la inspección automática está en curso.
 		checking = true
 	}
+	if catalogDone {
+		done = 4
+	}
 	nav := setupNavigator{requiredDone: done, current: current, checking: checking}
 	for i, label := range labels {
 		state := setupStepPending
@@ -122,18 +127,6 @@ func (m *setupModel) setupNav() setupNavigator {
 		}
 		nav.required = append(nav.required, setupNavStep{label: label, state: state})
 	}
-	if m.service.Authorize != nil {
-		state := setupStepPending
-		switch {
-		case m.phase == setupSpotify:
-			state = setupStepCurrent
-		case m.spotifyDone && m.spotifyAPI != nil:
-			state = setupStepDone
-		case m.spotifyDone:
-			state = setupStepSkipped
-		}
-		nav.optional = append(nav.optional, setupNavStep{label: m.text("Catalog", "Catálogo"), state: state})
-	}
 	return nav
 }
 
@@ -143,8 +136,6 @@ func (m *setupModel) setupStepWord(state setupStepState) string {
 		return m.text("done", "hecho")
 	case setupStepCurrent:
 		return m.text("now", "ahora")
-	case setupStepSkipped:
-		return m.text("skipped", "omitido")
 	default:
 		return m.text("pending", "pendiente")
 	}
@@ -154,8 +145,6 @@ func (m *setupModel) setupStepMarker(state setupStepState) string {
 	switch state {
 	case setupStepDone:
 		return "✓"
-	case setupStepSkipped:
-		return "–"
 	case setupStepCurrent:
 		return "▸"
 	default:
@@ -202,43 +191,20 @@ func (m *setupModel) setupNavRows(nav setupNavigator) []string {
 	for _, step := range nav.required {
 		rows = append(rows, m.setupNavRow(step))
 	}
-	if len(nav.optional) > 0 {
-		optional := m.text("OPTIONAL", "OPCIONAL")
-		rows = append(rows, "", muted.Render(optional),
-			m.guidedColors().line.Render(strings.Repeat("─", lipgloss.Width(optional))))
-		for _, step := range nav.optional {
-			rows = append(rows, m.setupNavRow(step))
-		}
-	}
 	rows = append(rows, "", m.guidedColors().line.Render(strings.Repeat("─", setupNavWidth-2)),
-		muted.Render(fmt.Sprintf(m.text("Required %d/3", "Requerido %d/3"), nav.requiredDone)))
-	if len(nav.optional) > 0 {
-		rows = append(rows, muted.Render(fmt.Sprintf(m.text("Optional %d", "Opcional %d"), len(nav.optional))))
-	}
+		muted.Render(fmt.Sprintf(m.text("Required %d/4", "Requerido %d/4"), nav.requiredDone)))
 	return rows
 }
 
 // guidedSummary compone la única línea de orientación del preset estrecho.
+// Sigue el artboard: «Requerido n/4 · ahora: paso», sin grupo opcional ni cola
+// de catálogo opcional (S5).
 func (m *setupModel) guidedSummary(nav setupNavigator) string {
 	p := m.guidedColors()
-	parts := []string{p.muted.Render(fmt.Sprintf(m.text("Required %d/3", "Requerido %d/3"), nav.requiredDone))}
+	parts := []string{p.muted.Render(fmt.Sprintf(m.text("Required %d/4", "Requerido %d/4"), nav.requiredDone))}
 	join := func() string { return strings.Join(parts, p.dim.Render(" · ")) }
-	optional := ""
-	if len(nav.optional) > 0 {
-		switch nav.optional[0].state {
-		case setupStepSkipped:
-			optional = m.text("catalog skipped", "catálogo omitido")
-		case setupStepDone:
-			optional = m.text("catalog ready", "catálogo listo")
-		}
-	}
 	if nav.checking {
 		parts = append(parts, p.focus.Render(m.text("checking", "comprobando")))
-		if optional != "" {
-			parts = append(parts, p.dim.Render(optional))
-		} else if len(nav.optional) > 0 {
-			parts = append(parts, p.dim.Render(m.text("optional: catalog", "opcional: catálogo")))
-		}
 		return join()
 	}
 	switch {
@@ -246,17 +212,11 @@ func (m *setupModel) guidedSummary(nav setupNavigator) string {
 		parts = append(parts, p.focus.Render(m.text("now: ", "ahora: ")+nav.required[nav.current].label))
 		if m.phase == setupPairingDetail {
 			parts = append(parts, p.warn.Render(m.text("diagnosis open", "diagnóstico abierto")))
-			return join()
-		}
-		if optional != "" {
-			parts = append(parts, p.dim.Render(optional))
-		} else if len(nav.optional) > 0 {
-			parts = append(parts, p.dim.Render(m.text("optional: catalog", "opcional: catálogo")))
 		}
 	case m.phase == setupCheckFailed:
 		parts = append(parts, p.bad.Render(m.text("retry needed", "reintento necesario")))
 	case nav.current == 3:
-		catalog := m.text("Catalog (optional)", "Catálogo (opcional)")
+		catalog := m.text("Catalog (required)", "Catálogo (requerido)")
 		switch m.spotify {
 		case setupSpotifyPending:
 			catalog = m.text("Catalog (pending)", "Catálogo (pendiente)")
@@ -265,8 +225,8 @@ func (m *setupModel) guidedSummary(nav setupNavigator) string {
 		}
 		parts = append(parts, p.focus.Render(m.text("now: ", "ahora: ")+catalog))
 	default:
-		if optional != "" {
-			parts = append(parts, p.dim.Render(optional))
+		if nav.requiredDone == 4 {
+			parts = append(parts, p.ok.Render(m.text("catalog connected", "catálogo conectado")))
 		}
 		parts = append(parts, p.ok.Render(m.text("ready", "listo")))
 	}

@@ -18,8 +18,8 @@ import (
 	"github.com/dcaceresc/pulso/internal/netcheck"
 )
 
-// setupGuidedModel llega a la etapa pedida con un catálogo opcional declarado,
-// para que el navegador tenga las dos secciones reales del asistente.
+// setupGuidedModel llega a la etapa pedida con el gancho de autorización
+// declarado, para que el navegador tenga los cuatro pasos reales del asistente.
 func setupGuidedModel(t *testing.T, state SetupState, language string) tea.Model {
 	t.Helper()
 	return setupGuidedThemeModel(t, state, language, "standard")
@@ -99,7 +99,9 @@ func expectNoDuplicateOrientation(t *testing.T, view string) {
 
 func expectNoNavigator(t *testing.T, view string) {
 	t.Helper()
-	for _, banned := range []string{"REQUIRED", "OPTIONAL", "REQUERIDO", "OPCIONAL", "[>]", "[ ]", "PROGRESS", "PROGRESO"} {
+	// «REQUIRED/REQUERIDO» ya no delata al navegador: la etiqueta del paso del
+	// catálogo también lo dice (S5). La ruta de la sesión solo vive ahí.
+	for _, banned := range []string{"This session's path", "Ruta de esta sesión", "OPTIONAL", "OPCIONAL", "[>]", "[ ]", "PROGRESS", "PROGRESO"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("view kept %q:\n%s", banned, view)
 		}
@@ -119,29 +121,29 @@ func expectNoGuidedChrome(t *testing.T, view string) {
 
 func TestSetupGuidedSplitNavigatorAndTask(t *testing.T) {
 	for _, tc := range []struct {
-		name, language                                   string
-		title, context, required, optional               string
-		install, key, pair, catalog                      string
-		done, now, pending                               string
-		heading, status, device, step, hints, count, opt string
+		name, language                              string
+		title, context, required                    string
+		install, key, pair, catalog                 string
+		done, now, pending                          string
+		heading, status, device, step, hints, count string
 	}{
 		{
 			name: "english", language: "en",
-			title: "SETUP", context: "This session's path", required: "REQUIRED", optional: "OPTIONAL",
+			title: "SETUP", context: "This session's path", required: "REQUIRED",
 			install: "Install", key: "Key", pair: "Pair", catalog: "Catalog",
 			done: "done", now: "now", pending: "pending",
 			heading: "Pair with Spotify", status: "Waiting for pairing",
 			device: "Device name: unknown.", step: "On the same network",
-			hints: "Check again", count: "Required 2/3", opt: "Optional 1",
+			hints: "Check again", count: "Required 2/4",
 		},
 		{
 			name: "spanish", language: "es",
-			title: "CONFIGURACIÓN", context: "Ruta de esta sesión", required: "REQUERIDO", optional: "OPCIONAL",
+			title: "CONFIGURACIÓN", context: "Ruta de esta sesión", required: "REQUERIDO",
 			install: "Instalar", key: "Clave", pair: "Vincular", catalog: "Catálogo",
 			done: "hecho", now: "ahora", pending: "pendiente",
 			heading: "Emparejar con Spotify", status: "Esperando el emparejamiento",
 			device: "Nombre del dispositivo: desconocido.", step: "En la misma red",
-			hints: "Volver a comprobar", count: "Requerido 2/3", opt: "Opcional 1",
+			hints: "Volver a comprobar", count: "Requerido 2/4",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -149,17 +151,22 @@ func TestSetupGuidedSplitNavigatorAndTask(t *testing.T) {
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
 			view := model.View()
 			expectSetupBounds(t, view, 108, 23)
-			expectSetupText(t, view, tc.title, tc.context, tc.required, tc.optional,
+			expectSetupText(t, view, tc.title, tc.context, tc.required,
 				tc.install, tc.key, tc.pair, tc.catalog,
 				"✓ "+tc.install, "✓ "+tc.key, "▸ "+tc.pair, "○ "+tc.catalog,
-				tc.count, tc.opt, tc.heading, tc.status, tc.device, tc.hints)
+				tc.count, tc.heading, tc.status, tc.device, tc.hints)
+			for _, banned := range []string{"OPTIONAL", "OPCIONAL", "Optional 1", "Opcional 1", "optional:", "opcional:", "F4"} {
+				if strings.Contains(view, banned) {
+					t.Fatalf("navigator kept the optional group with %q:\n%s", banned, view)
+				}
+			}
 			expectSetupText(t, setupFlat(view), tc.step)
 			expectGuidedNavigator(t, view, 108)
 			if line := setupGuidedLine(t, view, "▸ "+tc.pair); !strings.Contains(line, tc.now) {
 				t.Fatalf("current pairing row = %q, want %q:\n%s", line, tc.now, view)
 			}
 			if line := setupGuidedLine(t, view, "○ "+tc.catalog); !strings.Contains(line, tc.pending) {
-				t.Fatalf("optional catalog row = %q, want %q:\n%s", line, tc.pending, view)
+				t.Fatalf("catalog row = %q, want %q:\n%s", line, tc.pending, view)
 			}
 			expectNoDuplicateOrientation(t, view)
 			t.Logf("\n%s", view)
@@ -174,18 +181,18 @@ func TestSetupGuidedSplitCurrentStepFollowsNativeProgress(t *testing.T) {
 		count                 string
 		task                  []string
 	}{
-		{"install", "en", "install", "▸ Install", "Required 0/3",
+		{"install", "en", "install", "▸ Install", "Required 0/4",
 			[]string{"Install Soloist", "Enter / Y"}},
-		{"key", "en", "key", "▸ Key", "Required 1/3",
+		{"key", "en", "key", "▸ Key", "Required 1/4",
 			[]string{"Soloist key", "Waiting for key", "Key:"}},
-		{"catalog", "en", "catalog", "▸ Catalog", "Required 3/3",
-			[]string{"Spotify catalog", "Optional. Playback already works.", "Client ID: [_]"}},
-		{"instalar", "es", "install", "▸ Instalar", "Requerido 0/3",
+		{"catalog", "en", "catalog", "▸ Catalog", "Required 3/4",
+			[]string{"Spotify catalog", "STEP 4 OF 4 · REQUIRED", "Without the catalog", "Client ID: [_]"}},
+		{"instalar", "es", "install", "▸ Instalar", "Requerido 0/4",
 			[]string{"Instalar Soloist", "Enter / Y"}},
-		{"clave", "es", "key", "▸ Clave", "Requerido 1/3",
+		{"clave", "es", "key", "▸ Clave", "Requerido 1/4",
 			[]string{"Clave de Soloist", "Esperando la clave", "Clave:"}},
-		{"catalogo", "es", "catalog", "▸ Catálogo", "Requerido 3/3",
-			[]string{"Catálogo de Spotify", "Opcional. La reproducción ya funciona.", "Client ID: [_]"}},
+		{"catalogo", "es", "catalog", "▸ Catálogo", "Requerido 3/4",
+			[]string{"Catálogo de Spotify", "PASO 4 DE 4 · REQUERIDO", "Sin catálogo", "Client ID: [_]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := map[string]SetupState{"install": SetupMissing, "key": SetupNeedsKey, "catalog": SetupReady}[tc.state]
@@ -204,33 +211,43 @@ func TestSetupGuidedSplitCurrentStepFollowsNativeProgress(t *testing.T) {
 	}
 }
 
-func TestSetupGuidedCatalogSkippedUsesSkippedState(t *testing.T) {
+// TestSetupGuidedNavigatorAlwaysFourRequiredSteps fija el contrato de S5: el
+// navegador muestra siempre los cuatro pasos requeridos, con «Requerido n/4»
+// como única cuenta, en el reparto y en el resumen estrecho.
+func TestSetupGuidedNavigatorAlwaysFourRequiredSteps(t *testing.T) {
 	for _, tc := range []struct {
-		language, catalog, now, skipped, skippedWord, summary, ready, optionalCount string
+		name, language, summary string
+		rows                    []string
 	}{
-		{"en", "Catalog", "now", "–", "skipped", "Required 3/3 · catalog skipped · ready", "Soloist is ready.", "Optional 1"},
-		{"es", "Catálogo", "ahora", "–", "omitido", "Requerido 3/3 · catálogo omitido · listo", "Soloist está listo.", "Opcional 1"},
+		{"split-en", "en", "Required 2/4",
+			[]string{"✓ Install", "✓ Key", "▸ Pair", "○ Catalog"}},
+		{"split-es", "es", "Requerido 2/4",
+			[]string{"✓ Instalar", "✓ Clave", "▸ Vincular", "○ Catálogo"}},
 	} {
-		t.Run(tc.language, func(t *testing.T) {
-			model := setupGuidedModel(t, SetupReady, tc.language)
+		t.Run(tc.name, func(t *testing.T) {
+			model := setupGuidedModel(t, SetupAwaitPairing, tc.language)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-			if line := setupGuidedLine(t, model.View(), "▸ "+tc.catalog); !strings.Contains(line, tc.now) {
-				t.Fatalf("optional catalog row = %q, want current:\n%s", line, model.View())
-			}
-			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyF4})
-			if cmd != nil {
-				t.Fatal("skipping the catalog scheduled work without a player")
-			}
 			view := model.View()
 			expectSetupBounds(t, view, 108, 23)
-			if line := setupGuidedLine(t, view, tc.skipped+" "+tc.catalog); !strings.Contains(line, tc.skippedWord) {
-				t.Fatalf("optional catalog row = %q, want skipped:\n%s", line, view)
+			expectSetupText(t, view, tc.summary)
+			expectSetupText(t, view, tc.rows...)
+			for _, banned := range []string{"OPTIONAL", "OPCIONAL", "Optional", "Opcional", "F4"} {
+				if strings.Contains(view, banned) {
+					t.Fatalf("split navigator kept %q:\n%s", banned, view)
+				}
 			}
-			expectSetupText(t, view, tc.optionalCount, tc.ready)
 			expectGuidedNavigator(t, view, 108)
+
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			expectSetupText(t, model.View(), tc.summary)
-			t.Logf("\n%s", model.View())
+			view = model.View()
+			expectSetupBounds(t, view, 64, 22)
+			expectSetupText(t, view, tc.summary)
+			for _, banned := range []string{"OPTIONAL", "OPCIONAL", "Optional", "Opcional", "F4"} {
+				if strings.Contains(view, banned) {
+					t.Fatalf("narrow summary kept %q:\n%s", banned, view)
+				}
+			}
+			expectNoGuidedChrome(t, view)
 		})
 	}
 }
@@ -240,18 +257,18 @@ func TestSetupGuidedNarrowKeepsOneOrientationLine(t *testing.T) {
 		name, language, state, summary string
 		body                           []string
 	}{
-		{"key-en", "en", "key", "Required 1/3 · now: Key · optional: catalog",
+		{"key-en", "en", "key", "Required 1/4 · now: Key",
 			[]string{"Soloist key", "Waiting for key", "Key:", "Continue"}},
-		{"key-es", "es", "key", "Requerido 1/3 · ahora: Clave · opcional: catálogo",
+		{"key-es", "es", "key", "Requerido 1/4 · ahora: Clave",
 			[]string{"Clave de Soloist", "Esperando la clave", "Clave:", "Continuar"}},
-		{"pair-en", "en", "pair", "Required 2/3 · now: Pair · optional: catalog",
+		{"pair-en", "en", "pair", "Required 2/4 · now: Pair",
 			[]string{"Pair with Spotify", "Waiting for pairing", "On the same network"}},
-		{"pair-es", "es", "pair", "Requerido 2/3 · ahora: Vincular · opcional: catálogo",
+		{"pair-es", "es", "pair", "Requerido 2/4 · ahora: Vincular",
 			[]string{"Emparejar con Spotify", "Esperando el emparejamiento", "En la misma red"}},
-		{"catalog-en", "en", "catalog", "Required 3/3 · now: Catalog (optional)",
-			[]string{"Spotify catalog", "Optional. Playback already works.", "Client ID: [_]"}},
-		{"catalog-es", "es", "catalog", "Requerido 3/3 · ahora: Catálogo (opcional)",
-			[]string{"Catálogo de Spotify", "Opcional. La reproducción ya funciona.", "Client ID: [_]"}},
+		{"catalog-en", "en", "catalog", "Required 3/4 · now: Catalog (required)",
+			[]string{"Spotify catalog", "Client ID: [_]"}},
+		{"catalog-es", "es", "catalog", "Requerido 3/4 · ahora: Catálogo (requerido)",
+			[]string{"Catálogo de Spotify", "Client ID: [_]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := map[string]SetupState{"key": SetupNeedsKey, "pair": SetupAwaitPairing, "catalog": SetupReady}[tc.state]
@@ -321,7 +338,7 @@ func TestSetupGuidedBreakpoints(t *testing.T) {
 			if got := strings.Contains(view, "This session's path"); got != tc.split {
 				t.Fatalf("%dx%d split navigator = %v, want %v:\n%s", tc.width, tc.height, got, tc.split, view)
 			}
-			if got := strings.Contains(view, "Required 2/3 · now: Pair"); got != tc.narrow {
+			if got := strings.Contains(view, "Required 2/4 · now: Pair"); got != tc.narrow {
 				t.Fatalf("%dx%d narrow summary = %v, want %v:\n%s", tc.width, tc.height, got, tc.narrow, view)
 			}
 			if tc.split {
@@ -350,8 +367,8 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 		"Target: "+setupInstallTarget)
 	expectSetupText(t, view, "Esc: quit")
 	expectSetupAction(t, view, "Install Soloist", "Enter / Y")
-	expectSetupText(t, view, "Required 0/3")
-	for _, banned := range []string{"OPTIONAL", "Optional 1", "optional: catalog"} {
+	expectSetupText(t, view, "Required 0/4")
+	for _, banned := range []string{"OPTIONAL", "Optional 1", "optional: catalog", "OPCIONAL", "Opcional"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("install without an authorization hook invented %q:\n%s", banned, view)
 		}
@@ -365,8 +382,8 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
 	view = model.View()
 	expectSetupBounds(t, view, 64, 22)
-	expectSetupText(t, view, "Required 0/3 · now: Install")
-	if strings.Contains(view, "optional:") || strings.Contains(view, "OPTIONAL") {
+	expectSetupText(t, view, "Required 0/4 · now: Install")
+	if strings.Contains(view, "optional:") || strings.Contains(view, "OPTIONAL") || strings.Contains(view, "opcional:") {
 		t.Fatalf("narrow install invented an optional step:\n%s", view)
 	}
 	expectSetupText(t, setupFlat(view), "Pulso needs Soloist to play audio through the official Spotify client.",
@@ -388,7 +405,7 @@ func TestSetupGuidedInstallFailureKeepsRecoveryVisible(t *testing.T) {
 		"Install Soloist manually from the official Spotify downloads", "Put the executable on your PATH",
 		"c: recheck", "Esc: quit")
 	expectSetupAction(t, view, "Retry installation", "r")
-	expectSetupText(t, view, "Required 0/3 · now: Install")
+	expectSetupText(t, view, "Required 0/4 · now: Install")
 	if !strings.Contains(strings.Join(strings.Fields(view), ""), "https://developer.spotify.com") {
 		t.Fatalf("guided failure dropped the official downloads link:\n%s", view)
 	}
@@ -495,8 +512,12 @@ func TestSetupGuidedCatalogLinkUsesTaskSpace(t *testing.T) {
 	view := model.View()
 	expectSetupBounds(t, view, 108, 23)
 	expectSetupText(t, setupGuidedFlat(view), "Enlarge the terminal to see the authorization link.")
-	expectSetupText(t, view, "s: skip", "Esc: quit")
-	expectSetupAction(t, view, "Continue without catalog", "F4")
+	expectSetupText(t, view, "e: edit Client ID", "Esc: quit")
+	for _, banned := range []string{"F4", "s: skip", "Continue without catalog", "optional", "OPTIONAL"} {
+		if strings.Contains(view, banned) {
+			t.Fatalf("pending catalog kept the skip with %q:\n%s", banned, view)
+		}
+	}
 	if strings.Contains(setupFlat(view), "https://") {
 		t.Fatalf("task space promised a link it cannot show whole:\n%s", view)
 	}
@@ -553,8 +574,8 @@ func TestSetupGuidedReinspectionDoesNotClaimReady(t *testing.T) {
 	for _, tc := range []struct {
 		language, summary, heading, working, ready, failedSummary, failedAction string
 	}{
-		{"en", "Required 1/3 · checking · optional: catalog", "Checking Soloist", "Working", "ready", "Required 1/3 · retry needed", "Could not check Soloist"},
-		{"es", "Requerido 1/3 · comprobando · opcional: catálogo", "Comprobando Soloist", "Trabajando", "listo", "Requerido 1/3 · reintento necesario", "No se pudo comprobar Soloist"},
+		{"en", "Required 1/4 · checking", "Checking Soloist", "Working", "ready", "Required 1/4 · retry needed", "Could not check Soloist"},
+		{"es", "Requerido 1/4 · comprobando", "Comprobando Soloist", "Trabajando", "listo", "Requerido 1/4 · reintento necesario", "No se pudo comprobar Soloist"},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
 			model := NewSetupModelWithPreferences(t.Context(), SetupService{
@@ -595,11 +616,11 @@ func TestSetupGuidedCatalogStatesHaveDistinctSummaries(t *testing.T) {
 	catalogTestStore(t)
 	const stored = "0123456789abcdef0123456789abcdef"
 	for _, tc := range []struct {
-		language, optional, pending, retry, waiting, entryStatus, failedStatus string
+		language, required, pending, retry, waiting, entryStatus, failedStatus string
 	}{
-		{"en", "Required 3/3 · now: Catalog (optional)", "Catalog (pending)", "Catalog (retry needed)",
+		{"en", "Required 3/4 · now: Catalog (required)", "Catalog (pending)", "Catalog (retry needed)",
 			"Waiting for Spotify authorization", "Waiting for the Client ID", "Retry needed"},
-		{"es", "Requerido 3/3 · ahora: Catálogo (opcional)", "Catálogo (pendiente)",
+		{"es", "Requerido 3/4 · ahora: Catálogo (requerido)", "Catálogo (pendiente)",
 			"Catálogo (reintento necesario)", "Esperando autorización de Spotify", "Esperando el Client ID", "Reintento necesario"},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
@@ -611,7 +632,7 @@ func TestSetupGuidedCatalogStatesHaveDistinctSummaries(t *testing.T) {
 			}, preferences{Language: tc.language}, nil)
 			entry, _ = runSetupCmd(t, entry, entry.Init())
 			entry, _ = entry.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			expectSetupText(t, entry.View(), tc.optional, tc.entryStatus)
+			expectSetupText(t, entry.View(), tc.required, tc.entryStatus)
 
 			pending := NewSetupModelWithPreferences(t.Context(), SetupService{
 				Inspect:  func(context.Context) (SetupState, error) { return SetupReady, nil },

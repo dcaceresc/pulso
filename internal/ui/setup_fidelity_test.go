@@ -19,9 +19,9 @@ func TestSetupGuidedArtboard(t *testing.T) {
 	catalogTestStore(t)
 	const link = "https://example.invalid/authorize?fixture=one%20two&state=a%2Bb"
 	for _, size := range []tea.WindowSizeMsg{{Width: 108, Height: 23}, {Width: 64, Height: 22}} {
-		for _, scene := range []string{"install", "failure", "key", "pairing", "diagnosis", "optional", "pending"} {
+		for _, scene := range []string{"install", "failure", "key", "pairing", "diagnosis", "catalog", "pending"} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size.Width, size.Height, scene), func(t *testing.T) {
-				state := map[string]SetupState{"key": SetupNeedsKey, "pairing": SetupAwaitPairing, "diagnosis": SetupAwaitPairing, "optional": SetupReady, "pending": SetupReady}[scene]
+				state := map[string]SetupState{"key": SetupNeedsKey, "pairing": SetupAwaitPairing, "diagnosis": SetupAwaitPairing, "catalog": SetupReady, "pending": SetupReady}[scene]
 				service := SetupService{
 					Inspect:       func(context.Context) (SetupState, error) { return state, nil },
 					InstallTarget: func() (string, error) { return setupInstallTarget, nil },
@@ -86,7 +86,7 @@ func TestSetupGuidedArtboard(t *testing.T) {
 				var action, binding string
 				switch scene {
 				case "install":
-					expectSetupText(t, clean, "Paso 1 de 3", "Listo para empezar", "Origen", "Destino", setupInstallTarget, "Permisos", "PATH")
+					expectSetupText(t, clean, "Paso 1 de 4", "Listo para empezar", "Origen", "Destino", setupInstallTarget, "Permisos", "PATH")
 					expectSetupText(t, setupGuidedRawLine(t, view, "Listo para empezar"), "38;2;126;217;160")
 					action, binding = "Instalar Soloist", "Enter / Y"
 				case "failure":
@@ -94,41 +94,53 @@ func TestSetupGuidedArtboard(t *testing.T) {
 					expectSetupText(t, clean, "Se agotó el tiempo", "c: volver a comprobar")
 					action, binding = "Reintentar instalación", "r"
 				case "key":
-					expectSetupText(t, clean, "Paso 2 de 3", "[**************]", "oculta en pantalla")
+					expectSetupText(t, clean, "Paso 2 de 4", "[**************]", "oculta en pantalla")
 					if strings.Contains(clean, "masked-fixture") {
 						t.Error("key was visible")
 					}
 					action, binding = "Continuar", "Enter"
 				case "pairing":
-					expectSetupText(t, clean, "Paso 3 de 3", "┌─ DISPOSITIVO", "│ fixture-device")
+					expectSetupText(t, clean, "Paso 3 de 4", "┌─ DISPOSITIVO", "│ fixture-device")
 					action, binding = "Volver a comprobar", "Enter"
 				case "diagnosis":
 					expectSetupText(t, view, "38;2;232;197;111")
 					expectSetupText(t, clean, "No es un paso", "Red local", "Interfaz", "Cambios", "CAUSA", "COMANDOS", "a: aplicar reglas")
 					action, binding = "Volver al emparejamiento", "Enter"
-				case "optional":
-					expectSetupText(t, clean, "Opcional · puedes omitirlo", "Client ID: [_]", "F4: continuar sin el catálogo", "Solo se guarda el Client ID público.")
-					expectSetupText(t, setupGuidedRawLine(t, view, "F4: continuar"), "38;2;164;236;250")
+				case "catalog":
+					expectSetupText(t, clean, "PASO 4 DE 4 · REQUERIDO", "Sin catálogo", "no termina hasta conectar el catálogo", "Client ID: [_]", "Solo se guarda el Client ID público.")
+					for _, banned := range []string{"Opcional", "F4", "omitir"} {
+						if strings.Contains(clean, banned) {
+							t.Errorf("la escena del catálogo mantiene %q", banned)
+						}
+					}
 					action, binding = "Conectar catálogo", "Enter"
 				case "pending":
-					expectSetupText(t, clean, "Aprobación en el navegador", "Opcional · pendiente", "e: cambiar Client ID")
+					expectSetupText(t, clean, "Aprobación en el navegador", "PASO 4 DE 4 · REQUERIDO", "e: cambiar Client ID")
 					expectSetupText(t, strings.Join(strings.Fields(clean), ""), link)
-					action, binding = "Continuar sin catálogo", "F4"
-				}
-				actionRow := -1
-				for i := 1; i < len(rows)-2; i++ {
-					if strings.Contains(rows[i], "▶  "+action) && strings.HasSuffix(strings.TrimSpace(rows[i]), binding) && strings.Contains(raw[i], "38;2;4;23;31;48;2;98;214;238") {
-						actionRow = i
-						break
+					for _, banned := range []string{"Opcional", "F4", "Continuar sin catálogo"} {
+						if strings.Contains(clean, banned) {
+							t.Errorf("la escena pendiente mantiene %q", banned)
+						}
 					}
 				}
-				if actionRow < 0 {
-					t.Fatalf("missing inverse body action %q with %q", action, binding)
+				if action != "" {
+					actionRow := -1
+					for i := 1; i < len(rows)-2; i++ {
+						if strings.Contains(rows[i], "▶  "+action) && strings.HasSuffix(strings.TrimSpace(rows[i]), binding) && strings.Contains(raw[i], "38;2;4;23;31;48;2;98;214;238") {
+							actionRow = i
+							break
+						}
+					}
+					if actionRow < 0 {
+						t.Fatalf("missing inverse body action %q with %q", action, binding)
+					}
 				}
-				if scene == "optional" || scene == "pending" {
-					player, cmd := model.Update(tea.KeyMsg{Type: tea.KeyF4})
-					if player.View() != "Now Playing" || cmd == nil || cmd() != "player initialized" {
-						t.Fatal("F4 did not hand off directly to playback")
+				if scene == "catalog" || scene == "pending" {
+					// F4 ya no existe: ninguna tecla abandona el paso requerido.
+					before := model.View()
+					kept, cmd := model.Update(tea.KeyMsg{Type: tea.KeyF4})
+					if kept.View() == "Now Playing" || cmd != nil || model.View() != before {
+						t.Fatal("F4 dejó el paso requerido del catálogo")
 					}
 				}
 			})
