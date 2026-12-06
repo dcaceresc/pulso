@@ -139,14 +139,14 @@ func TestPlayerGuidedResizePaintsThemeSurface(t *testing.T) {
 						t.Errorf("%dx%d lost the session notice", size[0], size[1])
 					}
 					if catalog {
-						if !strings.Contains(view, "/ Search:") || !strings.Contains(view, "catalog active") {
-							t.Errorf("%dx%d lost the catalog status or search row", size[0], size[1])
+						if !strings.Contains(view, "/ Search:") || !strings.Contains(view, "● Connected") {
+							t.Errorf("%dx%d lost the search row or the connection indicator", size[0], size[1])
 						}
 						continue
 					}
 					// Sin fuente la única escena es honesta: el estado nombra el
 					// catálogo por conectar y la biblioteca ofrece la conexión.
-					for _, want := range []string{"/ Search:", "catalog not connected", "No Spotify. Enter: connect"} {
+					for _, want := range []string{"/ Search:", "● Connected", "No Spotify. Enter: connect"} {
 						if !strings.Contains(view, want) {
 							t.Errorf("%dx%d lost the honest catalog state %q:\n%s", size[0], size[1], want, view)
 						}
@@ -198,7 +198,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			// Sin catálogo la franja conserva la misma geometría de carátula (S6).
 			m := coverSixelPlayer(t, size[0], size[1])
-			label, row, column := "NOW PLAYING", 1, coverSixelColumn
+			label, row, column := "● Playing", 1, coverSixelColumn
 			view := m.View()
 			rows := strings.Split(ansi.Strip(view), "\n")
 			playerViewExactWidth(t, rows, size[0])
@@ -316,21 +316,20 @@ func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 					if strip < 3 || strings.TrimSpace(rows[strip-1]) != strings.Repeat("─", size[0]) {
 						t.Fatalf("the strip starts at row %d without its rule:\n%s", strip, strings.Join(rows, "\n"))
 					}
-					if !strings.Contains(rows[1], "catálogo activo") {
-						t.Fatalf("catalog status row changed:\n%s", strings.Join(rows, "\n"))
-					}
+					// La fila de estado dedicada desapareció: el encabezado queda con
+					// banner, selector apilado o búsqueda, y su regla.
 					if size[0] < playerSplitWideWidth {
-						if !strings.Contains(rows[2], "BIBLIOTECA: ♪ Rock Chileno") ||
-							!strings.HasPrefix(rows[3], "/ Buscar:") ||
-							strings.TrimSpace(rows[4]) != strings.Repeat("─", size[0]) {
+						if !strings.Contains(rows[1], "BIBLIOTECA: ♪ Rock Chileno") ||
+							!strings.HasPrefix(rows[2], "/ Buscar:") ||
+							strings.TrimSpace(rows[3]) != strings.Repeat("─", size[0]) {
 							t.Fatalf("the stacked order is not library, search, rule:\n%s", strings.Join(rows, "\n"))
 						}
-					} else if !strings.HasPrefix(rows[2], "/ Buscar:") ||
-						strings.TrimSpace(rows[3]) != strings.Repeat("─", size[0]) {
+					} else if !strings.HasPrefix(rows[1], "/ Buscar:") ||
+						strings.TrimSpace(rows[2]) != strings.Repeat("─", size[0]) {
 						t.Fatalf("the split header order changed:\n%s", strings.Join(rows, "\n"))
 					}
 					heading := playerViewFindRow(rows, "PISTAS ·")
-					if heading <= 3 || heading >= strip {
+					if heading < 3 || heading >= strip {
 						t.Fatalf("the track heading is outside the body: %d", heading)
 					}
 					if size[0] < playerSplitWideWidth {
@@ -346,17 +345,24 @@ func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 					}
 					return
 				}
-				// Sin fuente la única escena conserva el orden y nombra el catálogo
-				// por conectar en su fila de estado (S6).
-				if !strings.Contains(rows[1], "catálogo no conectado") {
-					t.Fatalf("the honest catalog status is missing from row 1: %q", rows[1])
+				// Sin fuente la única escena conserva el orden: selector apilado,
+				// búsqueda y regla; la llamada de conexión sigue viva y el indicador
+				// dice la verdad sobre la reproducción (S6).
+				if !strings.Contains(strings.Join(rows, "\n"), "● Conectado") ||
+					strings.Contains(strings.Join(rows, "\n"), "● Sin conexión") {
+					t.Fatalf("the indicator denied the live playback connection:\n%s", strings.Join(rows, "\n"))
+				}
+				if !strings.Contains(strings.Join(rows, "\n"), "Sin Spotify. Enter: conectar") {
+					t.Fatal("the library lost its connection call to action")
 				}
 				if size[0] < playerSplitWideWidth {
-					if !strings.Contains(rows[2], "BIBLIOTECA: ") || !strings.Contains(rows[2], "Sin Spotify. Enter: conectar") ||
-						!strings.HasPrefix(rows[3], "/ Buscar:") {
-						t.Fatalf("the stacked order is not status, library, search:\n%s", strings.Join(rows, "\n"))
+					if !strings.Contains(rows[1], "BIBLIOTECA: ") || !strings.Contains(rows[1], "Sin Spotify. Enter: conectar") ||
+						!strings.HasPrefix(rows[2], "/ Buscar:") ||
+						strings.TrimSpace(rows[3]) != strings.Repeat("─", size[0]) {
+						t.Fatalf("the stacked order is not library, search, rule:\n%s", strings.Join(rows, "\n"))
 					}
-				} else if !strings.HasPrefix(rows[2], "/ Buscar:") {
+				} else if !strings.HasPrefix(rows[1], "/ Buscar:") ||
+					strings.TrimSpace(rows[2]) != strings.Repeat("─", size[0]) {
 					t.Fatalf("the split header order changed:\n%s", strings.Join(rows, "\n"))
 				}
 			})

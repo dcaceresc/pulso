@@ -403,8 +403,10 @@ func TestSaveApprovalKeepsTheTrackAndAdoptsTheCatalog(t *testing.T) {
 	if got := upgraded.saved(); len(got) != 1 || got[0] != (saveCall{playlistURI: "spotify:playlist:jazz", trackURI: "spotify:track:one"}) {
 		t.Fatalf("retried save = %+v, want the confirmed track for Jazz", got)
 	}
-	// La lista y la cuenta ya leen con la sesión aprobada.
-	playerViewText(t, m, "Saved to Jazz.", "@Approved account")
+	// La lista ya lee con la sesión aprobada; la cuenta aprobada ya no se
+	// etiqueta en la escena guiada (S3), así que la adopción se prueba con la
+	// lectura que sigue.
+	playerViewText(t, m, "Saved to Jazz.")
 	if !api.released {
 		t.Fatal("the replaced catalog kept saving the session")
 	}

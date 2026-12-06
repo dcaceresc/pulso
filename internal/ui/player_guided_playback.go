@@ -122,67 +122,99 @@ func (m *playerModel) guidedPlayback(styles playerStyles, width int) []string {
 	return rows
 }
 
-// guidedStripStatus compone la fila de estado y decide qué segmento baja de
-// fila cuando la franja es estrecha. El dispositivo cede antes que los modos y
-// los modos antes que el estado real.
+// guidedConnectionIndicator es el indicador compacto del extremo derecho de la
+// primera fila de la franja (S3): describe la conexión de la reproducción
+// (Soloist ↔ dispositivo), no la disponibilidad del catálogo. Es verde con la
+// sesión viva, haya o no fuente del catálogo —de eso avisa la llamada de
+// conexión de la biblioteca—; con la sesión cargando o caída, el estado
+// negativo es explícito y usa el rol de aviso. El dispositivo solo acompaña al
+// estado conectado y se omite cuando Soloist no lo nombra.
+func (m *playerModel) guidedConnectionIndicator(styles playerStyles) string {
+	if m.playerBoxCondition() == playerBoxLive {
+		label := m.text("Connected", "Conectado")
+		if device := playerRemoteDevice(m.state.Device); device != "" {
+			label += " | " + device
+		}
+		return styles.guided.success.Render("● " + label)
+	}
+	if m.playerBoxCondition() == playerBoxLoading {
+		return styles.guided.warning.Render("● " + m.text("Loading", "Cargando"))
+	}
+	return styles.guided.warning.Render("● " + m.text("Disconnected", "Sin conexión"))
+}
+
+// guidedStripStatus compone la primera fila de la franja: el estado real a la
+// izquierda, el volumen junto a los modos y el indicador de conexión al extremo
+// derecho (S3, S5). Cuando la franja es estrecha los modos ceden primero su
+// hueco a la fila del álbum y el volumen después; el estado y el indicador
+// nunca desaparecen y la fila no desborda.
 func (m *playerModel) guidedStripStatus(styles playerStyles, width int) (string, string) {
 	status, tone := m.guidedPlaybackStatus(styles)
-	label := styles.guided.dim.Render(m.text("NOW PLAYING", "AHORA"))
-	base := label + styles.guided.surface.Render("  ") + tone.Render("● "+status)
+	base := tone.Render("● " + status)
+	baseWidth := lipgloss.Width("● " + status)
+	indicator := m.guidedConnectionIndicator(styles)
+	indicatorWidth := lipgloss.Width(indicator)
+	compose := func(left string, leftWidth int) string {
+		return left + strings.Repeat(" ", max(1, width-leftWidth-indicatorWidth)) + indicator
+	}
 	if m.playerBoxCondition() != playerBoxLive {
-		return base, ""
+		// Sin sesión viva la franja no anuncia modos ni volumen: solo el estado
+		// real y el indicador honesto.
+		return compose(base, baseWidth), ""
 	}
 	modes := "⇄ " + m.shuffleMode() + " · ↻ " + m.repeatMode()
-	device := playerRemoteDevice(m.state.Device)
-	baseWidth := lipgloss.Width(label) + 2 + lipgloss.Width("● "+status)
-	extras := modes
-	if device != "" {
-		extras += " · " + device
-	}
-	if baseWidth+2+lipgloss.Width(extras) <= width {
-		return base + styles.guided.dim.Render("  "+extras), ""
-	}
-	if baseWidth+2+lipgloss.Width(modes) <= width {
-		reflow := ""
-		if device != "" {
-			reflow = " · " + device
-		}
-		return base + styles.guided.dim.Render("  "+modes), reflow
-	}
-	reflow := " · " + modes
-	if device != "" {
-		reflow += " · " + device
-	}
-	return base, reflow
-}
-
-// guidedStripProgress reserva el ancho que deja la carátula en la franja y las
-// dos separaciones de la barra.
-func (m *playerModel) guidedStripProgress(styles playerStyles, width int) string {
-	return m.guidedProgressAt(styles, width-4)
-}
-
-func (m *playerModel) guidedProgressAt(styles playerStyles, available int) string {
-	p := styles.guided
-	pos, duration := m.playhead(), m.state.Track.DurationMS
-	times := playerTime(pos, duration)
-	volume := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), playerVolume(m.state.Volume))
-	limit := 34
-	if m.guidedNarrow() {
-		limit = 22
-	}
-	bar := playerBar(pos, duration, min(limit, available-lipgloss.Width(times)-lipgloss.Width(volume)))
-	cursor := strings.Index(bar, "─")
-	if cursor < 0 {
-		cursor = len(bar)
-	}
-	volumeStyle := styles.muted
+	volumeWord := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), playerVolume(m.state.Volume))
+	volumeStyle := styles.guided.dim
 	if m.volumeHighlighted() {
 		volumeStyle = styles.accent
 	}
-	line := p.surface.Bold(true).Render(times) + p.surface.Render("  ")
-	if bar != "" {
-		line += styles.accent.Render(bar[:cursor]) + p.dim.Render(bar[cursor:]) + p.surface.Render("  ")
+	fits := func(withModes, withVolume bool) (string, int, bool) {
+		left := base
+		leftWidth := baseWidth
+		if withModes {
+			left += styles.guided.surface.Render("  ") + styles.guided.dim.Render(modes)
+			leftWidth += 2 + lipgloss.Width(modes)
+		}
+		if withVolume {
+			left += styles.guided.surface.Render("  ") + volumeStyle.Render(volumeWord)
+			leftWidth += 2 + lipgloss.Width(volumeWord)
+		}
+		if leftWidth+1+indicatorWidth > width {
+			return "", 0, false
+		}
+		return compose(left, leftWidth), leftWidth, true
 	}
-	return line + volumeStyle.Render(volume)
+	if line, _, ok := fits(true, true); ok {
+		return line, ""
+	}
+	if line, _, ok := fits(false, true); ok {
+		return line, " · " + modes
+	}
+	if line, _, ok := fits(false, false); ok {
+		return line, " · " + modes + " · " + volumeWord
+	}
+	// Sin sitio ni para el estado y el indicador: el indicador se recorta antes
+	// que desaparecer el estado real de la fila.
+	trimmed := playerEllipsis(indicator, max(0, width-baseWidth-1))
+	gap := strings.Repeat(" ", max(1, width-baseWidth-lipgloss.Width(trimmed)))
+	return base + gap + trimmed, " · " + modes + " · " + volumeWord
+}
+
+// guidedStripProgress llena la última fila de la franja con el tiempo y la
+// barra estirada hasta la última celda útil (S5): sin tope de 34/22 ni hueco
+// reservado, porque el volumen ya vive junto a los modos.
+func (m *playerModel) guidedStripProgress(styles playerStyles, width int) string {
+	p := styles.guided
+	pos, duration := m.playhead(), m.state.Track.DurationMS
+	times := p.surface.Bold(true).Render(playerTime(pos, duration))
+	bar := playerBar(pos, duration, width-lipgloss.Width(playerTime(pos, duration))-2)
+	line := times + p.surface.Render("  ")
+	if bar != "" {
+		cursor := strings.Index(bar, "─")
+		if cursor < 0 {
+			cursor = len(bar)
+		}
+		line += styles.accent.Render(bar[:cursor]) + p.dim.Render(bar[cursor:])
+	}
+	return line
 }

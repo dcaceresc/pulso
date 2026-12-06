@@ -101,8 +101,8 @@ func TestPlayerViewLifecycle(t *testing.T) {
 	states := make(chan playerState, 1)
 	out := make(chan playerCommand, 1)
 	m := NewPlayerModel(ctx, states, out, 80, 24)
-	// Sin catálogo la única escena nombra el estado y la conexión pendiente (S6).
-	playerViewText(t, m, "Pulso", "Loading", "catalog not connected")
+	// Sin catálogo la única escena nombra el estado y la biblioteca vacía (S6).
+	playerViewText(t, m, "Pulso", "Loading", "Nothing here yet")
 	playerViewNoFooter(t, m)
 	next := m.Init()
 	if m.Init() != nil {
@@ -187,7 +187,9 @@ func TestPlayerViewResponsiveAndSafeMetadata(t *testing.T) {
 			}
 			playerViewText(t, m, "Pulso", status, "Good news", "Title", "Volume 37%")
 			if size.width >= 60 {
-				// La franja de la única escena también escribe el dispositivo real.
+				// La franja de la única escena también escribe el dispositivo real:
+				// el indicador conectado lo nombra aunque no haya fuente del
+				// catálogo, y el respaldo clásico lo pone en su borde superior.
 				playerViewText(t, m, "Artist", "彩虹 Title", "1:02", "3:07", "Desk Device")
 			}
 			// El encabezado de la tabla solo existe en las bandas clásicas que
@@ -215,17 +217,17 @@ func TestPlayerViewWorkspaceBounds(t *testing.T) {
 		absent        []string
 	}{
 		{120, 40, []string{
-			"Pulso", "player | Queue", "NOW PLAYING", "Playback · 2 tracks", "LIBRARY", "QUEUE", "CONTEXT",
+			"Pulso", "player | Queue", "● Playing", "● Connected | Desk", "Playback · 2 tracks", "LIBRARY", "QUEUE", "CONTEXT",
 			"Nothing here yet", "Estrechez de Corazón", "Tren al Sur", "Llueve sobre la Ciudad",
-			"1:02", "6:21", "Volume 37%", "/ Search: ", "Desk",
+			"1:02", "6:21", "Volume 37%", "/ Search: ",
 		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title", "Artist", "Duration", "UP NEXT"}},
 		{100, 30, []string{
-			"Pulso", "player | Queue", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
-			"Estrechez de Corazón", "1:02", "6:21", "Volume 37%", "/ Search: ", "Desk",
+			"Pulso", "player | Queue", "● Playing", "● Connected | Desk", "Playback · 2 tracks", "Nothing here yet",
+			"Estrechez de Corazón", "1:02", "6:21", "Volume 37%", "/ Search: ",
 		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title", "UP NEXT"}},
 		{80, 24, []string{
-			"Pulso", "player | Queue", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
-			"Estrechez de Corazón", "Volume 37%", "LIBRARY: ", "/ Search: ", "Desk",
+			"Pulso", "player | Queue", "● Playing", "● Connected | Desk", "Playback · 2 tracks", "Nothing here yet",
+			"Estrechez de Corazón", "Volume 37%", "LIBRARY: ", "/ Search: ",
 		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title"}},
 		{60, 20, []string{
 			"Pulso", "LIBRARY:", "Nothing here yet", "#", "Title", "Artist", "Duration",
@@ -264,8 +266,8 @@ func TestPlayerViewWorkspaceLocalized(t *testing.T) {
 	// La única escena conserva su composición del catálogo y su estado veraz
 	// con la conexión pendiente; el rescate clásico por debajo del piso mantiene
 	// la barra con búsqueda y la tabla con sus columnas.
-	playerViewText(t, m, "reproductor | Cola", "catálogo no conectado", "Aún no hay nada",
-		"BIBLIOTECA", "AHORA", "Cargando")
+	playerViewText(t, m, "reproductor | Cola", "● Cargando", "Aún no hay nada",
+		"BIBLIOTECA")
 	playerViewNoFooter(t, m)
 	rows := playerViewRows(t, m, 120, 21)
 	view := strings.Join(rows, "\n")
@@ -1426,7 +1428,7 @@ func TestPlayerViewLibrarySwitcher(t *testing.T) {
 		// columnas, que quedaría fuera de ella.
 		for _, row := range strings.Split(view, "\n") {
 			if compactPlayerTop(row) || strings.HasPrefix(row, "┌─") ||
-				strings.Contains(row, "NOW PLAYING") || strings.Contains(row, "AHORA") {
+				strings.Contains(row, "● Conectado") || strings.Contains(row, "● Connected") {
 				break
 			}
 			if strings.Contains(row, "│") {
@@ -2398,11 +2400,16 @@ func TestPlayerGuidedSplitPresets(t *testing.T) {
 				}
 				playerViewExactWidth(t, rows, w)
 				if !catalog {
-					// Sin fuente la misma escena es honesta: el estado nombra el
-					// catálogo por conectar y la copia de la escena retirada no
+					// Sin fuente la misma escena es honesta: el indicador sigue la
+					// conexión real de la reproducción y la biblioteca nombra el
+					// catálogo por conectar; la copia de la escena retirada no
 					// puede volver (S5, S6).
-					if !strings.Contains(strings.Join(rows, "\n"), "catálogo no conectado") {
-						t.Fatal("the honest catalog status is missing")
+					view := strings.Join(rows, "\n")
+					if !strings.Contains(view, "Sin Spotify. Enter: conectar") {
+						t.Fatal("the honest catalog call to action is missing")
+					}
+					if !strings.Contains(view, "● Conectado") || strings.Contains(view, "● Sin conexión") {
+						t.Fatal("the indicator denied the live playback connection")
 					}
 					if playerViewFindRow(rows, "SIN CATÁLOGO", "COLA LOCAL", "Reproducción local") >= 0 {
 						t.Fatal("the removed local scene copy survived")

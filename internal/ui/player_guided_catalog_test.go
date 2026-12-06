@@ -9,11 +9,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// guidedCatalogStripTop localiza la primera fila de la franja por su etiqueta
-// real: la maqueta la abre con AHORA y el inglés con NOW PLAYING.
+// guidedCatalogStripTop localiza la primera fila de la franja por su indicador
+// de conexión real: el estado conectado cierra esa fila en los dos idiomas.
 func guidedCatalogStripTop(t *testing.T, rows []string, language string) int {
 	t.Helper()
-	label := map[string]string{"es": "AHORA", "en": "NOW PLAYING"}[language]
+	label := map[string]string{"es": "● Conectado", "en": "● Connected"}[language]
 	top := playerViewFindRow(rows, label)
 	if top < 0 {
 		t.Fatalf("missing the %q strip:\n%s", label, strings.Join(rows, "\n"))
@@ -40,10 +40,11 @@ func TestPlayerGuidedCatalogStripComposition(t *testing.T) {
 			if top < 2 || top+guidedPlaybackRows > len(rows)-2 {
 				t.Fatalf("the strip starts at %d and does not fit above the footer:\n%s", top, view)
 			}
-			// La franja no conserva el recuadro alto: la regla la separa del
-			// cuerpo y la primera celda de la carátula sigue en coverSixelColumn.
-			if strings.Contains(view, "┌─ AHORA") {
-				t.Fatalf("the strip kept the old box heading:\n%s", view)
+			// La franja no conserva el recuadro alto ni la etiqueta retirada:
+			// la regla la separa del cuerpo y la primera celda de la carátula
+			// sigue en coverSixelColumn.
+			if strings.Contains(view, "AHORA") || strings.Contains(view, "NOW PLAYING") {
+				t.Fatalf("the strip kept the retired label:\n%s", view)
 			}
 			if !strings.HasPrefix(rows[top], strings.Repeat(" ", coverSixelColumn-1)+coverInitialsTop(playerArtCompact)) {
 				t.Fatalf("the cover is not anchored on the first strip row at column %d: %q", coverSixelColumn, rows[top])
@@ -54,9 +55,29 @@ func TestPlayerGuidedCatalogStripComposition(t *testing.T) {
 			if !strings.HasPrefix(rows[top], strings.Repeat(" ", coverSixelColumn-1)+coverInitialsTop(playerArtCompact)) {
 				t.Fatalf("the metadata moved the first art cell: %q", rows[top])
 			}
-			for _, want := range []string{"Reproduciendo", "⇄ activado", "↻ todo", "AHORA"} {
+			// El estado abre la franja y el indicador de conexión la cierra en
+			// el extremo derecho (S3, S5). A 108 columnas el volumen comparte la
+			// fila con los modos; en la franja estrecha los modos ceden su hueco
+			// a la fila del álbum y el volumen sigue en la primera.
+			for _, want := range []string{"Reproduciendo", "Volumen 37%", "● Conectado"} {
 				if !strings.Contains(rows[top], want) {
 					t.Errorf("status row lost %q: %q", want, rows[top])
+				}
+			}
+			if !strings.HasSuffix(strings.TrimRight(ansi.Strip(rows[top]), " "), "● Conectado") {
+				t.Errorf("the connection indicator is not right-aligned: %q", rows[top])
+			}
+			if size[0] >= playerSplitWideWidth {
+				for _, want := range []string{"⇄ activado", "↻ todo"} {
+					if !strings.Contains(rows[top], want) {
+						t.Errorf("status row lost %q: %q", want, rows[top])
+					}
+				}
+			} else {
+				for _, want := range []string{"⇄ activado", "↻ todo"} {
+					if !strings.Contains(rows[top+2], want) {
+						t.Errorf("the album row lost the reflowed %q: %q", want, rows[top+2])
+					}
 				}
 			}
 			if !strings.Contains(rows[top+1], "Estrechez de Corazón") || !strings.Contains(rows[top+1], "Los Prisioneros") {
@@ -65,10 +86,13 @@ func TestPlayerGuidedCatalogStripComposition(t *testing.T) {
 			if !strings.Contains(rows[top+2], "La Cultura de la Basura") {
 				t.Errorf("album row lost the real album: %q", rows[top+2])
 			}
-			for _, want := range []string{"1:02 / 6:21 (-5:19)", "37%", "━"} {
+			for _, want := range []string{"1:02 / 6:21 (-5:19)", "━"} {
 				if !strings.Contains(rows[top+3], want) {
 					t.Errorf("progress row lost %q: %q", want, rows[top+3])
 				}
+			}
+			if strings.Contains(rows[top+3], "Volumen") || strings.Contains(rows[top+3], "Volume") {
+				t.Errorf("the volume stayed on the progress row: %q", rows[top+3])
 			}
 			rule := strings.Repeat("─", size[0])
 			if strings.TrimSpace(rows[top-1]) != rule {

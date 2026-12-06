@@ -261,7 +261,7 @@ func removeListingRows(t *testing.T, m tea.Model, width, height int) string {
 			start = i
 		}
 		if start >= 0 && (compactPlayerTop(plain) || strings.HasPrefix(plain, "┌─") ||
-			strings.Contains(plain, "NOW PLAYING") || strings.Contains(plain, "AHORA")) {
+			strings.Contains(plain, "● Conectado") || strings.Contains(plain, "● Connected")) {
 			return strings.Join(rows[start:i], "\n")
 		}
 	}
