@@ -6,8 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -192,7 +192,7 @@ func (m *setupModel) installPulseRow(width int) string {
 	if width < installPulseMinWidth {
 		return ""
 	}
-	palette := m.preferences.Palette()
+	palette := m.preferences.Palette(!m.lightBackground)
 	accent := func(cells string) string {
 		return lipgloss.NewStyle().Bold(true).Foreground(palette.Accent).Render(cells)
 	}

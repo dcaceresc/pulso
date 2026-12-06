@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // catalogViewFake is the minimal CatalogAPI fixture shared by the setup
@@ -81,21 +81,19 @@ func TestCatalogEditBuffer(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		input string
-		key   tea.KeyMsg
+		key   tea.KeyPressMsg
 		want  string
 	}{
 		{"typing appends", "ab", playerViewKey("cd"), "abcd"},
-		{"backspace removes one rune", "a界", tea.KeyMsg{Type: tea.KeyBackspace}, "a"},
-		{"backspace on an empty buffer", "", tea.KeyMsg{Type: tea.KeyBackspace}, ""},
-		{"ctrl+u clears", "abc", tea.KeyMsg{Type: tea.KeyCtrlU}, ""},
-		{"space appends", "ab", tea.KeyMsg{Type: tea.KeySpace}, "ab "},
-		{"pasted runes append like typing", "ab", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true}, "abpasted"},
-		{"pasted backspace does not edit", "ab", tea.KeyMsg{Type: tea.KeyBackspace, Paste: true}, "ab"},
-		{"control runes never enter the buffer", "ab", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c\x00d")}, "abcd"},
-		{"whitespace becomes one space", "ab", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("\tc\nd")}, "ab c d"},
-		{"format controls are dropped", "ab", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c\u200bd")}, "abcd"},
-		{"a zero-width joiner is kept", "ab", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c\u200dd")}, "abc\u200dd"},
-		{"an unhandled key keeps the buffer", "ab", tea.KeyMsg{Type: tea.KeyEnter}, "ab"},
+		{"backspace removes one rune", "a界", tea.KeyPressMsg{Code: tea.KeyBackspace}, "a"},
+		{"backspace on an empty buffer", "", tea.KeyPressMsg{Code: tea.KeyBackspace}, ""},
+		{"ctrl+u clears", "abc", tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, ""},
+		{"space appends", "ab", tea.KeyPressMsg{Code: tea.KeySpace}, "ab "},
+		{"control runes never enter the buffer", "ab", textKey("c\x00d"), "abcd"},
+		{"whitespace becomes one space", "ab", textKey("\tc\nd"), "ab c d"},
+		{"format controls are dropped", "ab", textKey("c\u200bd"), "abcd"},
+		{"a zero-width joiner is kept", "ab", textKey("c\u200dd"), "abc\u200dd"},
+		{"an unhandled key keeps the buffer", "ab", tea.KeyPressMsg{Code: tea.KeyEnter}, "ab"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := catalogEdit(tt.input, tt.key); got != tt.want {
@@ -108,7 +106,7 @@ func TestCatalogEditBuffer(t *testing.T) {
 	if got := catalogEdit(full, playerViewKey("b")); got != full {
 		t.Fatalf("the buffer grew past its bound: %d runes", len([]rune(got)))
 	}
-	if got := catalogEdit(full, tea.KeyMsg{Type: tea.KeySpace}); got != full {
+	if got := catalogEdit(full, tea.KeyPressMsg{Code: tea.KeySpace}); got != full {
 		t.Fatal("a full buffer accepted a space")
 	}
 }

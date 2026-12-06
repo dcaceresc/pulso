@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func expectStartupSplash(t *testing.T, view string) {
@@ -38,22 +38,22 @@ func TestStartupSplashStableThroughAutomaticEntry(t *testing.T) {
 				Restore: func(context.Context) (CatalogAPI, bool) { restores++; return &catalogViewFake{}, true },
 				Player:  func(int, int) tea.Model { return setupTestPlayer{} },
 			})
-			initial := model.View()
+			initial := plainSetupView(model)
 			expectStartupSplash(t, initial)
 			cmd := model.Init()
-			for step := 0; step < 4 && model.View() != "Now Playing"; step++ {
-				for _, key := range []tea.KeyMsg{setupRunes("x"), {Type: tea.KeyEnter}, {Type: tea.KeyF2}, {Type: tea.KeyF3}, {Type: tea.KeyF4}} {
+			for step := 0; step < 4 && plainSetupView(model) != "Now Playing"; step++ {
+				for _, key := range []tea.KeyPressMsg{setupRunes("x"), {Code: tea.KeyEnter}, {Code: tea.KeyF2}, {Code: tea.KeyF3}, {Code: tea.KeyF4}} {
 					var ignored tea.Cmd
 					model, ignored = model.Update(key)
 					if ignored != nil {
 						t.Fatal("startup key scheduled work")
 					}
-					expectStartupSplash(t, model.View())
+					expectStartupSplash(t, plainSetupView(model))
 				}
 				model, cmd = runSetupCmd(t, model, cmd)
-				if model.View() != "Now Playing" {
-					expectStartupSplash(t, model.View())
-					if model.View() != initial {
+				if plainSetupView(model) != "Now Playing" {
+					expectStartupSplash(t, plainSetupView(model))
+					if plainSetupView(model) != initial {
 						t.Fatal("automatic entry changed the splash")
 					}
 				}
@@ -62,8 +62,8 @@ func TestStartupSplashStableThroughAutomaticEntry(t *testing.T) {
 			if state == SetupNeedsKey {
 				wantStarts, wantChecks = 1, 2
 			}
-			if model.View() != "Now Playing" || restores != 1 || starts != wantStarts || checks != wantChecks || cmd == nil || cmd() != "player initialized" {
-				t.Fatalf("handoff failed: checks=%d starts=%d restores=%d view=%q", checks, starts, restores, model.View())
+			if plainSetupView(model) != "Now Playing" || restores != 1 || starts != wantStarts || checks != wantChecks || cmd == nil || cmd() != "player initialized" {
+				t.Fatalf("handoff failed: checks=%d starts=%d restores=%d view=%q", checks, starts, restores, plainSetupView(model))
 			}
 		})
 	}
@@ -76,7 +76,7 @@ func TestStartupSplashBounds(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%s/%dx%d", lang, theme, size[0], size[1]), func(t *testing.T) {
 					model := NewSetupModelWithPreferences(context.Background(), SetupService{}, preferences{Language: lang, Theme: theme}, nil)
 					model, _ = model.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-					view := model.View()
+					view := plainSetupView(model)
 					expectSetupBounds(t, view, size[0], max(1, size[1]))
 					if !utf8.ValidString(view) {
 						t.Fatal("invalid UTF-8")
@@ -108,12 +108,12 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := NewSetupModel(context.Background(), SetupService{Inspect: func(context.Context) (SetupState, error) { return tc.state, tc.err }})
 			model, _ = runSetupCmd(t, model, model.Init())
-			expectSetupText(t, model.View(), "Required ", tc.want)
+			expectSetupText(t, plainSetupView(model), "Required ", tc.want)
 			if tc.name == "install" {
-				expectSetupAction(t, model.View(), "Install Soloist", "Enter / Y")
+				expectSetupAction(t, plainSetupView(model), "Install Soloist", "Enter / Y")
 			}
-			if strings.Contains(model.View(), "[ SETUP ]") || strings.Contains(model.View(), "Welcome to Pulso") {
-				t.Fatalf("narrow startup duplicated the orientation:\n%s", model.View())
+			if strings.Contains(plainSetupView(model), "[ SETUP ]") || strings.Contains(plainSetupView(model), "Welcome to Pulso") {
+				t.Fatalf("narrow startup duplicated the orientation:\n%s", plainSetupView(model))
 			}
 		})
 	}
@@ -127,29 +127,29 @@ func TestStartupSplashPreferencesStillPersist(t *testing.T) {
 		saved = append(saved, p)
 		return nil
 	})
-	for _, key := range []tea.KeyType{tea.KeyF2, tea.KeyF3} {
+	for _, key := range []rune{tea.KeyF2, tea.KeyF3} {
 		var cmd tea.Cmd
-		model, cmd = model.Update(tea.KeyMsg{Type: key})
+		model, cmd = model.Update(tea.KeyPressMsg{Code: key})
 		if cmd != nil {
 			t.Fatal("preferences scheduled startup work")
 		}
-		expectStartupSplash(t, model.View())
+		expectStartupSplash(t, plainSetupView(model))
 	}
 	if len(saved) != 2 || saved[0].Language != "es" || saved[0].Theme != "standard" || saved[1].Language != "es" || saved[1].Theme != "dark" {
 		t.Fatalf("preferences not preserved: %+v", saved)
 	}
 	model, _ = runSetupCmd(t, model, model.Init())
-	expectSetupText(t, model.View(), "Esperando la clave", "Idioma (Español): F2", "Tema (Oscuro): F3")
+	expectSetupText(t, plainSetupView(model), "Esperando la clave", "Idioma (Español): F2", "Tema (Oscuro): F3")
 }
 
 func TestStartupSplashQuit(t *testing.T) {
-	for _, key := range []tea.KeyType{tea.KeyEsc, tea.KeyCtrlC} {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: 'c', Mod: tea.ModCtrl}} {
 		model := NewSetupModel(context.Background(), SetupService{})
-		model, cmd := model.Update(tea.KeyMsg{Type: key})
+		model, cmd := model.Update(key)
 		if cmd == nil {
 			t.Fatal("quit command missing")
 		}
-		if _, ok := cmd().(tea.QuitMsg); !ok || model.View() != "" {
+		if _, ok := cmd().(tea.QuitMsg); !ok || plainSetupView(model) != "" {
 			t.Fatal("startup did not quit")
 		}
 	}

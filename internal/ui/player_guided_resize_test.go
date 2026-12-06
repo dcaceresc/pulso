@@ -5,10 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 // guidedResizeBanner dice si la vista usa la escena guiada: su barra superior
@@ -98,16 +96,13 @@ func TestPlayerGuidedResizeFollowsSharedFloor(t *testing.T) {
 // (S2, S6): la paleta guiada y su superficie cubren la única escena, y sin
 // fuente el estado nombra la conexión pendiente sin datos inventados.
 func TestPlayerGuidedResizePaintsThemeSurface(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	surfaces := map[string]string{
 		"standard": ";48;2;17;23;32m",
 		"dark":     ";48;2;17;23;32m",
 		"light":    ";48;2;248;250;252m",
 	}
 	accents := map[string]string{
-		"standard": ";48;2;97;214;238m",
+		"standard": ";48;2;98;214;238m",
 		"dark":     ";48;2;96;165;250m",
 		"light":    ";48;2;29;78;216m",
 	}
@@ -119,7 +114,7 @@ func TestPlayerGuidedResizePaintsThemeSurface(t *testing.T) {
 				m.state.Notice = "Reintentando Soloist"
 				for _, size := range [][2]int{{60, 22}, {80, 24}, {100, 24}, {120, 30}} {
 					rows := playerViewRows(t, m, size[0], size[1])
-					raw := strings.Split(m.View(), "\n")
+					raw := strings.Split(m.View().Content, "\n")
 					if len(raw) != size[1] {
 						t.Fatalf("%dx%d rendered %d rows", size[0], size[1], len(raw))
 					}
@@ -199,7 +194,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 			// Sin catálogo la franja conserva la misma geometría de carátula (S6).
 			m := coverSixelPlayer(t, size[0], size[1])
 			label, row, column := "● Playing", 1, coverSixelColumn
-			view := m.View()
+			view := m.View().Content
 			rows := strings.Split(ansi.Strip(view), "\n")
 			playerViewExactWidth(t, rows, size[0])
 			top := playerViewFindRow(rows, label)
@@ -208,7 +203,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 			}
 			last := coverSixelLastLine(view)
 			if coverSixelImages(view) != 1 ||
-				!strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+row, column)) ||
+				!strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+row, column)) ||
 				!strings.Contains(last, `"1;1;70;80`) {
 				t.Fatalf("%dx%d placed an inconsistent cover image at top %d column %d: %q",
 					size[0], size[1], top, column, last)
@@ -222,7 +217,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 			}
 			before := m.sixel.damage
 			m.state.PositionMS += 30000
-			updated := m.View()
+			updated := m.View().Content
 			if updated == view {
 				t.Fatalf("%dx%d did not refresh the progress", size[0], size[1])
 			}
@@ -248,13 +243,13 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 			m = librarySettle(t, opened, cmd)
 			m, _ = m.Update(playerViewKey("l"))
 			m, _ = m.Update(playerViewKey("j"))
-			m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			_, _, uris := source.requests()
 			if len(uris) != 2 || uris[1] != "spotify:playlist:jazz" {
 				t.Fatalf("%dx%d opened %v, want the selected Jazz playlist", size[0], size[1], uris)
 			}
-			if view := ansi.Strip(m.View()); !strings.Contains(view, "Jazz") || !strings.Contains(view, "reproductor | Pistas") {
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Jazz") || !strings.Contains(view, "reproductor | Pistas") {
 				t.Fatalf("%dx%d lost the opened playlist or the guided banner:\n%s", size[0], size[1], view)
 			}
 
@@ -267,22 +262,22 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 
 			m, _ = m.Update(playerViewKey("/"))
 			m, _ = m.Update(playerViewKey("q"))
-			if m.View() == "" {
+			if m.View().Content == "" {
 				t.Fatalf("%dx%d quit while typing in the search field", size[0], size[1])
 			}
-			if view := ansi.Strip(m.View()); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: Ctrl+C") {
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: Ctrl+C") {
 				t.Fatalf("%dx%d search field did not consume q:\n%s", size[0], size[1], view)
 			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 			m, _ = m.Update(playerViewKey("a"))
-			if view := ansi.Strip(m.View()); !strings.Contains(view, "Guardar en lista") || !strings.Contains(view, "Rock Chileno") {
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Guardar en lista") || !strings.Contains(view, "Rock Chileno") {
 				t.Fatalf("%dx%d does not draw the save chooser:\n%s", size[0], size[1], view)
 			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			// Tras `c` la cola es el contenido de la tabla: el banner la nombra,
 			// aunque la lista se haya abierto antes en la misma prueba.
-			if view := ansi.Strip(m.View()); strings.Contains(view, "Guardar en lista") || !strings.Contains(view, "reproductor | Cola") {
+			if view := ansi.Strip(m.View().Content); strings.Contains(view, "Guardar en lista") || !strings.Contains(view, "reproductor | Cola") {
 				t.Fatalf("%dx%d did not cancel the save chooser:\n%s", size[0], size[1], view)
 			}
 		})

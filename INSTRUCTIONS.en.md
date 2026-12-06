@@ -28,7 +28,7 @@ go install ./cmd/pulso
 pulso
 ```
 
-Go 1.22 or newer is only needed to build. The installed binary does not need Go. Audio comes from **Spotify Soloist**, which Pulso downloads into your user directory when missing; no administrator rights and no `PATH` changes.
+Go 1.26.0 or newer is only needed to build. The installed binary does not need Go. Audio comes from **Spotify Soloist**, which Pulso downloads into your user directory when missing; no administrator rights and no `PATH` changes.
 
 A `go install` build does not update itself: rerun the command when the repository changes.
 

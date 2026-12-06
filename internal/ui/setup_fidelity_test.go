@@ -6,16 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestSetupGuidedArtboard(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	catalogTestStore(t)
 	const link = "https://example.invalid/authorize?fixture=one%20two&state=a%2Bb"
 	for _, size := range []tea.WindowSizeMsg{{Width: 108, Height: 23}, {Width: 64, Height: 22}} {
@@ -45,7 +41,7 @@ func TestSetupGuidedArtboard(t *testing.T) {
 				model := NewSetupModelWithPreferences(t.Context(), service, preferences{Language: "es"}, nil)
 				model, _ = model.Update(size)
 				model = completeSetup(t, model, model.Init())
-				enter := tea.KeyMsg{Type: tea.KeyEnter}
+				enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 				switch scene {
 				case "failure":
 					var cmd tea.Cmd
@@ -68,7 +64,7 @@ func TestSetupGuidedArtboard(t *testing.T) {
 						t.Fatal("Enter restarted a pending authorization")
 					}
 				}
-				view := model.View()
+				view := model.View().Content
 				clean := ansi.Strip(view)
 				t.Logf("ANSI frame:\n%s", view)
 				expectSetupBounds(t, view, size.Width, size.Height)
@@ -139,9 +135,9 @@ func TestSetupGuidedArtboard(t *testing.T) {
 				}
 				if scene == "catalog" || scene == "pending" {
 					// F4 ya no existe: ninguna tecla abandona el paso requerido.
-					before := model.View()
-					kept, cmd := model.Update(tea.KeyMsg{Type: tea.KeyF4})
-					if kept.View() == "Now Playing" || cmd != nil || model.View() != before {
+					before := model.View().Content
+					kept, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyF4})
+					if kept.View().Content == "Now Playing" || cmd != nil || model.View().Content != before {
 						t.Fatal("F4 dejó el paso requerido del catálogo")
 					}
 				}

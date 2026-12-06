@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -236,12 +236,12 @@ func TestPlayerGuidedCatalogSixelAnchorsOnStrip(t *testing.T) {
 	m := coverSixelPlayer(t, 108, 23)
 	m.library.source = &libraryFake{playlists: libraryPlaylistsFixture()}
 	m.preferences.Language = "es"
-	view := m.View()
+	view := m.View().Content
 	rows := strings.Split(ansi.Strip(view), "\n")
 	top := guidedCatalogStripTop(t, rows, "es")
 	last := coverSixelLastLine(view)
 	if coverSixelImages(view) != 1 ||
-		!strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+1, coverSixelColumn)) {
+		!strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+1, coverSixelColumn)) {
 		t.Fatalf("the strip cover is not anchored at row %d column %d: %q",
 			top+1, coverSixelColumn, last)
 	}
@@ -260,7 +260,7 @@ func TestPlayerGuidedCatalogSixelAnchorsOnStrip(t *testing.T) {
 	}
 	before := m.sixel.damage
 	m.state.PositionMS += 30000
-	if updated := m.View(); updated == view || m.sixel.damage == before {
+	if updated := m.View().Content; updated == view || m.sixel.damage == before {
 		t.Fatal("the progress row under the strip must refresh its damage")
 	}
 	if !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21") {
@@ -269,9 +269,9 @@ func TestPlayerGuidedCatalogSixelAnchorsOnStrip(t *testing.T) {
 	// La misma geometría se usa al cambiar de tamaño dentro de la franja.
 	model, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = model.(*playerModel)
-	rows = strings.Split(ansi.Strip(m.View()), "\n")
+	rows = strings.Split(ansi.Strip(m.View().Content), "\n")
 	top = guidedCatalogStripTop(t, rows, "es")
-	if last := coverSixelLastLine(m.View()); !strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+1, coverSixelColumn)) {
+	if last := coverSixelLastLine(m.View().Content); !strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+1, coverSixelColumn)) {
 		t.Fatalf("the resized strip anchor moved: %q", last)
 	}
 }
@@ -295,7 +295,7 @@ func TestPlayerGuidedCatalogRemovePromptNeverOverflows(t *testing.T) {
 				if got := guidedConfirmationText(t, rows); got != want {
 					t.Fatalf("%d words: confirmation = %q, want %q:\n%s", words, got, want, strings.Join(rows, "\n"))
 				}
-				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 				if len(source.removed()) != 0 {
 					t.Fatal("Esc removed the track")
 				}

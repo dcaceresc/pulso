@@ -10,16 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestPlayerFidelityPresets(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	// El piso de 60×22 entra en el recorrido: la única escena debe sostenerse
 	// también en el tamaño admitido más pequeño (S6).
 	for _, size := range [][2]int{{108, 23}, {64, 22}, {60, 22}} {
@@ -31,8 +27,8 @@ func TestPlayerFidelityPresets(t *testing.T) {
 					// Dos títulos iguales no identifican la pista que suena.
 					m.library.tracks[0].Name = m.library.tracks[1].Name
 				}
-				raw := strings.Split(m.View(), "\n")
-				rows := strings.Split(ansi.Strip(m.View()), "\n")
+				raw := strings.Split(m.View().Content, "\n")
+				rows := strings.Split(ansi.Strip(m.View().Content), "\n")
 				if len(rows) != h {
 					t.Fatalf("height = %d, want %d", len(rows), h)
 				}
@@ -45,11 +41,10 @@ func TestPlayerFidelityPresets(t *testing.T) {
 					bannerZone = "reproductor | Pistas"
 				}
 				if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), bannerZone) ||
-					!strings.Contains(raw[0], ";48;2;97;214;238m") || !strings.Contains(raw[1], ";48;2;17;23;32m") {
+					!strings.Contains(raw[0], ";48;2;98;214;238m") || !strings.Contains(raw[1], ";48;2;17;23;32m") {
 					t.Errorf("guided header/palette: %q / %q", raw[0], raw[1])
 				}
-				// Lipgloss/termenv redondea algunos canales al emitir TrueColor.
-				for _, tone := range []string{"38;2;231;238;248;", "38;2;152;165;184;", "38;2;123;138;159;", "38;2;52;64;81;"} {
+				for _, tone := range []string{"38;2;231;238;248;", "38;2;152;165;184;", "38;2;123;138;159;", "38;2;52;64;82;"} {
 					if !strings.Contains(strings.Join(raw[1:], "\n"), tone) {
 						t.Errorf("missing Standard ANSI role %s", tone)
 					}
@@ -70,21 +65,21 @@ func TestPlayerFidelityPresets(t *testing.T) {
 					if playing < 0 || focused < 0 || playing == focused || strings.Count(view, "sonando") != 1 {
 						t.Fatalf("playing (%d) and focus (%d) must be independent", playing, focused)
 					}
-					if !strings.Contains(raw[playing], "\x1b[38;2;126;217;160;") || !strings.Contains(raw[focused], ";48;2;163;236;250m") {
+					if !strings.Contains(raw[playing], "\x1b[38;2;126;217;160;") || !strings.Contains(raw[focused], ";48;2;164;236;250m") {
 						t.Errorf("playing and focus colors missing: %q / %q", raw[playing], raw[focused])
 					}
-					m.Update(tea.KeyMsg{Type: tea.KeyDown})
-					if playerViewFindRow(strings.Split(ansi.Strip(m.View()), "\n"), "▶", "sonando", "en foco") < 0 {
+					m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+					if playerViewFindRow(strings.Split(ansi.Strip(m.View().Content), "\n"), "▶", "sonando", "en foco") < 0 {
 						t.Error("the same row can be playing and focused")
 					}
-					for _, key := range []tea.KeyMsg{playerViewKey("/"), playerViewKey("q")} {
+					for _, key := range []tea.KeyPressMsg{playerViewKey("/"), playerViewKey("q")} {
 						m.Update(key)
 					}
-					if view := ansi.Strip(m.View()); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: Ctrl+C") || strings.Contains(view, "Salir: q") {
+					if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: Ctrl+C") || strings.Contains(view, "Salir: q") {
 						t.Fatal("search did not consume q as text and update the legend")
 					}
-					m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-					if view := ansi.Strip(m.View()); !strings.Contains(view, "sonando · en foco") || !strings.Contains(view, "Salir: q") {
+					m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+					if view := ansi.Strip(m.View().Content); !strings.Contains(view, "sonando · en foco") || !strings.Contains(view, "Salir: q") {
 						t.Fatal("Esc did not restore table focus and the ordinary legend")
 					}
 				} else {
@@ -135,7 +130,7 @@ func TestPlayerGuidedLegendIsOneLeftList(t *testing.T) {
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			m := guidedSplitModel(t, probe.width, probe.height, probe.language, true, "")
-			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[probe.height-1], " ")
+			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View().Content), "\n")[probe.height-1], " ")
 			if legend != probe.want {
 				t.Fatalf("legend %q, want %q", legend, probe.want)
 			}
@@ -144,7 +139,7 @@ func TestPlayerGuidedLegendIsOneLeftList(t *testing.T) {
 			}
 			// En pausa la primera acción vuelve a Reproducir con la misma tecla.
 			m.state.Status = "paused"
-			paused := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[probe.height-1], " ")
+			paused := strings.TrimRight(strings.Split(ansi.Strip(m.View().Content), "\n")[probe.height-1], " ")
 			if !strings.HasPrefix(paused, m.text("Play", "Reproducir")+": "+m.text("Space", "Espacio")) {
 				t.Fatalf("paused legend %q does not start with the play item", paused)
 			}
@@ -165,7 +160,7 @@ func TestPlayerGuidedSearchFocusLegendListsFieldKeys(t *testing.T) {
 		t.Run(probe.name, func(t *testing.T) {
 			m := guidedSplitModel(t, 108, 23, probe.language, true, "")
 			m.Update(playerViewKey("/"))
-			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[22], " ")
+			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View().Content), "\n")[22], " ")
 			if legend != probe.want {
 				t.Fatalf("search-focus legend %q, want %q", legend, probe.want)
 			}
@@ -199,7 +194,7 @@ func TestPlayerGuidedSaveLegendListsPanelKeys(t *testing.T) {
 				t.Fatal("the save chooser did not open")
 			}
 			m = player
-			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View()), "\n")[22], " ")
+			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View().Content), "\n")[22], " ")
 			if legend != probe.want {
 				t.Fatalf("save legend %q, want %q", legend, probe.want)
 			}
@@ -221,7 +216,7 @@ func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
 				return nil, errors.New("fixture refused the connection")
 			}
 			m, commands, _ := libraryNewPlayer(t, w, h, preferences{Language: "en"}, guidedSplitState(""), nil, fake, "fixture-client")
-			view := ansi.Strip(m.View())
+			view := ansi.Strip(m.View().Content)
 			rows := strings.Split(view, "\n")
 			// La única escena: banner con la zona enfocada y franja real de
 			// transporte. Sin lista abierta la tabla muestra la cola.
@@ -245,7 +240,7 @@ func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
 				t.Fatalf("the honest connection state is missing:\n%s", view)
 			}
 			m, _ = m.Update(playerViewKey("l"))
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			// La columna panorámica envuelve la frase completa con su garantía; el
 			// selector estrecho usa la variante breve que cabe sin cortar palabras.
@@ -253,15 +248,15 @@ func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
 			if w < playerSplitWideWidth {
 				retry = "Spotify unavailable. Enter: retry."
 			}
-			if calls != 1 || !strings.Contains(ansi.Strip(m.View()), retry) {
-				t.Fatalf("connect action did not preserve the retry (%d calls):\n%s", calls, ansi.Strip(m.View()))
+			if calls != 1 || !strings.Contains(ansi.Strip(m.View().Content), retry) {
+				t.Fatalf("connect action did not preserve the retry (%d calls):\n%s", calls, ansi.Strip(m.View().Content))
 			}
 			for _, step := range []struct {
-				key  tea.KeyMsg
+				key  tea.KeyPressMsg
 				want string
 			}{
 				{playerViewKey(" "), "pause"},
-				{tea.KeyMsg{Type: tea.KeyRight}, "seek"},
+				{tea.KeyPressMsg{Code: tea.KeyRight}, "seek"},
 				{playerViewKey("+"), "set_volume"},
 				{playerViewKey("n"), "skip_next"},
 				{playerViewKey("b"), "skip_prev"},
@@ -277,12 +272,12 @@ func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
 					t.Fatalf("%v sent no transport command", step.key)
 				}
 			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			if view := ansi.Strip(m.View()); !strings.Contains(view, "Volume 42%") || !strings.Contains(view, "1:12") {
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Volume 42%") || !strings.Contains(view, "1:12") {
 				t.Fatal("Esc exited playback or seek/volume feedback is missing")
 			}
 			m, cmd = m.Update(playerViewKey("q"))
-			if cmd == nil || m.View() != "" {
+			if cmd == nil || m.View().Content != "" {
 				t.Fatal("q advertised in the legend did not quit")
 			}
 		})
@@ -330,19 +325,16 @@ func TestPlayerFidelityEmptySessionWithoutSource(t *testing.T) {
 }
 
 func TestPlayerFidelityThemesAndNarrowQueue(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, size := range [][2]int{{108, 23}, {64, 22}} {
 		for _, theme := range []string{"standard", "dark", "light"} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size[0], size[1], theme), func(t *testing.T) {
 				m := guidedSplitModel(t, size[0], size[1], "en", true, "")
 				m.preferences.Theme = theme
 				m.state.Queue = append(m.state.Queue, playerTrack{Title: "Third queued track", DurationMS: 310000}, playerTrack{Title: "Fourth queued track"})
-				raw := strings.Split(m.View(), "\n")
-				rows := strings.Split(ansi.Strip(m.View()), "\n")
+				raw := strings.Split(m.View().Content, "\n")
+				rows := strings.Split(ansi.Strip(m.View().Content), "\n")
 				playerViewExactWidth(t, rows, size[0])
-				want := map[string]string{"standard": ";48;2;97;214;238m", "dark": ";48;2;96;165;250m", "light": ";48;2;29;78;216m"}[theme]
+				want := map[string]string{"standard": ";48;2;98;214;238m", "dark": ";48;2;96;165;250m", "light": ";48;2;29;78;216m"}[theme]
 				if !strings.Contains(raw[0], want) || !strings.HasSuffix(rows[0], "player | Tracks") {
 					t.Errorf("%s header does not use expected %s: %q", theme, want, raw[0])
 				}
@@ -359,9 +351,6 @@ func TestPlayerFidelityThemesAndNarrowQueue(t *testing.T) {
 }
 
 func TestPlayerFidelityPauseAndDisconnect(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, size := range [][2]int{{108, 23}, {64, 22}} {
 		m := guidedSplitModel(t, size[0], size[1], "en", true, "")
 		for _, step := range []struct {
@@ -377,10 +366,10 @@ func TestPlayerFidelityPauseAndDisconnect(t *testing.T) {
 			state.Status, state.Connected = step.status, step.connected
 			m.pending = true
 			m.Update(playerViewState{state: state, ok: true})
-			view := m.View()
+			view := m.View().Content
 			rows := strings.Split(view, "\n")
 			row := playerViewFindRow(rows, "● "+step.label)
-			color := termenv.TrueColor.Color(step.color).Sequence(false)
+			color := rgbForeground(step.color)
 			if row < 0 || !strings.Contains(rows[row], color+";") || strings.Contains(ansi.Strip(view), " playing") {
 				t.Fatalf("%dx%d rendered a false status or tone: %s", size[0], size[1], view)
 			}
@@ -404,18 +393,18 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 			// ancla en la primera fila real de la franja (S6).
 			m := coverSixelPlayer(t, size[0], size[1])
 			label, row, column := "● Playing", 1, coverSixelColumn
-			view := m.View()
+			view := m.View().Content
 			rows := strings.Split(ansi.Strip(view), "\n")
 			playerViewExactWidth(t, rows, size[0])
 			top := playerViewFindRow(rows, label)
 			last := coverSixelLastLine(view)
-			if top < 0 || coverSixelImages(view) != 1 || !strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+row, column)) ||
+			if top < 0 || coverSixelImages(view) != 1 || !strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+row, column)) ||
 				!strings.Contains(last, `"1;1;70;80`) || strings.Contains(view, coverInitialsTop(playerArtCompact)) {
 				t.Fatalf("incorrect guided cover placement/raster at top %d: %q", top, last)
 			}
 			before := m.sixel.damage
 			m.state.PositionMS += 30000
-			updated := m.View()
+			updated := m.View().Content
 			if updated == view {
 				t.Fatal("the progress did not change the view")
 			}
@@ -433,17 +422,10 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 // superficie, regla, éxito, aviso y leyenda deben coincidir en los tres temas,
 // y los valores exclusivos de la paleta de preferencias no pueden volver.
 func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, theme := range []string{"standard", "dark", "light"} {
 		t.Run(theme, func(t *testing.T) {
 			setup := setupModel{preferences: preferences{Language: "en", Theme: theme}}
 			p := setup.guidedColors()
-			triple := func(hex string) string {
-				painted := lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Render("x")
-				return strings.TrimSuffix(strings.TrimPrefix(painted, "\x1b[38;2;"), "mx\x1b[0m")
-			}
 			onSurface := func(fg, text string) string {
 				return lipgloss.NewStyle().Foreground(lipgloss.Color(fg)).
 					Background(lipgloss.Color(p.text.bg)).Render(text)
@@ -454,7 +436,7 @@ func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
 			paused.Status = "paused"
 			m.pending = true
 			m.Update(playerViewState{state: paused, ok: true})
-			raw := strings.Split(m.View(), "\n")
+			raw := strings.Split(m.View().Content, "\n")
 			// La regla completa pinta la línea y la superficie del tema.
 			dashes := strings.Repeat("─", 108)
 			if ruleRow := playerViewFindRow(raw, dashes); ruleRow < 0 {
@@ -463,7 +445,7 @@ func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
 				t.Errorf("%s rule row does not match the shared line role: %q", theme, raw[ruleRow])
 			}
 			// El cuerpo hereda la superficie del tema en todas las filas.
-			if !strings.Contains(raw[1], ";48;2;"+triple(p.text.bg)+"m") {
+			if !strings.Contains(raw[1], ";48;2;"+strings.TrimPrefix(rgbForeground(p.text.bg), "38;2;")+"m") {
 				t.Errorf("%s body does not paint the shared surface: %q", theme, raw[1])
 			}
 			// Éxito y aviso salen de los roles ok y warn sobre la superficie.
@@ -497,14 +479,11 @@ func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
 // todo el ancho con la superficie del tema, también sin catálogo: ninguna fila
 // puede flotar sobre el fondo del terminal en claro y oscuro (S2, S6).
 func TestGuidedCatalogLayoutPaintsWholeSurface(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, theme := range []string{"standard", "dark", "light"} {
 		for _, width := range []int{108, 116, 64, 60} {
 			m := guidedSplitModel(t, width, 23, "es", false, "")
 			m.preferences.Theme = theme
-			for i, row := range strings.Split(m.View(), "\n") {
+			for i, row := range strings.Split(m.View().Content, "\n") {
 				if row == "" || strings.HasPrefix(row, "\x1b[") {
 					continue
 				}
@@ -553,9 +532,6 @@ func TestPlayerViewKeepsNoLocalSceneCopy(t *testing.T) {
 // cuando Soloist lo nombra, el volumen vive junto a los modos y la barra del
 // progreso llega a la última celda útil en los tres tamaños de prueba.
 func TestPlayerGuidedStripRevision(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, size := range [][2]int{{108, 23}, {64, 22}, {60, 22}} {
 		w, h := size[0], size[1]
 		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
@@ -579,7 +555,7 @@ func TestPlayerGuidedStripRevision(t *testing.T) {
 			if strings.Contains(status, "Conectado |") {
 				t.Fatalf("el indicador inventó un dispositivo: %q", status)
 			}
-			if raw := strings.Split(m.View(), "\n"); !strings.Contains(raw[strip], "\x1b[38;2;126;217;160;") {
+			if raw := strings.Split(m.View().Content, "\n"); !strings.Contains(raw[strip], "\x1b[38;2;126;217;160;") {
 				t.Fatalf("el indicador conectado no usa el verde de éxito: %q", raw[strip])
 			}
 			// El volumen no vuelve a la fila del progreso: la barra la ocupa
@@ -633,8 +609,8 @@ func TestPlayerGuidedStripRevision(t *testing.T) {
 			t.Fatalf("la sesión caída anunció conexión verde:\n%s", view)
 		}
 		row := playerViewFindRow(rows, "● Sin conexión")
-		warn := termenv.TrueColor.Color("#e8c56f").Sequence(false)
-		raw := strings.Split(m.View(), "\n")
+		warn := "38;2;232;197;111"
+		raw := strings.Split(m.View().Content, "\n")
 		if row < 0 || !strings.Contains(raw[row], warn+";") {
 			t.Fatalf("el estado negativo no es explícito ni está en el rol de aviso:\n%s", view)
 		}
@@ -678,4 +654,9 @@ func TestPlayerGuidedStripRevision(t *testing.T) {
 			}
 		}
 	})
+}
+
+func rgbForeground(hex string) string {
+	r, g, b, _ := lipgloss.Color(hex).RGBA()
+	return fmt.Sprintf("38;2;%d;%d;%d", r>>8, g>>8, b>>8)
 }

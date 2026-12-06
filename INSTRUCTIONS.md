@@ -28,7 +28,7 @@ go install ./cmd/pulso
 pulso
 ```
 
-Go 1.22 o posterior solo es necesario para compilar. El binario instalado no necesita Go. La reproducción la hace **Spotify Soloist**, que pulso descarga e instala en tu carpeta de usuario si falta; no requiere permisos de administrador ni modifica `PATH`.
+Go 1.26.0 o posterior solo es necesario para compilar. El binario instalado no necesita Go. La reproducción la hace **Spotify Soloist**, que pulso descarga e instala en tu carpeta de usuario si falta; no requiere permisos de administrador ni modifica `PATH`.
 
 La versión instalada con `go install` no se actualiza sola: repite el comando cuando el repositorio cambie.
 

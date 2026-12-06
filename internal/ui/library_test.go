@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
@@ -214,7 +214,7 @@ func libraryFocusSidebar(t *testing.T, m tea.Model) tea.Model {
 // libraryOpenFirst moves focus to the sidebar and opens the selected playlist.
 func libraryOpenFirst(t *testing.T, m tea.Model) (tea.Model, tea.Cmd) {
 	t.Helper()
-	return libraryFocusSidebar(t, m).Update(tea.KeyMsg{Type: tea.KeyEnter})
+	return libraryFocusSidebar(t, m).Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
 func TestLibraryStartupLoadsPlaylists(t *testing.T) {
@@ -223,7 +223,7 @@ func TestLibraryStartupLoadsPlaylists(t *testing.T) {
 	if playlists, _, _ := source.requests(); len(playlists) != 1 || playlists[0] != 0 {
 		t.Fatalf("startup requested %v, want one first playlist page", playlists)
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	for _, want := range []string{"LIBRARY", "> Rock Chileno", "ana", "Jazz", "beto"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q in the sidebar:\n%s", want, view)
@@ -372,7 +372,7 @@ func TestLibrarySidebarDropsOwnerWhenNarrow(t *testing.T) {
 		return []libraryPlaylist{{Name: "Rock Chileno Clasico", Owner: "owner", URI: "spotify:playlist:rock", Total: 1}}, 1, false, nil
 	}}
 	m, _, _ := libraryNewPlayer(t, 100, 30, preferences{}, playerState{Connected: true}, source, nil, "")
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "Rock Chileno Clasico") {
 		t.Fatalf("missing the playlist name:\n%s", view)
 	}
@@ -394,7 +394,7 @@ func TestLibraryPlaylistSelectionLoadsTracks(t *testing.T) {
 	if _, tracks, uris := source.requests(); len(tracks) != 1 || tracks[0] != 0 || uris[0] != "spotify:playlist:rock" {
 		t.Fatalf("track request = %v %v, want the first page of rock", tracks, uris)
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	// La escena guiada nombra la tabla y sus pistas sin encabezado de columnas.
 	for _, want := range []string{"Rock Chileno · 42 canciones", "PISTAS · ", "›  1", "Tren al Sur", "5:36", "6:21", "3:56"} {
 		if !strings.Contains(view, want) {
@@ -443,14 +443,14 @@ func TestLibraryRestrictedPlaylist(t *testing.T) {
 			m, out, _ := libraryNewPlayer(t, 120, 40, tt.p, playerState{Connected: true, SessionID: 11}, source, nil, "")
 			m, cmd := libraryOpenFirst(t, m)
 			m = librarySettle(t, m, cmd)
-			view := ansi.Strip(m.View())
+			view := ansi.Strip(m.View().Content)
 			for _, want := range tt.want {
 				if !strings.Contains(view, want) {
 					t.Fatalf("missing %q for a restricted playlist:\n%s", want, view)
 				}
 			}
 			// La lista restringida se reproduce con Enter, la única tecla que queda.
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			select {
 			case got := <-out:
 				if want := (playerCommand{Name: "play", URI: "spotify:playlist:rock", SessionID: 11}); got != want {
@@ -471,9 +471,9 @@ func TestLibraryPlaysPlaylistAndTrackForSession(t *testing.T) {
 
 	// Enter en la biblioteca abre la lista seleccionada.
 	m = libraryFocusSidebar(t, m)
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "Tren al Sur") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Tren al Sur") {
 		t.Fatalf("Enter on the sidebar did not open the playlist:\n%s", view)
 	}
 	if len(out) != 0 {
@@ -482,7 +482,7 @@ func TestLibraryPlaysPlaylistAndTrackForSession(t *testing.T) {
 
 	// Enter on a row plays the open playlist: the context keeps `n` inside it.
 	m, _ = m.Update(playerViewKey("j"))
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	select {
 	case got := <-out:
 		if want := (playerCommand{Name: "play", URI: "spotify:playlist:rock", SessionID: 21}); got != want {
@@ -532,7 +532,7 @@ func TestE3ShuffleIsScopedByZoneOnly(t *testing.T) {
 	check("p")
 	// Con la lista abierta y el foco en la tabla, `s` vuelve a la reproducción:
 	// la lista abierta no le da un tercer significado a la tecla.
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	check("s", playerCommand{Name: "set_shuffle", Shuffle: true}, playerCommand{Name: "get_state"})
 	// La misma tecla en la biblioteca sigue mezclando la lista abierta.
@@ -560,9 +560,9 @@ func TestLibrarySendsNothingWhenDisconnected(t *testing.T) {
 	if len(out) != 0 {
 		t.Fatal("s sent a command while disconnected")
 	}
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(out) != 0 {
 		t.Fatal("Enter sent a track command while disconnected")
 	}
@@ -589,7 +589,7 @@ func TestLibraryAuthorizeOnDemand(t *testing.T) {
 	playerViewText(t, m, "No Spotify. Enter: connect")
 
 	m = libraryFocusSidebar(t, m)
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on the sidebar did not request authorization")
 	}
@@ -603,7 +603,7 @@ func TestLibraryAuthorizeOnDemand(t *testing.T) {
 		t.Fatal("authorization was not requested")
 	}
 	m, cmd = m.Update(msg)
-	notice := ansi.Strip(m.View())
+	notice := ansi.Strip(m.View().Content)
 	if !strings.Contains(notice, "https://accounts.spotify.co") {
 		t.Fatalf("the authorization URL is not shown:\n%s", notice)
 	}
@@ -611,8 +611,8 @@ func TestLibraryAuthorizeOnDemand(t *testing.T) {
 		t.Fatalf("the authorization URL was not trimmed to width:\n%s", notice)
 	}
 	m = librarySettle(t, m, cmd)
-	if !strings.Contains(ansi.Strip(m.View()), "Rock Chileno") {
-		t.Fatalf("an authorized library did not load:\n%s", m.View())
+	if !strings.Contains(ansi.Strip(m.View().Content), "Rock Chileno") {
+		t.Fatalf("an authorized library did not load:\n%s", m.View().Content)
 	}
 }
 
@@ -636,7 +636,7 @@ func TestLibraryMissingClientIDNotice(t *testing.T) {
 			// No remembered Client ID means the wizard never ran on this profile.
 			player.library.clientID = ""
 			m = libraryFocusSidebar(t, m)
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd != nil {
 				t.Fatal("authorization started without a Client ID")
 			}
@@ -673,7 +673,7 @@ func TestLibraryCompactCallToActionNeverMidword(t *testing.T) {
 			}
 			m, _, _ := libraryNewPlayer(t, probe.width, probe.height, preferences{Language: probe.language}, guidedSplitState(""), nil, authorize, "fixture-client")
 			m = libraryFocusSidebar(t, m)
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			rows := playerViewRows(t, m, probe.width, probe.height)
 			row := playerViewFindRow(rows, probe.want)
@@ -696,16 +696,16 @@ func TestLibraryAuthorizeFailureKeepsPlayback(t *testing.T) {
 	}
 	m, out, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true, Status: "paused", Volume: 40}, nil, authorize, "fixture-client")
 	m = libraryFocusSidebar(t, m)
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "Spotify unavailable") {
 		t.Fatalf("missing a safe message after a failed authorization:\n%s", view)
 	}
 	if strings.Contains(view, "offline fixture") {
 		t.Fatalf("raw failure text reached the view:\n%s", view)
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace})
 	select {
 	case got := <-out:
 		if got.Name != "play" {
@@ -731,7 +731,7 @@ func TestLibraryStaleGenerationDropped(t *testing.T) {
 	m = libraryFocusSidebar(t, m)
 	m, _ = m.Update(playerViewKey("j"))
 	var fresh tea.Cmd
-	m, fresh = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, fresh = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m, _ = m.Update(playerViewRun(t, fresh))
 	playerViewText(t, m, "Take Five")
 
@@ -765,7 +765,7 @@ func TestLibraryFetchCancelsWithTheModel(t *testing.T) {
 		t.Fatal("a canceled fetch did not return")
 	}
 	m, _ = m.Update(msg)
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Tren al Sur") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Tren al Sur") {
 		t.Fatalf("a canceled fetch reached the table:\n%s", view)
 	}
 }
@@ -808,7 +808,7 @@ func TestLibraryStatesAreNeverBlank(t *testing.T) {
 					m = librarySettle(t, m, cmd)
 				}
 			}
-			if view := ansi.Strip(m.View()); !strings.Contains(view, tt.want) {
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, tt.want) {
 				t.Fatalf("missing %q:\n%s", tt.want, view)
 			}
 		})
@@ -844,7 +844,7 @@ func TestLibraryUsesTheAuthorizedCatalog(t *testing.T) {
 	m, cmd := libraryOpenFirst(t, m)
 	m = librarySettle(t, m, cmd)
 	playerViewText(t, m, "Rock · 1 tracks", "Tren al Sur", "5:36")
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	select {
 	case got := <-out:
 		if want := (playerCommand{Name: "play", URI: "spotify:playlist:rock", SessionID: 31}); got != want {

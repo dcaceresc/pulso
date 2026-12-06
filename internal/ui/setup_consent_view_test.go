@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // consentModel entra al detalle del diagnóstico con un ejecutor falso que
@@ -64,7 +64,7 @@ func TestSetupApplyPreviewGatesIncompleteScreens(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model, applied := consentModel(t, tc.language)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
-			view := model.View()
+			view := model.View().Content
 			expectSetupBounds(t, view, tc.width, tc.height)
 			expectSetupText(t, setupFlat(view), tc.notice)
 			expectSetupText(t, view, tc.back, tc.exit)
@@ -83,8 +83,8 @@ func TestSetupApplyPreviewGatesIncompleteScreens(t *testing.T) {
 			if scheduled || len(*applied) != 0 {
 				t.Fatalf("a scheduled %d commands without a complete preview", len(*applied))
 			}
-			if strings.Contains(model.View(), "a: confirm") {
-				t.Fatalf("confirmation armed without a complete preview:\n%s", model.View())
+			if strings.Contains(model.View().Content, "a: confirm") {
+				t.Fatalf("confirmation armed without a complete preview:\n%s", model.View().Content)
 			}
 			model, scheduled = pressApply(model, "A", "A")
 			if scheduled || len(*applied) != 0 {
@@ -99,7 +99,7 @@ func TestSetupApplyPreviewGatesIncompleteScreens(t *testing.T) {
 // entero se ve y `a` sigue exigiendo dos pulsaciones antes de ejecutar.
 func TestSetupApplyPreviewKeepsTwoStepAtFullSize(t *testing.T) {
 	model, applied := consentModel(t, "en")
-	view := model.View()
+	view := model.View().Content
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "CAUSE", "COMMANDS",
 		"$ sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp",
@@ -109,7 +109,7 @@ func TestSetupApplyPreviewKeepsTwoStepAtFullSize(t *testing.T) {
 	if scheduled || len(*applied) != 0 {
 		t.Fatalf("first a executed %d commands", len(*applied))
 	}
-	view = model.View()
+	view = model.View().Content
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "a: confirm · any other key cancels", "CAUSE", "COMMANDS",
 		"$ sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp")
@@ -137,10 +137,10 @@ func TestSetupApplyPreviewKeepsTwoStepAtFullSize(t *testing.T) {
 func TestSetupApplyConfirmationInvalidatedByResize(t *testing.T) {
 	model, applied := consentModel(t, "en")
 	model, _ = model.Update(setupRunes("a"))
-	expectSetupText(t, model.View(), "a: confirm · any other key cancels")
+	expectSetupText(t, model.View().Content, "a: confirm · any other key cancels")
 
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
-	view := model.View()
+	view := model.View().Content
 	expectSetupBounds(t, view, 80, 12)
 	expectSetupText(t, setupFlat(view), "Enlarge the window to review and apply the rules.")
 	for _, banned := range []string{"a: apply rules", "a: confirm"} {
@@ -154,12 +154,12 @@ func TestSetupApplyConfirmationInvalidatedByResize(t *testing.T) {
 	}
 
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	expectSetupText(t, model.View(), "a: apply rules", "CAUSE", "COMMANDS")
+	expectSetupText(t, model.View().Content, "a: apply rules", "CAUSE", "COMMANDS")
 	model, scheduled = pressApply(model, "a")
 	if scheduled || len(*applied) != 0 {
 		t.Fatalf("a after resizing back executed without confirmation: %d", len(*applied))
 	}
-	expectSetupText(t, model.View(), "a: confirm · any other key cancels")
+	expectSetupText(t, model.View().Content, "a: confirm · any other key cancels")
 	model, scheduled = pressApply(model, "a")
 	if !scheduled || len(*applied) != 1 {
 		t.Fatalf("second a after resizing back scheduled=%v executed=%d", scheduled, len(*applied))

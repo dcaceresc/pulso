@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/dcaceresc/pulso/internal/config"
 	"github.com/dcaceresc/pulso/internal/firewall"
@@ -178,6 +178,7 @@ type setupModel struct {
 	applying         bool
 	applyQueue       [][]string
 	applyFailed      [][]string
+	lightBackground  bool
 	preferences      preferences
 	spotify          setupSpotifyState
 	spotifyURL       string
@@ -306,11 +307,11 @@ func (m *setupModel) pairingLevelWord(level pairingLevel) string {
 func (m *setupModel) pairingLevelStyle(level pairingLevel) lipgloss.Style {
 	switch level {
 	case pairingBlocked:
-		return lipgloss.NewStyle().Foreground(m.preferences.Palette().Error)
+		return lipgloss.NewStyle().Foreground(m.preferences.Palette(!m.lightBackground).Error)
 	case pairingReview:
-		return lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "3", Dark: "11"})
+		return lipgloss.NewStyle().Foreground(lipgloss.LightDark(!m.lightBackground)(lipgloss.Color("3"), lipgloss.Color("11")))
 	default:
-		return lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "2", Dark: "10"})
+		return lipgloss.NewStyle().Foreground(lipgloss.LightDark(!m.lightBackground)(lipgloss.Color("2"), lipgloss.Color("10")))
 	}
 }
 
@@ -422,15 +423,19 @@ func (m *setupModel) nextApply() tea.Cmd {
 func (m *setupModel) openPlayer() (tea.Model, tea.Cmd) {
 	m.cancelPairing()
 	m.progress, m.phase = SetupReady, setupDone
-	if m.service.PlayerWithPreferences != nil {
-		player := m.service.PlayerWithPreferences(m.width, m.height, m.preferences, m.spotifyAPI)
-		return player, player.Init()
+	var player tea.Model
+	switch {
+	case m.service.PlayerWithPreferences != nil:
+		player = m.service.PlayerWithPreferences(m.width, m.height, m.preferences, m.spotifyAPI)
+	case m.service.Player != nil:
+		player = m.service.Player(m.width, m.height)
+	default:
+		return m, nil
 	}
-	if m.service.Player != nil {
-		player := m.service.Player(m.width, m.height)
-		return player, player.Init()
+	if model, ok := player.(*playerModel); ok {
+		model.lightBackground = m.lightBackground
 	}
-	return m, nil
+	return player, player.Init()
 }
 
 // afterSoloist offers the Spotify catalog sign-in once Soloist is ready. A
@@ -545,6 +550,10 @@ func (m *setupModel) clearKey() {
 
 func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.EnvMsg:
+		return m, tea.RequestBackgroundColor
+	case tea.BackgroundColorMsg:
+		m.lightBackground = !msg.IsDark()
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		// Un tamaño que oculta parte del aviso invalida la confirmación
@@ -706,7 +715,12 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.spotify = setupSpotifyFailed
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if m.phase == setupPairingDetail && !m.applying {
+			m.confirm = false
+		}
+		m.editSetupField(msg.Content)
+	case tea.KeyPressMsg:
 		// Las teclas ignoradas y los cambios de preferencias no descubren etapas
 		// mientras continúa el arranque automático.
 		if !entryPhase(m.phase) {
@@ -716,8 +730,8 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// El catálogo ya no se omite con ninguna tecla (S5): F4 y las letras
 			// no dejan el paso. `e` solo es atajo fuera de la entrada: los
 			// caracteres escritos o pegados en el Client ID nunca se interceptan.
-			if m.spotify != setupSpotifyClientID && msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 {
-				switch msg.Runes[0] {
+			if m.spotify != setupSpotifyClientID && len(msg.Text) == 1 {
+				switch msg.Text[0] {
 				case 'e', 'E':
 					m.cancelSpotify()
 					m.spotify, m.clientIssue, m.spotifyURL = setupSpotifyClientID, false, ""
@@ -732,20 +746,43 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
-	switch msg.Type {
-	case tea.KeyF2:
+func (m *setupModel) editSetupField(text string) {
+	if text == "" {
+		return
+	}
+	switch {
+	case m.phase == setupSpotify && m.spotify == setupSpotifyClientID:
+		m.clientID = appendSetupText(m.clientID, text)
+		m.clientIssue = false
+	case m.phase == setupEnterKey || m.phase == setupStartFailed:
+		m.key = appendSetupText(m.key, text)
+		m.keyIssue = false
+	}
+}
+
+func appendSetupText(field []rune, text string) []rune {
+	for _, r := range text {
+		if unicode.IsPrint(r) && !unicode.IsSpace(r) {
+			field = append(field, r)
+		}
+	}
+	return field
+}
+
+func (m *setupModel) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	switch msg.Keystroke() {
+	case "f2":
 		// Cambiar idioma o tema es "cualquier otra tecla": la confirmación
 		// pendiente deja de valer, igual que en el resto del detalle.
 		m.confirm = false
 		m.changePreferences(true)
 		return nil
-	case tea.KeyF3:
+	case "f3":
 		m.confirm = false
 		m.changePreferences(false)
 		return nil
 	}
-	if msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC {
+	if msg.Keystroke() == "esc" || msg.Keystroke() == "ctrl+c" {
 		m.clearKey()
 		m.startedKey = ""
 		m.cancelPairing()
@@ -755,24 +792,19 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 
 	switch m.phase {
 	case setupCheckFailed:
-		if msg.Type == tea.KeyEnter {
+		if msg.Keystroke() == "enter" {
 			return m.recheck()
 		}
 	case setupSpotify:
 		if m.spotify == setupSpotifyClientID {
-			switch msg.Type {
-			case tea.KeyRunes:
-				for _, r := range msg.Runes {
-					if unicode.IsPrint(r) && !unicode.IsSpace(r) {
-						m.clientID = append(m.clientID, r)
-					}
-				}
-				m.clientIssue = false
-			case tea.KeyBackspace:
+			switch msg.Keystroke() {
+			default:
+				m.editSetupField(msg.Text)
+			case "backspace":
 				if n := len(m.clientID); n != 0 {
 					m.clientID = m.clientID[:n-1]
 				}
-			case tea.KeyEnter:
+			case "enter":
 				typed := strings.TrimSpace(string(m.clientID))
 				if typed == "" {
 					// Reuse a stored ID only on an explicit Enter, never silently.
@@ -793,22 +825,20 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 		// Enter solo reintenta un intento que ya terminó: durante la espera
 		// abriría una segunda autorización y liberaría el puerto del intento
 		// en curso.
-		if msg.Type == tea.KeyEnter && m.spotify == setupSpotifyFailed {
+		if msg.Keystroke() == "enter" && m.spotify == setupSpotifyFailed {
 			return m.startSpotify()
 		}
 	case setupPairing, setupPairingStopped:
-		if msg.Type == tea.KeyEnter {
+		if msg.Keystroke() == "enter" {
 			m.cancelPairing()
 			m.phase = setupPairingChecking
 			return m.Init()
 		}
-		if msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 &&
-			(msg.Runes[0] == 'b' || msg.Runes[0] == 'B') {
+		if msg.Text == "b" || msg.Text == "B" {
 			m.backToKey()
 			return nil
 		}
-		if msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 &&
-			(msg.Runes[0] == 'd' || msg.Runes[0] == 'D') && m.diagnosisOpenable() {
+		if (msg.Text == "d" || msg.Text == "D") && m.diagnosisOpenable() {
 			m.openDiagnosis()
 			return nil
 		}
@@ -817,7 +847,7 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 			// Mientras un comando ocupa la terminal, las teclas no encolan otro.
 			return nil
 		}
-		if msg.Type == tea.KeyEnter {
+		if msg.Keystroke() == "enter" {
 			m.confirm = false
 			m.phase = m.pairingReturn
 			if m.phase != setupPairing && m.phase != setupPairingStopped {
@@ -825,8 +855,7 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 			}
 			return m.beginPairingDiagnosis()
 		}
-		apply := msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 &&
-			(msg.Runes[0] == 'a' || msg.Runes[0] == 'A')
+		apply := (msg.Text == "a" || msg.Text == "A")
 		// Sin el aviso completo a la vista no hay confirmación posible: `a` no
 		// arma ni ejecuta nada y cualquier otra tecla cancela (S2).
 		if !apply || !m.applyPreviewVisible() {
@@ -841,18 +870,17 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 		return m.beginApply()
 	case setupConfirmInstall:
 		// La oferta conserva Enter y Y. Pegar o pulsar otras teclas no descarga.
-		if msg.Type == tea.KeyEnter {
+		if msg.Keystroke() == "enter" {
 			return m.beginInstall()
 		}
-		if msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 &&
-			(msg.Runes[0] == 'y' || msg.Runes[0] == 'Y') {
+		if msg.Text == "y" || msg.Text == "Y" {
 			return m.beginInstall()
 		}
 	case setupInstallFailed:
 		// Tras un fallo la descarga no se repite con Enter ni con Y: la
 		// recuperación es explícita, r para reintentar y c para comprobar.
-		if msg.Type == tea.KeyRunes && !msg.Paste && len(msg.Runes) == 1 {
-			switch msg.Runes[0] {
+		if len(msg.Text) == 1 {
+			switch msg.Text[0] {
 			case 'r', 'R':
 				return m.beginInstall()
 			case 'c', 'C':
@@ -860,20 +888,15 @@ func (m *setupModel) handleKey(msg tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case setupEnterKey, setupStartFailed:
-		switch msg.Type {
-		case tea.KeyRunes:
-			for _, r := range msg.Runes {
-				if unicode.IsPrint(r) && !unicode.IsSpace(r) {
-					m.key = append(m.key, r)
-				}
-			}
-			m.keyIssue = false
-		case tea.KeyBackspace:
+		switch msg.Keystroke() {
+		default:
+			m.editSetupField(msg.Text)
+		case "backspace":
 			if n := len(m.key); n != 0 {
 				m.key[n-1] = 0
 				m.key = m.key[:n-1]
 			}
-		case tea.KeyEnter:
+		case "enter":
 			if len(m.key) == 0 {
 				return nil
 			}
@@ -1059,7 +1082,7 @@ var (
 
 // setupBannerRow pinta el encabezado con el acento del tema y lo recorta al ancho.
 func (m *setupModel) setupBannerRow(title string, width int) string {
-	palette := m.preferences.Palette()
+	palette := m.preferences.Palette(!m.lightBackground)
 	banner := lipgloss.NewStyle().Bold(true).Foreground(palette.AccentText).Background(palette.Accent)
 	return banner.Width(width).Render(playerFit(title, width))
 }
@@ -1311,7 +1334,13 @@ func setupActionRows(label, action string, width int) []string {
 	return rows
 }
 
-func (m *setupModel) View() string {
+func (m *setupModel) View() tea.View {
+	view := tea.NewView(m.viewText())
+	view.AltScreen = true
+	return view
+}
+
+func (m *setupModel) viewText() string {
 	if m.phase == setupQuit || m.width < 1 || m.height < 1 {
 		return ""
 	}

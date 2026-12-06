@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -88,7 +88,7 @@ func TestSetupAssistantKeyStepOneColumn(t *testing.T) {
 			model, _ = model.Update(setupRunes("spak_1"))
 			for _, size := range []struct{ width, height int }{{80, 24}, {40, 16}, {30, 10}} {
 				model, _ = model.Update(tea.WindowSizeMsg{Width: size.width, Height: size.height})
-				view := model.View()
+				view := plainSetupView(model)
 				expectSetupBounds(t, view, size.width, size.height)
 				if !utf8.ValidString(view) {
 					t.Fatalf("render split a UTF-8 character at %dx%d:\n%s", size.width, size.height, view)
@@ -136,11 +136,11 @@ func TestSetupAssistantKeyErrorSitsAboveTheField(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := assistantKeyModel(t, tc.language)
 			model, _ = model.Update(setupRunes("legacy"))
-			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd != nil {
 				t.Fatal("an invalid key must not start Soloist")
 			}
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, view, tc.keyIssue)
 			if got, field := assistantLineIndex(t, view, tc.keyIssue), assistantLineIndex(t, view, tc.prompt); got != field-1 {
@@ -159,10 +159,10 @@ func TestSetupAssistantStartFailureKeepsFieldAndExit(t *testing.T) {
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, _ = model.Update(setupRunes("spak_fixture"))
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model, _ = runSetupCmd(t, model, cmd)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 40, 12)
 	expectSetupText(t, setupFlat(view), "Soloist key", "Retry needed", "Could not start Soloist. Enter your key to retry.")
 	expectSetupText(t, view, "Key:", "Enter: start", "Quit: Esc")
@@ -186,7 +186,7 @@ func TestSetupAssistantPairingShowsDiscoveredDeviceBeforeSteps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := assistantPairing(t, tc.language, assistantPairingService(nil), "pulso-laptop")
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, view, tc.heading, tc.status, tc.device, ": Esc")
 			expectSetupText(t, setupFlat(view), tc.step)
@@ -211,7 +211,7 @@ func TestSetupAssistantPairingUnknownDeviceIsTruthful(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := assistantPairing(t, tc.language, assistantPairingService(nil), "")
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, view, tc.fallback)
 			expectSetupText(t, setupFlat(view), tc.step)
@@ -239,7 +239,7 @@ func TestSetupAssistantCompactPairingKeepsDeviceAndExit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := assistantPairing(t, tc.language, assistantPairingService(nil), "pulso-laptop")
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 10})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 30, 10)
 			if !utf8.ValidString(view) {
 				t.Fatalf("compact render split a character:\n%s", view)
@@ -268,7 +268,7 @@ func TestSetupAssistantDiagnosisShowsCauseCommandsAndConfirmation(t *testing.T) 
 				func([]string) tea.Cmd { return nil }), preferences{Language: tc.language}, nil)
 			model = completeSetup(t, model, model.Init())
 			model, _ = model.Update(setupRunes("d"))
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, view, tc.heading, tc.cause, tc.causeLine, tc.commands, tc.apply, ": Esc")
 			expectSetupAction(t, view, tc.back, "Enter")
@@ -296,7 +296,7 @@ func TestSetupAssistantDiagnosisCompactKeepsCauseAndConfirmation(t *testing.T) {
 	model = completeSetup(t, model, model.Init())
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
 	model, _ = model.Update(setupRunes("d"))
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 40, 16)
 	if !utf8.ValidString(view) {
 		t.Fatalf("compact render split a character:\n%s", view)
@@ -322,7 +322,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 	t.Run("key", func(t *testing.T) {
 		model := assistantKeyModel(t, "en")
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-		view := model.View()
+		view := plainSetupView(model)
 		expectSetupBounds(t, view, 100, 30)
 		expectSetupText(t, view, "Soloist key", "Waiting for key", "Key:", "REQUIRED", "│")
 		assistantNoChecklist(t, view)
@@ -336,7 +336,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 			func([]string) tea.Cmd { return nil }))
 		model = completeSetup(t, model, model.Init())
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-		view := model.View()
+		view := plainSetupView(model)
 		expectSetupBounds(t, view, 100, 30)
 		expectSetupText(t, view, "Pair with Spotify", "Waiting for pairing", "d: diagnostics", "REQUIRED", "│")
 		assistantNoChecklist(t, view)
@@ -358,10 +358,10 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 			},
 		})
 		model, _ = runSetupCmd(t, model, model.Init())
-		model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		model, _ = runSetupCmd(t, model, cmd)
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-		view := model.View()
+		view := plainSetupView(model)
 		expectSetupBounds(t, view, 100, 30)
 		expectSetupText(t, view, "Pair with Spotify", "Soloist stopped. Start it again, then press Enter to recheck.", "REQUIRED", "│")
 		expectSetupAction(t, view, "Check again", "Enter")
@@ -377,7 +377,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 		model = completeSetup(t, model, model.Init())
 		model, _ = model.Update(setupRunes("d"))
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-		view := model.View()
+		view := plainSetupView(model)
 		expectSetupBounds(t, view, 100, 30)
 		expectSetupText(t, view, "Pairing diagnosis", "CAUSE", "COMMANDS", "a: apply rules", "REQUIRED", "│")
 		assistantNoChecklist(t, view)
@@ -398,8 +398,8 @@ func TestSetupPairingRecheckShowsWorkingState(t *testing.T) {
 			model := NewSetupModelWithPreferences(t.Context(), assistantPairingService(nil), preferences{Language: tc.language}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-			model, _ = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			view := model.View()
+			model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, view, tc.orientation, tc.heading, tc.checking, tc.working, tc.quit)
 			if strings.Contains(view, "[ SETUP ]") {
@@ -434,7 +434,7 @@ func TestSetupCompactPairingKeepsExitDiagnosisAndDevice(t *testing.T) {
 				device:  "pulso-laptop",
 			})
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 25, Height: 8})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 25, 8)
 			if !utf8.ValidString(view) {
 				t.Fatalf("compact render split a character:\n%s", view)
@@ -452,7 +452,7 @@ func TestSetupCompactPairingKeepsExitDiagnosisAndDevice(t *testing.T) {
 // servicio ya lo normaliza; la vista no lo vuelve a plegar.
 func TestSetupAssistantPairingKeepsProvidedDeviceSpacing(t *testing.T) {
 	model := assistantPairing(t, "en", assistantPairingService(nil), "pulso-Team  Work\u202e")
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 80, 24)
 	if !strings.Contains(view, "│ pulso-Team  Work") {
 		t.Fatalf("provided device name lost its literal spaces:\n%s", view)

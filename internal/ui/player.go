@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/config"
@@ -331,6 +331,7 @@ type playerModel struct {
 	commands        chan<- playerCommand
 	state           playerState
 	width, height   int
+	lightBackground bool
 	preferences     preferences
 	save            func(preferences) error
 	saved           bool
@@ -530,12 +531,12 @@ func (m *playerModel) awaitState() tea.Cmd {
 func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := ""
 	if _, ok := m.coverSixelArt(); ok {
-		m.View()
+		m.viewText()
 		before = m.sixel.damage
 	}
 	model, cmd := m.update(msg)
 	if before != "" || m.sixel.active() {
-		m.View()
+		m.viewText()
 		if before != m.sixel.damage {
 			// Solo las filas completas cubiertas pueden borrar píxeles gráficos.
 			// El progreso situado debajo no invalida la carátula.
@@ -547,6 +548,10 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.EnvMsg:
+		return m, tea.RequestBackgroundColor
+	case tea.BackgroundColorMsg:
+		m.lightBackground = !msg.IsDark()
 	case tea.WindowSizeMsg:
 		// Cambiar de tamaño revalida la confirmación destructiva guiada: si el
 		// texto puede dejar de caber, la confirmación se cierra entera y Enter ya
@@ -653,17 +658,17 @@ func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, playerCommands(m.awaitState(), m.armTick(), m.coverRequest())
 	case playerTickMsg:
 		return m, m.tick()
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		// La ayuda se queda con toda tecla, salvo las de salir: `?` y `Esc` la
 		// cierran y las globales de salida siguen funcionando.
 		if m.help {
 			return m, m.handleHelpKey(msg)
 		}
-		if msg.Type == tea.KeyF2 {
+		if msg.Keystroke() == "f2" {
 			m.changePreferences(true)
 			return m, nil
 		}
-		if msg.Type == tea.KeyF3 {
+		if msg.Keystroke() == "f3" {
 			m.changePreferences(false)
 			return m, nil
 		}
@@ -681,14 +686,14 @@ func (m *playerModel) text(english, spanish string) string {
 // handleKey aplica el modelo de una tecla y una acción: primero lo global —
 // salir, ayuda, preferencias y transporte—, después las letras de zona y al
 // final las teclas de la zona enfocada.
-func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
-	switch key.Type {
-	case tea.KeyF2:
+func (m *playerModel) handleKey(key tea.KeyPressMsg) tea.Cmd {
+	switch key.String() {
+	case "f2":
 		return m.changePreferences(true)
-	case tea.KeyF3:
+	case "f3":
 		return m.changePreferences(false)
 	}
-	if key.Paste || key.Alt {
+	if key.Mod.Contains(tea.ModAlt) {
 		return nil
 	}
 	// Un campo de texto enfocado se queda con toda tecla imprimible: `q`, `s`,
@@ -697,7 +702,7 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 		return m.handleSearchKey(key)
 	}
 	// Ctrl+C sale siempre y `q` sale cuando ningún campo de texto tiene el foco.
-	if key.Type == tea.KeyCtrlC || key.String() == "q" {
+	if key.Keystroke() == "ctrl+c" || key.String() == "q" {
 		return m.quitApp()
 	}
 	// `?` es la única ayuda y la única referencia de teclas.
@@ -710,7 +715,7 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 	// Esc nunca sale: vuelve a la tabla o cancela lo enfocado.
-	if key.Type == tea.KeyEsc {
+	if key.Keystroke() == "esc" {
 		m.backToTable()
 		return nil
 	}
@@ -758,7 +763,10 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 	}
 	var command playerCommand
 	switch key.String() {
-	case " ":
+	case "space":
+		if key.Keystroke() != "space" {
+			return nil
+		}
 		command.Name = "play"
 		if playerPlaying(m.state.Status) {
 			command.Name = "pause"
@@ -788,12 +796,12 @@ func (m *playerModel) handleKey(key tea.KeyMsg) tea.Cmd {
 // reproductor no es una zona. `s` está acotada por zona: en la biblioteca mezcla
 // la lista seleccionada o abierta y en cualquier otra zona alterna el aleatorio
 // de la reproducción. Informa si la tecla pertenecía a esos enlaces.
-func (m *playerModel) handlePlayingKey(key tea.KeyMsg) bool {
+func (m *playerModel) handlePlayingKey(key tea.KeyPressMsg) bool {
 	var command playerCommand
 	switch {
-	case key.Type == tea.KeyLeft, key.Type == tea.KeyRight:
+	case key.Keystroke() == "left", key.Keystroke() == "right":
 		delta := int64(playerSeekStepMS)
-		if key.Type == tea.KeyLeft {
+		if key.Keystroke() == "left" {
 			delta = -delta
 		}
 		command = playerCommand{Name: "seek", PositionMS: playerSeekTarget(m.playhead(), delta, m.state.Track.DurationMS)}
@@ -952,15 +960,15 @@ func (m *playerModel) send(command playerCommand) bool {
 // handleSearchKey edita el buffer de búsqueda. Enter envía una consulta no
 // vacía y deja el campo por la tabla; Esc lo desenfoca y cierra los resultados
 // mostrados. Tab ya no mueve el foco: las zonas se alcanzan con su propia letra.
-func (m *playerModel) handleSearchKey(key tea.KeyMsg) tea.Cmd {
-	switch key.Type {
-	case tea.KeyEsc:
+func (m *playerModel) handleSearchKey(key tea.KeyPressMsg) tea.Cmd {
+	switch key.Keystroke() {
+	case "esc":
 		m.search.close()
 		m.focus = playerFocusTable
 		return nil
-	case tea.KeyEnter:
+	case "enter":
 		return m.submitSearch()
-	case tea.KeyCtrlC:
+	case "ctrl+c":
 		return m.quitApp()
 	}
 	m.query = catalogEdit(m.query, key)
@@ -979,20 +987,13 @@ func (m *playerModel) submitSearch() tea.Cmd {
 	return m.search.submit(query)
 }
 
-func (m *playerModel) moveSelection(key tea.KeyMsg) (bool, tea.Cmd) {
+func (m *playerModel) moveSelection(key tea.KeyPressMsg) (bool, tea.Cmd) {
 	delta := 0
-	switch key.Type {
-	case tea.KeyUp:
+	switch key.Keystroke() {
+	case "up", "k":
 		delta = -1
-	case tea.KeyDown:
+	case "down", "j":
 		delta = 1
-	case tea.KeyRunes:
-		switch string(key.Runes) {
-		case "k":
-			delta = -1
-		case "j":
-			delta = 1
-		}
 	}
 	if delta == 0 {
 		return false, nil
@@ -1015,14 +1016,11 @@ func (m *playerModel) moveSelection(key tea.KeyMsg) (bool, tea.Cmd) {
 
 // activateSelection interpreta Enter en la biblioteca y en la tabla, e informa
 // si la tecla pertenecía a esos paneles.
-func (m *playerModel) activateSelection(key tea.KeyMsg) (tea.Cmd, bool) {
-	if key.Paste {
-		return nil, false
-	}
+func (m *playerModel) activateSelection(key tea.KeyPressMsg) (tea.Cmd, bool) {
 	switch {
-	case key.Type == tea.KeyEnter && m.focus == playerFocusSidebar:
+	case key.Keystroke() == "enter" && m.focus == playerFocusSidebar:
 		return m.activatePlaylist(), true
-	case key.Type == tea.KeyEnter && m.focus == playerFocusTable && m.search.active:
+	case key.Keystroke() == "enter" && m.focus == playerFocusTable && m.search.active:
 		// The unauthorized row advertises Enter: connect, so Enter starts the
 		// same authorization the sidebar offers.
 		if m.library.source == nil {
@@ -1036,7 +1034,7 @@ func (m *playerModel) activateSelection(key tea.KeyMsg) (tea.Cmd, bool) {
 			m.playURI(track.URI)
 		}
 		return nil, true
-	case key.Type == tea.KeyEnter && m.focus == playerFocusTable && m.library.open():
+	case key.Keystroke() == "enter" && m.focus == playerFocusTable && m.library.open():
 		// La lista restringida se reproduce con el mismo Enter que abriría su
 		// contenido: no hay filas que reproducir y es la única acción que queda.
 		if m.library.notice == libraryNoticeUnavailable {
@@ -1111,30 +1109,23 @@ func (m *playerModel) saveAvailable() bool {
 
 // saveKey owns the panel's keys while it is open. Ctrl+C still falls through so
 // the workspace can always quit.
-func (m *playerModel) saveKey(key tea.KeyMsg) (tea.Cmd, bool) {
-	if m.saveTo.phase == saveIdle || key.Type == tea.KeyCtrlC {
+func (m *playerModel) saveKey(key tea.KeyPressMsg) (tea.Cmd, bool) {
+	if m.saveTo.phase == saveIdle || key.Keystroke() == "ctrl+c" {
 		return nil, false
 	}
-	switch key.Type {
-	case tea.KeyEsc:
+	switch key.Keystroke() {
+	case "esc":
 		m.closeSave()
 		return nil, true
-	case tea.KeyEnter:
+	case "enter":
 		return m.confirmSave(), true
 	}
 	delta := 0
-	switch key.Type {
-	case tea.KeyUp:
+	switch key.Keystroke() {
+	case "up", "k":
 		delta = -1
-	case tea.KeyDown:
+	case "down", "j":
 		delta = 1
-	case tea.KeyRunes:
-		switch string(key.Runes) {
-		case "k":
-			delta = -1
-		case "j":
-			delta = 1
-		}
 	}
 	if delta != 0 && m.saveTo.phase == saveChoosing {
 		return m.moveSave(delta), true
@@ -1947,7 +1938,7 @@ func playerAccentSurface(palette themePalette) lipgloss.Style {
 }
 
 func (m *playerModel) styles() playerStyles {
-	palette := m.preferences.Palette()
+	palette := m.preferences.Palette(!m.lightBackground)
 	return playerStyles{
 		accent:  lipgloss.NewStyle().Bold(true).Foreground(palette.Accent),
 		muted:   lipgloss.NewStyle().Foreground(palette.Muted),
@@ -2087,7 +2078,13 @@ func (m *playerModel) playerSizeMessage(width int) string {
 	return strings.Repeat(" ", left) + playerPad(text, width-left)
 }
 
-func (m *playerModel) View() string {
+func (m *playerModel) View() tea.View {
+	view := tea.NewView(m.viewText())
+	view.AltScreen = true
+	return view
+}
+
+func (m *playerModel) viewText() string {
 	m.sixel.damage = ""
 	if m.quit || m.width < 1 || m.height < 1 {
 		return ""

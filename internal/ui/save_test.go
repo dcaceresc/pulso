@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
@@ -148,7 +148,7 @@ func TestSaveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("a read-only catalog scheduled save work")
 		}
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 			t.Fatalf("a read-only catalog opened the chooser:\n%s", view)
 		}
 		if len(out) != 0 {
@@ -165,7 +165,7 @@ func TestSaveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("a track without a URI scheduled save work")
 		}
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 			t.Fatalf("a track without a URI opened the chooser:\n%s", view)
 		}
 		if len(out) != 0 {
@@ -179,7 +179,7 @@ func TestSaveActionAvailability(t *testing.T) {
 		state.Track.URI = "spotify:episode:one"
 		m, _, _ := savePlayer(t, preferences{}, state, api)
 		m, _ = m.Update(playerViewKey("a"))
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 			t.Fatalf("an episode opened the chooser:\n%s", view)
 		}
 	})
@@ -190,7 +190,7 @@ func TestSaveActionAvailability(t *testing.T) {
 		state.Connected = false
 		m, _, _ := savePlayer(t, preferences{}, state, api)
 		m, _ = m.Update(playerViewKey("a"))
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 			t.Fatalf("a disconnected session opened the chooser:\n%s", view)
 		}
 	})
@@ -207,7 +207,7 @@ func TestSaveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("a typed nil catalog scheduled save work")
 		}
-		if view := ansi.Strip(model.View()); strings.Contains(view, "Save to playlist") {
+		if view := ansi.Strip(model.View().Content); strings.Contains(view, "Save to playlist") {
 			t.Fatalf("a typed nil catalog opened the chooser:\n%s", view)
 		}
 	})
@@ -221,7 +221,7 @@ func TestSaveActionAvailability(t *testing.T) {
 		state := saveTrackState()
 		state.Track.URI = ""
 		m, _ = m.Update(playerViewState{state: state, ok: true})
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 			t.Fatalf("the chooser survived a track that cannot be saved:\n%s", view)
 		}
 	})
@@ -254,19 +254,19 @@ func TestSaveChooserConfirmsOnlyAfterSpotifyAccepts(t *testing.T) {
 	m, _ = m.Update(playerViewKey("j"))
 	playerViewText(t, m, "Save to playlist · Jazz")
 	// El cursor no pasa del último elemento.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	playerViewText(t, m, "Save to playlist · Jazz")
 	m, _ = m.Update(playerViewKey("k"))
 	playerViewText(t, m, "Save to playlist · Rock Chileno")
 	// Las flechas y jk comparten los hábitos de la biblioteca.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	playerViewText(t, m, "Save to playlist · Jazz")
 
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on the chooser started no save")
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Saved to") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Saved to") {
 		t.Fatalf("the workspace announced a save before Spotify accepted:\n%s", view)
 	}
 	m = librarySettle(t, m, cmd)
@@ -287,7 +287,7 @@ func TestSaveChooserConfirmsOnlyAfterSpotifyAccepts(t *testing.T) {
 	localized, _, _ := savePlayer(t, preferences{Language: "es"}, saveTrackState(), es)
 	localized, _ = localized.Update(playerViewKey("a"))
 	playerViewText(t, localized, "Guardar en lista · Rock Chileno")
-	localized, cmd = localized.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	localized, cmd = localized.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	localized = librarySettle(t, localized, cmd)
 	playerViewText(t, localized, "Guardada en Rock Chileno.")
 }
@@ -299,15 +299,15 @@ func TestSaveChooserCancels(t *testing.T) {
 	m, out, _ := savePlayer(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("a"))
 	m, _ = m.Update(playerViewKey("j"))
-	before := ansi.Strip(m.View())
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	before := ansi.Strip(m.View().Content)
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd != nil {
 		t.Fatal("Esc scheduled work")
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 		t.Fatalf("Esc left the chooser open:\n%s", view)
 	}
-	if strings.Contains(ansi.Strip(m.View()), "Saved to") {
+	if strings.Contains(ansi.Strip(m.View().Content), "Saved to") {
 		t.Fatalf("Esc reported a save:\n%s", before)
 	}
 	if len(api.saved()) != 0 {
@@ -317,11 +317,11 @@ func TestSaveChooserCancels(t *testing.T) {
 		t.Fatal("cancelling sent a playback command")
 	}
 	// Esc ya no sale: el segundo Esc vuelve a la tabla y nada más.
-	m, quit := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, quit := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if quit != nil {
 		t.Fatal("Esc after the chooser closed returned a command")
 	}
-	if m.View() == "" {
+	if m.View().Content == "" {
 		t.Fatal("Esc after the chooser closed quit the workspace")
 	}
 	if got := m.(*playerModel).focus; got != playerFocusTable {
@@ -343,14 +343,14 @@ func TestSaveAsksForWritePermissionThenRetriesOnce(t *testing.T) {
 	m, out, opened := savePlayer(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("a"))
 	m, _ = m.Update(playerViewKey("j"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	playerViewText(t, m, "Spotify needs your approval to change playlists. Enter: authorize again.")
 	if len(api.saved()) != 1 || len(upgraded.saved()) != 0 {
 		t.Fatalf("attempts before approval: %+v / %+v", api.saved(), upgraded.saved())
 	}
 
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter did not start the approval")
 	}
@@ -392,9 +392,9 @@ func TestSaveApprovalKeepsTheTrackAndAdoptsTheCatalog(t *testing.T) {
 	m, _, _ := savePlayer(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("a"))
 	m, _ = m.Update(playerViewKey("j"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m, cmd = m.Update(playerViewRun(t, cmd))
 	// La reproducción avanza mientras la persona aprueba en el navegador.
 	m.(*playerModel).pending = true
@@ -423,7 +423,7 @@ func TestSaveNoticeGivesWayToLaterSoloistNotices(t *testing.T) {
 	api := newSaveFake(libraryPlaylistsFixture())
 	m, _, _ := savePlayer(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("a"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	playerViewText(t, m, "Saved to Rock Chileno.")
 	player := m.(*playerModel)
@@ -452,9 +452,9 @@ func TestSaveRecoveryDeclined(t *testing.T) {
 	}
 	m, out, opened := savePlayer(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("a"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	playerViewText(t, m, "Spotify authorization did not complete; nothing was saved.")
 	if len(api.saved()) != 1 {
@@ -463,7 +463,7 @@ func TestSaveRecoveryDeclined(t *testing.T) {
 	if len(*opened) != 1 {
 		t.Fatalf("browser hook = %v, want one approval link", *opened)
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 		t.Fatalf("the chooser stayed open after a declined approval:\n%s", view)
 	}
 	playerViewText(t, m, "Song")
@@ -476,14 +476,14 @@ func TestSaveRecoveryDeclined(t *testing.T) {
 		api.add = func(int, string, string) (string, error) { return "", spotify.ErrSpotifyWriteScope }
 		m, _, opened := savePlayer(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("a"))
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
 		playerViewText(t, m, "Enter: authorize again.")
-		m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		if cmd != nil {
 			t.Fatal("Esc during the offer scheduled work")
 		}
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") || strings.Contains(view, "authorize again") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") || strings.Contains(view, "authorize again") {
 			t.Fatalf("Esc left the offer open:\n%s", view)
 		}
 		if len(api.saved()) != 1 || len(*opened) != 0 {
@@ -518,7 +518,7 @@ func TestSaveFailuresAreQuietAndLocalized(t *testing.T) {
 			api.add = func(int, string, string) (string, error) { return "", tt.failure }
 			m, out, _ := savePlayer(t, preferences{Language: tt.language}, saveTrackState(), api)
 			m, _ = m.Update(playerViewKey("a"))
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			view := playerViewText(t, m, tt.want)
 			if strings.Contains(view, secret) {
@@ -540,9 +540,9 @@ func TestSaveFailuresAreQuietAndLocalized(t *testing.T) {
 	api.add = func(int, string, string) (string, error) { return "", spotify.ErrPlaylistNotEditable }
 	m, _, _ := savePlayer(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("a"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	if _, next := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); next != nil {
+	if _, next := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); next != nil {
 		t.Fatal("a playlist this account cannot change offered an approval")
 	}
 	if _, grants := api.approval(); grants != 0 {
@@ -562,9 +562,9 @@ func TestSaveWriteRefusalOffersApprovalInsteadOfBlamingThePlaylist(t *testing.T)
 		m, out, opened := savePlayer(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("a"))
 		playerViewText(t, m, "Save to playlist · Rock Chileno")
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
-		if view := ansi.Strip(m.View()); strings.Contains(view, "cannot change that playlist") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "cannot change that playlist") {
 			t.Fatalf("a missing write grant was reported as an unchangeable playlist:\n%s", view)
 		}
 		playerViewText(t, m, "Spotify needs your approval to change playlists. Enter: authorize again.")
@@ -581,13 +581,13 @@ func TestSaveWriteRefusalOffersApprovalInsteadOfBlamingThePlaylist(t *testing.T)
 		api.add = func(int, string, string) (string, error) { return "", spotify.ErrPlaylistNotEditable }
 		m, out, opened := savePlayer(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("a"))
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
 		view := playerViewText(t, m, "Could not save to Rock Chileno: this account cannot change that playlist.")
 		if strings.Contains(view, "authorize again") {
 			t.Fatalf("a definite refusal offered an approval:\n%s", view)
 		}
-		m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if cmd != nil || len(*opened) != 0 {
 			t.Fatalf("the definite refusal scheduled %v and opened %v", cmd, *opened)
 		}
@@ -626,7 +626,7 @@ func TestSaveChooserReusesPlaylistPaging(t *testing.T) {
 	if len(playlistCalls) != 2 || playlistCalls[1] != spotifyCatalogPageSize {
 		t.Fatalf("playlist pages = %v, want the second page", playlistCalls)
 	}
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	if got := api.saved(); len(got) != 1 || got[0].playlistURI != "spotify:playlist:cuecas" {
 		t.Fatalf("saved = %+v, want the paged playlist", got)
@@ -641,12 +641,12 @@ func TestSaveWritableCatalogKeepsExistingCommands(t *testing.T) {
 	playing.Status = "playing"
 	for _, tt := range []struct {
 		name  string
-		key   tea.KeyMsg
+		key   tea.KeyPressMsg
 		state playerState
 		want  []playerCommand
 	}{
-		{"reproducir", tea.KeyMsg{Type: tea.KeySpace}, saveTrackState(), []playerCommand{{Name: "play"}}},
-		{"pausar", tea.KeyMsg{Type: tea.KeySpace}, playing, []playerCommand{{Name: "pause"}}},
+		{"reproducir", tea.KeyPressMsg{Code: tea.KeySpace}, saveTrackState(), []playerCommand{{Name: "play"}}},
+		{"pausar", tea.KeyPressMsg{Code: tea.KeySpace}, playing, []playerCommand{{Name: "pause"}}},
 		{"siguiente", playerViewKey("n"), saveTrackState(), []playerCommand{{Name: "skip_next"}}},
 		{"anterior", playerViewKey("b"), saveTrackState(), []playerCommand{{Name: "skip_prev"}}},
 		{"más volumen", playerViewKey("+"), saveTrackState(), []playerCommand{{Name: "set_volume", Volume: 55}}},
@@ -690,16 +690,16 @@ func TestSaveWritableCatalogKeepsExistingRouting(t *testing.T) {
 		t.Fatal("typing a scheduled work")
 	}
 	playerViewText(t, m, "Search: a_")
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Save to playlist") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Save to playlist") {
 		t.Fatalf("typing a opened the chooser:\n%s", view)
 	}
 	// Tab ya no mueve el foco: la zona se alcanza con su propia letra.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if got := m.(*playerModel).focus; got != playerFocusSearch {
 		t.Fatalf("Tab moved the focus to %v", got)
 	}
 	// "l" sigue enfocando la biblioteca, pero no desde el campo de texto.
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m, _ = m.Update(playerViewKey("l"))
 	if got := m.(*playerModel).focus; got != playerFocusSidebar {
 		t.Fatalf("l moved the focus to %v", got)
@@ -707,7 +707,7 @@ func TestSaveWritableCatalogKeepsExistingRouting(t *testing.T) {
 	// "?" sigue abriendo la ayuda, y q sigue saliendo.
 	m, _ = m.Update(playerViewKey("?"))
 	playerViewText(t, m, "Pulso · Help", "save the playing track to a playlist")
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m, quit := m.Update(playerViewKey("q"))
 	if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok {
 		t.Fatal("q no longer quit")

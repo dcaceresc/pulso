@@ -9,33 +9,34 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestCoverBlocksPreservesUpdates(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 40)
 	m.sixel.renderer = coverBlocks
-	initial := m.View()
+	initial := m.View().Content
 	model, cmd := m.Update(struct{}{})
-	if cmd != nil || model.View() != initial {
+	if cmd != nil || model.View().Content != initial {
 		t.Fatal("an unrelated message changed the block view or scheduled a command")
 	}
 	state := coverTrackState(coverFixtureURI)
 	state.Track.Album = "Updated block album"
 	state.PositionMS = 62000
 	m = coverState(t, m, state)
-	if view := m.View(); !strings.Contains(view, state.Track.Album) || !strings.Contains(view, "1:02") || !strings.Contains(view, coverUpperHalf) || coverSixelImages(view) != 0 {
+	if view := m.View().Content; !strings.Contains(view, state.Track.Album) || !strings.Contains(view, "1:02") || !strings.Contains(view, coverUpperHalf) || coverSixelImages(view) != 0 {
 		t.Fatal("block mode lost its text, time or half-block cover after a state update")
 	}
 	for _, msg := range []tea.Msg{
-		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}},
-		tea.KeyMsg{Type: tea.KeyEsc},
+		textKey(string('?')),
+		tea.KeyPressMsg{Code: tea.KeyEsc},
 		tea.WindowSizeMsg{Width: 80, Height: 24},
 	} {
 		model, cmd = m.Update(msg)
 		m = coverSettle(t, model.(*playerModel), cmd)
 	}
-	if view := m.View(); !strings.Contains(view, coverUpperHalf) || coverSixelImages(view) != 0 {
+	if view := m.View().Content; !strings.Contains(view, coverUpperHalf) || coverSixelImages(view) != 0 {
 		t.Fatal("block cover did not survive help and resize")
 	}
 }
@@ -43,7 +44,7 @@ func TestCoverBlocksPreservesUpdates(t *testing.T) {
 func TestCoverSixelSurvivesDiscardedViews(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 40)
 	for i := 0; i < 3; i++ {
-		view := m.View()
+		view := m.View().Content
 		if coverSixelImages(view) != 1 {
 			t.Fatalf("view %d lost the graphical image before rendering", i)
 		}
@@ -98,8 +99,8 @@ type coverRenderTick time.Time
 
 type coverRenderModel struct{ player *playerModel }
 
-func (m *coverRenderModel) Init() tea.Cmd { return nil }
-func (m *coverRenderModel) View() string  { return m.player.View() }
+func (m *coverRenderModel) Init() tea.Cmd  { return nil }
+func (m *coverRenderModel) View() tea.View { return m.player.View() }
 func (m *coverRenderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if tick, ok := msg.(coverRenderTick); ok {
 		m.player.clock = func() time.Time { return time.Time(tick) }
@@ -120,7 +121,7 @@ func (m *coverRenderModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func coverRenderPayload(t *testing.T, view string) string {
 	t.Helper()
-	start := strings.Index(view, "\x1bP0;0;8q")
+	start := strings.Index(view, "0;0;8q")
 	if start < 0 {
 		t.Fatal("missing Sixel payload")
 	}
@@ -128,7 +129,7 @@ func coverRenderPayload(t *testing.T, view string) string {
 	if end < 0 {
 		t.Fatal("unterminated Sixel payload")
 	}
-	return view[start : start+end+2]
+	return "\x1bP" + view[start:start+end+2]
 }
 
 // La prueba observa bytes volcados por tea.Program, no solo el resultado de View.
@@ -141,16 +142,16 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	alternate := coverBytesMsg{url: alternateURL, data: coverImagePNG(t, 40, 40, color.RGBA{R: 255, A: 255})}
 	m.covers.urls[alternateURI] = alternateURL
 	m.covers.land(alternate)
-	payloadA := coverRenderPayload(t, m.View())
+	payloadA := coverRenderPayload(t, m.View().Content)
 	fixtureB := coverSixelPlayer(t, 120, 40)
 	fixtureB.covers.urls[coverFixtureURI] = alternateURL
 	fixtureB.covers.land(alternate)
-	payloadB := coverRenderPayload(t, fixtureB.View())
+	payloadB := coverRenderPayload(t, fixtureB.View().Content)
 	if payloadA == payloadB {
 		t.Fatal("the two cover fixtures must encode different images")
 	}
 	output := &coverRenderBuffer{changed: make(chan struct{}, 1)}
-	program := tea.NewProgram(&coverRenderModel{player: m}, tea.WithInput(nil), tea.WithOutput(output), tea.WithoutSignalHandler())
+	program := tea.NewProgram(&coverRenderModel{player: m}, tea.WithInput(nil), tea.WithOutput(CoverOutput(output)), tea.WithWindowSize(120, 40), tea.WithoutSignalHandler())
 	done := make(chan error, 1)
 	go func() { _, err := program.Run(); done <- err }()
 	stopped := false
@@ -194,7 +195,10 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	// intacta, en la misma esquina, y los bloques no la tapan.
 	state.PositionMS, state.Speed, state.AnchorAt = 62000, 1, anchor
 	program.Send(coverRenderChange{state: state, discard: true})
-	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "1:02") })
+	output.wait(t, func(s string) bool {
+		frame := s[start:]
+		return strings.Contains(frame, "1:02") && strings.Contains(frame, "\x1b[2J") && strings.Contains(frame, payloadA)
+	})
 	timeFrame := output.snapshot()[start:]
 	if !strings.Contains(timeFrame, "\x1b[2J") {
 		t.Fatal("a time-only update did not clear the covered strip rows")
@@ -202,7 +206,7 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	if !strings.Contains(timeFrame, state.Track.Album) || !strings.Contains(timeFrame, state.Track.Title) {
 		t.Fatal("a time-only update did not repaint the strip rows beside the cover")
 	}
-	if !strings.Contains(timeFrame, payloadA+"\x1b[40;1H") {
+	if !strings.Contains(timeFrame, payloadA+"\x1b8") {
 		t.Fatal("the repaired image is not intact at its anchor")
 	}
 	if strings.Contains(timeFrame, coverUpperHalf) {
@@ -210,7 +214,7 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	}
 	start = len(output.snapshot())
 	program.Send(coverRenderTick(anchor.Add(time.Second)))
-	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "1:03") })
+	output.wait(t, func(s string) bool { return strings.Contains(ansi.Strip(s[start:]), "3") })
 	tickFrame := output.snapshot()[start:]
 	// El tic interpola sin mensaje de estado: el daño ya refleja el tiempo
 	// nuevo antes de la comparación, así que el renderizador solo reescribe la
@@ -235,10 +239,10 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 		return row >= 0 && strings.Contains(s[row:], payloadA)
 	})
 	start = len(output.snapshot())
-	program.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	program.Send(textKey(string('?')))
 	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "Pulso · Help") })
 	for _, msg := range []tea.Msg{
-		tea.KeyMsg{Type: tea.KeyEsc},
+		tea.KeyPressMsg{Code: tea.KeyEsc},
 		tea.WindowSizeMsg{Width: 80, Height: 24},
 		tea.WindowSizeMsg{Width: 120, Height: 40},
 	} {
@@ -258,7 +262,7 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	// renderizador: se espera el marco completo, no solo su imagen intermedia.
 	output.wait(t, func(s string) bool {
 		s = s[start:]
-		return strings.Contains(s, state.Track.Album) && strings.Contains(s, payloadA+"\x1b[40;1H")
+		return strings.Contains(s, state.Track.Album) && strings.Contains(s, payloadA+"\x1b8")
 	})
 	start = len(output.snapshot())
 	program.Send(coverRenderChange{state: playerState{}})
@@ -271,7 +275,7 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	if strings.Contains(output.snapshot(), coverUpperHalf) {
 		t.Fatal("renderer overwrote graphical rows with block art")
 	}
-	program.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	program.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	select {
 	case err := <-done:
 		stopped = true

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
@@ -54,7 +54,7 @@ func TestSetupCatalogKeysCannotSkipTheRequiredStep(t *testing.T) {
 			model := NewSetupModelWithPreferences(context.Background(), service, preferences{}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
 			if state != "client" {
-				model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if cmd == nil {
 					t.Fatal("confirming the saved Client ID should start authorization")
 				}
@@ -65,31 +65,31 @@ func TestSetupCatalogKeysCannotSkipTheRequiredStep(t *testing.T) {
 					model, _ = runSetupCmd(t, model, cmd)
 				}
 			} else {
-				expectSetupText(t, model.View(), "Spotify catalog", "STEP 4 OF 4 · REQUIRED",
+				expectSetupText(t, plainSetupView(model), "Spotify catalog", "STEP 4 OF 4 · REQUIRED",
 					"Without the catalog", "does not finish until", "Client ID: [_]", spotify.RedirectHint())
 			}
 			// Fuera del campo, la única salida del paso es `e` y `Esc` (S5).
 			if state == "pending" || state == "failed" {
-				expectSetupText(t, model.View(), "e: edit Client ID", "Quit: Esc")
+				expectSetupText(t, plainSetupView(model), "e: edit Client ID", "Quit: Esc")
 			} else {
-				expectSetupText(t, model.View(), "Quit: Esc")
+				expectSetupText(t, plainSetupView(model), "Quit: Esc")
 			}
 			for _, banned := range []string{"F4", "s: skip", "Continue without catalog", "Optional.", "Playback works without it"} {
-				if strings.Contains(model.View(), banned) {
-					t.Fatalf("%s screen offers a skip with %q:\n%s", state, banned, model.View())
+				if strings.Contains(plainSetupView(model), banned) {
+					t.Fatalf("%s screen offers a skip with %q:\n%s", state, banned, plainSetupView(model))
 				}
 			}
 			attempt := model.(*setupModel).spotifyAttempt
-			for _, key := range []tea.KeyMsg{
-				{Type: tea.KeyF4},
-				{Type: tea.KeyF4, Alt: true},
+			for _, key := range []tea.KeyPressMsg{
+				{Code: tea.KeyF4},
+				{Code: tea.KeyF4, Mod: tea.ModAlt},
 				setupRunes("s"),
 				setupRunes("S"),
 			} {
 				var cmd tea.Cmd
 				model, cmd = model.Update(key)
-				if cmd != nil || model.(*setupModel).phase != setupSpotify || model.View() == "Now Playing" {
-					t.Fatalf("%v left the required catalog step: %q", key, model.View())
+				if cmd != nil || model.(*setupModel).phase != setupSpotify || plainSetupView(model) == "Now Playing" {
+					t.Fatalf("%v left the required catalog step: %q", key, plainSetupView(model))
 				}
 				if got := model.(*setupModel).spotifyAttempt; got != attempt {
 					t.Fatalf("%v restarted the authorization as attempt %d", key, got)
@@ -122,14 +122,14 @@ func TestSetupCatalogDoesNotInterceptFieldCharacters(t *testing.T) {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	for _, key := range []tea.KeyMsg{setupRunes("s"), setupRunes("e"), {Type: tea.KeyRunes, Runes: []rune("s"), Paste: true}} {
+	for _, key := range []tea.Msg{setupRunes("s"), setupRunes("e"), tea.PasteMsg{Content: "s"}} {
 		if _, cmd := model.Update(key); cmd != nil {
-			t.Fatalf("%q left the Client ID field", key.String())
+			t.Fatalf("%q left the Client ID field", key)
 		}
 	}
-	expectSetupText(t, model.View(), "Client ID: [ses_]")
-	if strings.Contains(model.View(), "F4") || strings.Contains(model.View(), "s: skip") {
-		t.Fatalf("the catalog field still offers a skip:\n%s", model.View())
+	expectSetupText(t, plainSetupView(model), "Client ID: [ses_]")
+	if strings.Contains(plainSetupView(model), "F4") || strings.Contains(plainSetupView(model), "s: skip") {
+		t.Fatalf("the catalog field still offers a skip:\n%s", plainSetupView(model))
 	}
 	if authorizations != 0 {
 		t.Fatalf("typing in the field started %d authorizations", authorizations)
@@ -155,14 +155,14 @@ func TestSetupCatalogEnterPendingStartsNoSecondAuthorization(t *testing.T) {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("confirming the saved Client ID should start authorization")
 	}
 	attempt := model.(*setupModel).spotifyAttempt
 	results := make(chan tea.Msg, 1)
 	go func() { results <- cmd() }()
-	model, second := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, second := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if second != nil {
 		t.Fatal("Enter while pending opened a second authorization")
 	}
@@ -203,11 +203,11 @@ func TestSetupCatalogExplainsBrowserAttemptOnlyWhenLinkExists(t *testing.T) {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("confirming the saved Client ID should start authorization")
 	}
-	pending := setupFlat(model.View())
+	pending := setupFlat(plainSetupView(model))
 	expectSetupText(t, pending, "asking your system to open the approval page", "e: edit Client ID")
 	for _, banned := range []string{"Playback works without it", "s: skip", "F4", "Continue without catalog"} {
 		if strings.Contains(pending, banned) {
@@ -221,13 +221,13 @@ func TestSetupCatalogExplainsBrowserAttemptOnlyWhenLinkExists(t *testing.T) {
 	}
 	attempt := model.(*setupModel).spotifyAttempt
 	model, _ = model.Update(setupSpotifyMsg{attempt: attempt, url: "http://127.0.0.1:8899/callback?state=fixture"})
-	expectSetupText(t, model.View(), "http://127.0.0.1:8899/callback?state=fixture")
-	expectSetupText(t, setupFlat(model.View()), "If the browser did not open, use this exact link")
+	expectSetupText(t, plainSetupView(model), "http://127.0.0.1:8899/callback?state=fixture")
+	expectSetupText(t, setupFlat(plainSetupView(model)), "If the browser did not open, use this exact link")
 	// F4 ya no es una salida: la pantalla del enlace se queda igual.
-	before := model.View()
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyF4})
-	if cmd != nil || model.View() != before {
-		t.Fatalf("F4 left the pending authorization screen:\n%s", model.View())
+	before := plainSetupView(model)
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyF4})
+	if cmd != nil || plainSetupView(model) != before {
+		t.Fatalf("F4 left the pending authorization screen:\n%s", plainSetupView(model))
 	}
 }
 
@@ -245,26 +245,26 @@ func TestSetupCatalogFailureStaysInItsStep(t *testing.T) {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("confirming the saved Client ID should start authorization")
 	}
 	model, _ = runSetupCmd(t, model, cmd)
-	view := setupFlat(model.View())
+	view := setupFlat(plainSetupView(model))
 	expectSetupText(t, view, "did not finish", "e: edit Client ID", "Quit: Esc", "Without the catalog")
 	for _, banned := range []string{"F4", "s: skip", "continue without", "Continue without"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("a catalog failure offers a skip with %q:\n%s", banned, view)
 		}
 	}
-	expectSetupAction(t, model.View(), "Retry authorization", "Enter")
+	expectSetupAction(t, plainSetupView(model), "Retry authorization", "Enter")
 	for _, earlier := range []string{"Install Soloist", "Soloist key", "Pair with Spotify"} {
 		if strings.Contains(view, earlier) {
 			t.Fatalf("a catalog failure showed the earlier step %q:\n%s", earlier, view)
 		}
 	}
 	// Enter vuelve a intentarlo solo después del fallo.
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter stopped retrying after a finished failure")
 	}
@@ -304,7 +304,7 @@ func TestSetupCatalogLayoutFitsTerminalSizes(t *testing.T) {
 			model, _ = runSetupCmd(t, model, model.Init())
 			if tc.state == "pending" || tc.state == "failed" {
 				var cmd tea.Cmd
-				model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if cmd == nil {
 					t.Fatal("confirming the saved Client ID should start authorization")
 				}
@@ -316,7 +316,7 @@ func TestSetupCatalogLayoutFitsTerminalSizes(t *testing.T) {
 				}
 			}
 			model, _ = model.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
-			view := model.View()
+			view := plainSetupView(model)
 			t.Logf("%s %dx%d:\n%s", tc.name, tc.width, tc.height, view)
 			expectSetupBounds(t, view, tc.width, tc.height)
 			exit := map[string]string{"en": "Quit: Esc", "es": "Salir: Esc"}[tc.language]
@@ -357,17 +357,17 @@ func TestSetupCatalogPreferencesKeepTheStep(t *testing.T) {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	}, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyF2})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
 	if cmd != nil {
 		t.Fatal("changing the language scheduled work")
 	}
-	expectSetupText(t, setupFlat(model.View()), "Catálogo de Spotify", "PASO 4 DE 4 · REQUERIDO",
+	expectSetupText(t, setupFlat(plainSetupView(model)), "Catálogo de Spotify", "PASO 4 DE 4 · REQUERIDO",
 		"no termina hasta conectar el catálogo")
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyF3})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyF3})
 	if cmd != nil {
 		t.Fatal("changing the theme scheduled work")
 	}
-	expectSetupText(t, setupFlat(model.View()), "PASO 4 DE 4 · REQUERIDO")
+	expectSetupText(t, setupFlat(plainSetupView(model)), "PASO 4 DE 4 · REQUERIDO")
 }
 
 // catalogLongLink imita el tamaño real del enlace de aprobación de Spotify
@@ -389,7 +389,7 @@ func catalogPendingModel(t *testing.T, link string, p preferences) tea.Model {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	}, p, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("confirming the saved Client ID should start authorization")
 	}
@@ -446,7 +446,7 @@ func TestSetupCatalogLongApprovalLink(t *testing.T) {
 			model := catalogPendingModel(t, link, preferences{Language: tc.language})
 			for _, size := range [][2]int{{30, 10}, {60, 12}} {
 				model, _ = model.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-				view := model.View()
+				view := plainSetupView(model)
 				t.Logf("%s %dx%d:\n%s", tc.language, size[0], size[1], view)
 				expectSetupBounds(t, view, size[0], size[1])
 				flat := setupFlat(view)
@@ -458,7 +458,7 @@ func TestSetupCatalogLongApprovalLink(t *testing.T) {
 				}
 			}
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-			view := model.View()
+			view := plainSetupView(model)
 			t.Logf("%s 100x30:\n%s", tc.language, view)
 			expectSetupBounds(t, view, 100, 30)
 			flat := setupFlat(view)
@@ -489,7 +489,7 @@ func TestSetupCatalogCompactKeepsRequiredTagBeforeSavedID(t *testing.T) {
 			}, preferences{Language: tc.language}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
-			view := model.View()
+			view := plainSetupView(model)
 			t.Logf("%s 24x8:\n%s", tc.language, view)
 			expectSetupBounds(t, view, 24, 8)
 			flat := setupFlat(view)
@@ -529,11 +529,11 @@ func TestSetupCatalogSaveFailureStaysVisible(t *testing.T) {
 				model := NewSetupModelWithPreferences(context.Background(), service, preferences{Language: tc.start},
 					func(preferences) error { saves++; return errors.New("preferences are read-only") })
 				model, _ = runSetupCmd(t, model, model.Init())
-				model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF2})
+				model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
 				if saves != 1 {
 					t.Fatalf("preference saves = %d, want one", saves)
 				}
-				model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if cmd == nil {
 					t.Fatal("confirming the saved Client ID should start authorization")
 				}
@@ -544,7 +544,7 @@ func TestSetupCatalogSaveFailureStaysVisible(t *testing.T) {
 					model, _ = model.Update(setupSpotifyMsg{attempt: attempt, url: "http://127.0.0.1:8888/callback?state=fixture"})
 				}
 				model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-				view := model.View()
+				view := plainSetupView(model)
 				t.Logf("%s %s 80x24:\n%s", state, tc.language, view)
 				expectSetupBounds(t, view, 80, 24)
 				expectSetupText(t, setupFlat(view), tc.warning)

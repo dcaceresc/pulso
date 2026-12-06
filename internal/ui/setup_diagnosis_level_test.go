@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/firewall"
@@ -166,7 +166,7 @@ func TestSetupPairingLevelIndicator(t *testing.T) {
 		for i, language := range []string{"en", "es"} {
 			t.Run(tc.name+"/"+language, func(t *testing.T) {
 				model := setupLevelModel(t, language, tc.report, tc.plan, tc.err, nil)
-				view := model.View()
+				view := plainSetupView(model)
 				expectSetupBounds(t, view, 80, 24)
 
 				line := setupLevelLine(t, view, "● "+tc.word[i])
@@ -182,8 +182,8 @@ func TestSetupPairingLevelIndicator(t *testing.T) {
 				if cmd != nil {
 					t.Fatal("opening the detail must not run a command")
 				}
-				if got := setupDetailOpened(model.View()); got != tc.openable {
-					t.Fatalf("d opened the detail = %v, want %v:\n%s", got, tc.openable, model.View())
+				if got := setupDetailOpened(plainSetupView(model)); got != tc.openable {
+					t.Fatalf("d opened the detail = %v, want %v:\n%s", got, tc.openable, plainSetupView(model))
 				}
 			})
 		}
@@ -194,7 +194,7 @@ func TestSetupPairingLevelIndicator(t *testing.T) {
 // y con las mismas pistas de antes.
 func TestSetupPairingGreenKeepsTheStepAsIs(t *testing.T) {
 	model := setupLevelModel(t, "en", cleanReport(), activePlan(), nil, nil)
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupText(t, view, "Waiting for pairing", "● OK",
 		"b: back to the key", "Quit: Esc")
 	expectSetupAction(t, view, "Check again", "Enter")
@@ -205,8 +205,8 @@ func TestSetupPairingGreenKeepsTheStepAsIs(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("d must not run a command at green")
 	}
-	if setupDetailOpened(model.View()) || strings.Contains(model.View(), "a: apply rules") {
-		t.Fatalf("d opened something at green:\n%s", model.View())
+	if setupDetailOpened(plainSetupView(model)) || strings.Contains(plainSetupView(model), "a: apply rules") {
+		t.Fatalf("d opened something at green:\n%s", plainSetupView(model))
 	}
 }
 
@@ -224,7 +224,7 @@ func TestSetupPairingDetailSaysThereIsNothingToFix(t *testing.T) {
 				return nil
 			})
 			model, _ = model.Update(setupRunes("d"))
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, view, tc.message, tc.virtual)
 			expectSetupAction(t, view, tc.back, "Enter")
@@ -236,8 +236,8 @@ func TestSetupPairingDetailSaysThereIsNothingToFix(t *testing.T) {
 			if cmd != nil || applied != 0 {
 				t.Fatalf("a executed %d commands without a plan", applied)
 			}
-			if strings.Contains(model.View(), "a: confirm") {
-				t.Fatalf("a armed a confirmation without a plan:\n%s", model.View())
+			if strings.Contains(plainSetupView(model), "a: confirm") {
+				t.Fatalf("a armed a confirmation without a plan:\n%s", plainSetupView(model))
 			}
 		})
 	}
@@ -252,12 +252,12 @@ func TestSetupPairingDetailListsFindingsWithoutApply(t *testing.T) {
 		applied++
 		return nil
 	})
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "● Blocked", "d: diagnostics")
 
 	model, _ = model.Update(setupRunes("d"))
-	view = model.View()
+	view = plainSetupView(model)
 	expectSetupText(t, view, "Firewall rules cannot be read.")
 	expectSetupAction(t, view, "Back to pairing", "Enter")
 	if strings.Contains(view, "a: apply rules") || strings.Contains(view, "Nothing to fix") {
@@ -268,7 +268,7 @@ func TestSetupPairingDetailListsFindingsWithoutApply(t *testing.T) {
 	if cmd != nil || applied != 0 {
 		t.Fatalf("a executed %d commands without commands in the plan", applied)
 	}
-	if strings.Contains(model.View(), "a: confirm") {
-		t.Fatalf("a armed a confirmation without commands:\n%s", model.View())
+	if strings.Contains(plainSetupView(model), "a: confirm") {
+		t.Fatalf("a armed a confirmation without commands:\n%s", plainSetupView(model))
 	}
 }

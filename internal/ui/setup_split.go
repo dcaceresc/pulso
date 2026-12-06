@@ -2,11 +2,9 @@ package ui
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/lipgloss/v2"
 )
 
 // La vista guiada reproduce el reparto del artboard con datos reales del
@@ -247,21 +245,8 @@ func (s guidedStyle) Render(value string) string {
 	if value == "" {
 		return ""
 	}
-	if lipgloss.ColorProfile() != termenv.TrueColor {
-		return lipgloss.NewStyle().Bold(s.bold).
-			Foreground(lipgloss.Color(s.fg)).Background(lipgloss.Color(s.bg)).Render(value)
-	}
-	// La conversión flotante de termenv puede restar uno a un canal RGB.
-	// Conserva los valores exactos del artboard en terminales TrueColor.
-	rgb := func(hex string) string {
-		n, _ := strconv.ParseUint(hex[1:], 16, 24)
-		return fmt.Sprintf("%d;%d;%d", n>>16, n>>8&255, n&255)
-	}
-	bold := ""
-	if s.bold {
-		bold = "1;"
-	}
-	return "\x1b[" + bold + "38;2;" + rgb(s.fg) + ";48;2;" + rgb(s.bg) + "m" + value + "\x1b[0m"
+	return lipgloss.NewStyle().Bold(s.bold).
+		Foreground(lipgloss.Color(s.fg)).Background(lipgloss.Color(s.bg)).Render(value)
 }
 
 type guidedPalette struct {

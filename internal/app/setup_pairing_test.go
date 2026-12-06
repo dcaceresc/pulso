@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/coder/websocket"
 
 	"github.com/dcaceresc/pulso/internal/ui"
@@ -23,7 +24,7 @@ const setupTestLoggedIn = `{"type":"auth_state","logged_in":true}`
 
 func expectSetupView(t *testing.T, model tea.Model, body, hints string) {
 	t.Helper()
-	got := model.View()
+	got := model.View().Content
 	expectSetupBounds(t, got, 80, 24)
 	expectSetupText(t, got, "Required ", hints)
 	for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]"} {
@@ -64,7 +65,7 @@ func expectSetupBounds(t *testing.T, view string, width, height int) {
 func expectSetupText(t *testing.T, view string, parts ...string) {
 	t.Helper()
 	for _, part := range parts {
-		if !strings.Contains(view, part) {
+		if !strings.Contains(ansi.Strip(view), part) {
 			t.Errorf("view missing %q:\n%s", part, view)
 		}
 	}
@@ -82,7 +83,7 @@ type setupTestPlayer struct{}
 
 func (setupTestPlayer) Init() tea.Cmd                         { return func() tea.Msg { return "player initialized" } }
 func (p setupTestPlayer) Update(tea.Msg) (tea.Model, tea.Cmd) { return p, nil }
-func (setupTestPlayer) View() string                          { return "Now Playing" }
+func (setupTestPlayer) View() tea.View                        { return tea.NewView("Now Playing") }
 
 func setupPairFixture(t *testing.T, ctx context.Context, handle func(context.Context, *websocket.Conn, int32)) (string, *atomic.Int32) {
 	t.Helper()
@@ -165,21 +166,21 @@ func TestLocalSetupPairingAuthHandoff(t *testing.T) {
 			wantConnections := int32(1)
 			if scenario != "already paired" {
 				wantConnections++
-				expectSetupText(t, strings.Join(strings.Fields(model.View()), " "), "Waiting for pairing", "Device name: unknown.", "Select the Soloist entry Spotify lists; if you started Soloist yourself, use the name you gave it.")
+				expectSetupText(t, strings.Join(strings.Fields(ansi.Strip(model.View().Content)), " "), "Waiting for pairing", "Device name: unknown.", "Select the Soloist entry Spotify lists; if you started Soloist yourself, use the name you gave it.")
 				if *players != 0 {
 					t.Fatal("probe opened the player before pairing")
 				}
 				model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
 				if scenario == "watch sees false then true" {
-					view := model.View()
+					view := model.View().Content
 					expectSetupText(t, view, "Waiting for pairing", "│ Sala 音", "b: back to the key", "Quit: Esc")
-					expectSetupText(t, strings.Join(strings.Fields(view), " "), "▶ Check again Enter")
-					if strings.ContainsAny(view, "\x1b\u202e") || *players != 0 {
+					expectSetupText(t, strings.Join(strings.Fields(ansi.Strip(view)), " "), "▶ Check again Enter")
+					if strings.Contains(view, "\x1b[31m") || strings.ContainsRune(view, '\u202e') || *players != 0 {
 						t.Fatal("unsafe advertised name or premature player handoff")
 					}
 					close(showRenamed)
 					model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
-					expectSetupText(t, model.View(), "Waiting for pairing", "│ Kitchen")
+					expectSetupText(t, model.View().Content, "Waiting for pairing", "│ Kitchen")
 					if *players != 0 {
 						t.Fatal("an unrelated event must not confirm pairing")
 					}
@@ -187,8 +188,8 @@ func TestLocalSetupPairingAuthHandoff(t *testing.T) {
 					model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
 				}
 			}
-			if model.View() != "Now Playing" || *players != 1 || cmd == nil || cmd() != "player initialized" || count.Load() != wantConnections {
-				t.Fatalf("handoff: view=%q players=%d connections=%d", model.View(), *players, count.Load())
+			if model.View().Content != "Now Playing" || *players != 1 || cmd == nil || cmd() != "player initialized" || count.Load() != wantConnections {
+				t.Fatalf("handoff: view=%q players=%d connections=%d", model.View().Content, *players, count.Load())
 			}
 		})
 	}
@@ -242,15 +243,15 @@ func TestLocalSetupPairingReinspectsAfterDisconnect(t *testing.T) {
 			started := time.Now()
 			close(drop)
 			model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
-			expectSetupText(t, model.View(), "Reconnecting to Soloist", "b: back to the key", "Quit: Esc")
-			expectSetupText(t, strings.Join(strings.Fields(model.View()), " "), "▶ Check again Enter")
+			expectSetupText(t, model.View().Content, "Reconnecting to Soloist", "b: back to the key", "Quit: Esc")
+			expectSetupText(t, strings.Join(strings.Fields(ansi.Strip(model.View().Content)), " "), "▶ Check again Enter")
 			model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
 			if elapsed := time.Since(started); elapsed < 250*time.Millisecond || oldCount.Load() != 2 || *players != 0 {
 				t.Fatalf("retry: elapsed=%v old connections=%d player calls=%d", elapsed, oldCount.Load(), *players)
 			}
 			if stopped {
 				expectSetupView(t, model, "Soloist stopped. Start it again, then press Enter to recheck.", "Quit: Esc")
-				expectSetupText(t, strings.Join(strings.Fields(model.View()), " "), "▶ Check again Enter", "b: back to the key")
+				expectSetupText(t, strings.Join(strings.Fields(ansi.Strip(model.View().Content)), " "), "▶ Check again Enter", "b: back to the key")
 				if cmd != nil {
 					t.Fatal("stopped daemon kept retrying")
 				}
@@ -261,11 +262,11 @@ func TestLocalSetupPairingReinspectsAfterDisconnect(t *testing.T) {
 				}
 				return
 			}
-			expectSetupText(t, model.View(), "Waiting for pairing")
+			expectSetupText(t, model.View().Content, "Waiting for pairing")
 			close(pair)
 			model, _ = model.Update(setupPairMessage(t, ctx, cmd))
-			if model.View() != "Now Playing" || *players != 1 || targetCount.Load() != 2 {
-				t.Fatalf("recovery: view=%q players=%d new connections=%d", model.View(), *players, targetCount.Load())
+			if model.View().Content != "Now Playing" || *players != 1 || targetCount.Load() != 2 {
+				t.Fatalf("recovery: view=%q players=%d new connections=%d", model.View().Content, *players, targetCount.Load())
 			}
 		})
 	}
@@ -287,13 +288,13 @@ func TestLocalSetupPairingEscapeClosesSocket(t *testing.T) {
 	model, players := setupPairModel(t, ctx, setupFixtureLocal(dir, "soloist"))
 	model, cmd := runSetupCmd(t, model, model.Init())
 	model, _ = model.Update(setupPairMessage(t, ctx, cmd))
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	select {
 	case <-closed:
 	case <-ctx.Done():
 		t.Fatal("Esc did not close the pairing socket before quitting")
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok || model.View() != "" || *players != 0 || count.Load() != 2 {
+	if _, ok := cmd().(tea.QuitMsg); !ok || model.View().Content != "" || *players != 0 || count.Load() != 2 {
 		t.Fatal("Esc should quit without reconnecting or opening the player")
 	}
 }
@@ -342,7 +343,7 @@ func TestSetupManualPairingCheckCancelsBeforeReplacingWatcher(t *testing.T) {
 	}
 	model, _ = runSetupCmd(t, model, model.Init())
 	await(firstStarted, "first watcher")
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model, cmd = runSetupCmd(t, model, cmd)
 	if checks != 2 || cmd == nil {
 		t.Fatal("Enter should check immediately and resume waiting if still unpaired")
@@ -375,7 +376,7 @@ func TestSetupManualPairingCheckFencesOldWatcher(t *testing.T) {
 	})
 	model, cmd := runSetupCmd(t, model, model.Init())
 	stale := setupPairMessage(t, ctx, cmd)
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model, _ = model.Update(stale)
 	if players != 0 || inspections != 1 {
 		t.Fatal("stale watcher won the race against Enter")
@@ -385,11 +386,11 @@ func TestSetupManualPairingCheckFencesOldWatcher(t *testing.T) {
 	if players != 0 || inspections != 2 || cmd == nil {
 		t.Fatal("stale watcher was applied to a new pairing session")
 	}
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	oldModel := model
 	model, cmd = runSetupCmd(t, model, cmd)
 	oldModel.Update(stale)
-	if players != 1 || inspections != 3 || model.View() != "Now Playing" || cmd == nil || cmd() != "player initialized" {
+	if players != 1 || inspections != 3 || model.View().Content != "Now Playing" || cmd == nil || cmd() != "player initialized" {
 		t.Fatal("manual recheck did not open the player exactly once")
 	}
 }

@@ -25,7 +25,7 @@ Windows x86-64 and Linux x86-64 are the intended platforms. macOS builds, but I 
 
 ## Install and use
 
-Requires **Go 1.22 or newer** to build and a **Spotify Premium** account.
+Requires **Go 1.26.0 or newer** to build and a **Spotify Premium** account.
 
 ```sh
 go install ./cmd/pulso

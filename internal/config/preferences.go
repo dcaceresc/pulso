@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"image/color"
 	"io"
 	"os"
 	"path/filepath"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 const preferencesReadLimit = 4096
@@ -19,7 +20,7 @@ type Preferences struct {
 }
 
 type Palette struct {
-	Accent, AccentText, Muted, Error lipgloss.TerminalColor
+	Accent, AccentText, Muted, Error color.Color
 }
 
 func (p Preferences) Text(english, spanish string) string {
@@ -29,7 +30,7 @@ func (p Preferences) Text(english, spanish string) string {
 	return english
 }
 
-func (p Preferences) Palette() Palette {
+func (p Preferences) Palette(darkBackground bool) Palette {
 	switch p.Theme {
 	case "dark":
 		return Palette{
@@ -42,10 +43,11 @@ func (p Preferences) Palette() Palette {
 			Muted: lipgloss.Color("#4B5563"), Error: lipgloss.Color("#B91C1C"),
 		}
 	default:
+		lightDark := lipgloss.LightDark(darkBackground)
 		return Palette{
 			Accent: lipgloss.Color("14"), AccentText: lipgloss.Color("0"),
-			Muted: lipgloss.AdaptiveColor{Light: "8", Dark: "7"},
-			Error: lipgloss.AdaptiveColor{Light: "1", Dark: "9"},
+			Muted: lightDark(lipgloss.BrightBlack, lipgloss.White),
+			Error: lightDark(lipgloss.Red, lipgloss.BrightRed),
 		}
 	}
 }
