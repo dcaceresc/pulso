@@ -19,6 +19,15 @@
 - Incluye las pruebas y la documentación de cada funcionalidad en su mismo commit.
 - Conserva los cambios ajenos y no los mezcles con el trabajo solicitado.
 
+## Versionado y publicación
+
+- Cada cambio que se integre en `master` debe aumentar la versión de Pulso respecto de la última etiqueta publicada. Mantén la versión mayor en `0`.
+- Para una corrección o un cambio pequeño, aumenta el parche de `0.N.M` a `0.N.(M+1)`. Por ejemplo, `0.1.1` pasa a `0.1.2`.
+- Para una funcionalidad importante o un cambio grande, aumenta la versión menor y reinicia el parche. Por ejemplo, `0.1.1` pasa a `0.2.0`.
+- Actualiza `pulsoVersion` en `internal/ui/player_panels.go` y las capturas de `docs/UI-PLAN.md` en el mismo cambio.
+- Tras integrar el cambio en `master`, crea y publica una etiqueta Git `v0.N.M` con la misma versión sobre el commit integrado. Conserva las etiquetas publicadas en sus commits originales.
+- Consulta primero la versión exacta con `go list -m github.com/dcaceresc/pulso@v0.N.M` y luego comprueba con `go list -m github.com/dcaceresc/pulso@latest` que el proxy de Go ya devuelve la etiqueta nueva.
+
 ## Convenciones de commits
 
 Todos los commits deben seguir la especificación [Conventional Commits](https://www.conventionalcommits.org/).
