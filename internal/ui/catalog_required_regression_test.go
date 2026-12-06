@@ -371,8 +371,8 @@ func TestGuidedPlayerWithoutCatalogKeepsOneScene(t *testing.T) {
 			}
 			// El volumen vive junto a los modos y la barra llena la fila del
 			// tiempo hasta el borde (S5).
-			if playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") < 0 || playerViewFindRow(rows, "Volumen 37%") < 0 ||
-				playerViewFindRow(rows, "Volumen 37%") == playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") {
+			if playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") < 0 || playerViewFindRow(rows, "Volumen: 37%") < 0 ||
+				playerViewFindRow(rows, "Volumen: 37%") == playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") {
 				t.Fatalf("la franja perdió la fila de tiempo con la barra y el volumen:\n%s", view)
 			}
 			// El transporte responde aunque la Web API no esté disponible: la

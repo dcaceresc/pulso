@@ -188,12 +188,12 @@ func TestHelpListsEveryBinding(t *testing.T) {
 	m, _ = m.Update(playerViewKey("?"))
 	view := helpOpened(t, m)
 	for _, want := range []string{
-		"q / Ctrl+C", "Space", "←→", "n / b", "+/-", "s", "r", "d", "F2 / F3", "?", "Esc",
-		"l", "/", "c", "↑↓/jk", "Enter", "a", "x", "Backspace",
+		"q / <Ctrl+C>", "<Space>", "<←→>", "n / b", "+/-", "s", "r", "d", "<F2> / <F3>", "?", "<Esc>",
+		"1 / /", "2", "3", "4", "c", "<↑↓> / jk", "<Enter>", "a", "x", "<Backspace>",
 		"Quit", "Play or pause", "10 s", "next or previous track", "volume",
-		"shuffle playback", "repeat off, all, one", "discover songs similar to the playing track", "Language or theme", "Help",
-		"back to the table or cancel", "Library", "search: q s r + - are text", "Queue",
-		"move the cursor", "open the playlist or play it", "shuffle the selected playlist",
+		"shuffle playback", "repeat off, all, or track", "discover songs similar to the playing track", "Language or theme", "Help",
+		"back to the table or cancel", "Library", "Search", "Playlists", "Content", "Queue",
+		"move the cursor", "open the section or playlist", "shuffle the selected playlist",
 		"play the row", "save the playing track to a playlist",
 		"remove the highlighted track from the open playlist", "search", "delete", "leave the field",
 	} {
@@ -235,7 +235,7 @@ func TestHelpLabelsMatchTheLegend(t *testing.T) {
 			m := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, preferences{Language: probe.language, Theme: "standard"}, nil, "", nil)
 			m, _ = m.Update(playerViewKey("?"))
 			view := ansi.Strip(m.View().Content)
-			if !strings.Contains(view, "Esc/?") {
+			if !strings.Contains(view, "<Esc> / ?") {
 				t.Fatalf("the help view did not open:\n%s", view)
 			}
 			for _, want := range probe.want {
@@ -269,8 +269,8 @@ func TestHelpKeepsOneStateSetForEverySession(t *testing.T) {
 			// La única escena escribe el estado real en su franja; el indicador
 			// conectado nombra el dispositivo aunque no haya fuente del catálogo.
 			for _, want := range map[string][]string{
-				"en": {"Desk Speaker", "⇄ on", "↻ all"},
-				"es": {"Desk Speaker", "⇄ activado", "↻ todo"},
+				"en": {"Desk Speaker", "Shuffle: on", "Repeat: All"},
+				"es": {"Conectado | Desk", "Aleatorio: activado", "Repetición: Todo"},
 			}[probe.language] {
 				if !strings.Contains(main, want) {
 					t.Fatalf("the strip lost the session state %q:\n%s", want, main)

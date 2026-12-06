@@ -23,22 +23,19 @@ const (
 )
 
 // docsBandProbe nombra cada fila de la matriz con un tamaño que la dibuja y el
-// nombre con que la llaman los documentos de cada lengua. Las filas guiadas
-// llevan su composición (0 ninguna, 1 apilada, 2 panorámica); las clásicas
-// conservan la banda que resuelve su tamaño.
+// nombre con que la llaman los documentos de cada lengua.
 type docsBandProbe struct {
-	guided         int
+	guided         bool
 	band           int
 	width, height  int
 	nameES, nameEN string
 }
 
 var docsBands = []docsBandProbe{
-	{2, -1, 108, 23, "Guiado panorámico", "Guided panoramic"},
-	{1, -1, 64, 22, "Guiado estrecho", "Guided narrow"},
-	{0, playerBandCompact, 80, 20, "Compacto", "Compact"},
-	{0, playerBandMinimum, 40, 12, "Mínimo", "Minimum"},
-	{0, playerBandInsufficient, 39, 11, "Insuficiente", "Insufficient"},
+	{true, -1, 64, 22, "Guiado", "Guided"},
+	{false, playerBandCompact, 80, 20, "Compacto", "Compact"},
+	{false, playerBandMinimum, 40, 12, "Mínimo", "Minimum"},
+	{false, playerBandInsufficient, 39, 11, "Insuficiente", "Insufficient"},
 }
 
 func docsText(t *testing.T, name string) string {
@@ -191,14 +188,11 @@ func docsCondition(lang string, index int) string {
 	}
 	switch index {
 	case 0:
-		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d", width, playerSplitWideWidth, and, height, setupNarrowMinHeight)
+		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d", width, setupNarrowMinWidth, and, height, setupNarrowMinHeight)
 	case 1:
-		return fmt.Sprintf("%s ≥ %d %s %s ≤ %d %s %s ≥ %d",
-			width, setupNarrowMinWidth, and, width, playerSplitWideWidth-1, and, height, setupNarrowMinHeight)
-	case 2:
 		return fmt.Sprintf("%s ≥ %d %s %s ≥ %d %s %s ≤ %d",
 			width, playerCompactWidth, and, height, playerCompactHeight, and, height, setupNarrowMinHeight-1)
-	case 3:
+	case 2:
 		if lang == "es" {
 			return fmt.Sprintf("%s ≥ %d %s %s ≥ %d fuera de las filas anteriores",
 				width, playerMinWidth, and, height, playerMinHeight)
@@ -240,7 +234,7 @@ var docsMatrices = []docsMatrix{
 }
 
 // TestDocsDeclareTheSameMatrixAndControls fija que los tres documentos declaren
-// las mismas cinco bandas y la misma tabla de dieciséis controles: la matriz de
+// las mismas bandas y los mismos controles: la matriz de
 // tamaños se compara por su firma numérica y la de controles por sus teclas, así
 // que una fila añadida, quitada o reordenada en uno solo de ellos falla.
 func TestDocsDeclareTheSameMatrixAndControls(t *testing.T) {
@@ -284,8 +278,8 @@ func TestDocsDeclareTheSameMatrixAndControls(t *testing.T) {
 	var keys []string
 	for _, doc := range controls {
 		rows := docsTableRows(t, doc.name, doc.header)
-		if len(rows) != 17 {
-			t.Fatalf("%s: %d control rows, want 17", doc.name, len(rows))
+		if len(rows) != 19 {
+			t.Fatalf("%s: %d control rows, want 19", doc.name, len(rows))
 		}
 		got := make([]string, len(rows))
 		for i, row := range rows {
@@ -315,25 +309,12 @@ func TestDocsMatrixMatchesTheLayout(t *testing.T) {
 		}
 		for i, probe := range docsBands {
 			row := rows[i]
-			switch probe.guided {
-			case 1:
-				if !playerGuidedNarrow(probe.width, probe.height) {
-					t.Fatalf("%s: row %d describes a stacked scene that %dx%d does not resolve to",
-						doc.name, i+1, probe.width, probe.height)
-				}
-			case 2:
-				if !playerGuidedWide(probe.width, probe.height) {
-					t.Fatalf("%s: row %d describes a panoramic scene that %dx%d does not resolve to",
-						doc.name, i+1, probe.width, probe.height)
-				}
-			default:
-				if playerGuidedEligible(probe.width, probe.height) {
-					t.Fatalf("%s: row %d describes a fallback that %dx%d resolves to the guided scene",
-						doc.name, i+1, probe.width, probe.height)
-				}
+			if got := playerGuidedEligible(probe.width, probe.height); got != probe.guided {
+				t.Fatalf("%s: row %d has wrong guided breakpoint for %dx%d", doc.name, i+1, probe.width, probe.height)
+			}
+			if !probe.guided {
 				if got := playerBand(probe.width, probe.height); got != probe.band {
-					t.Fatalf("%s: row %d describes a band that %dx%d does not resolve to (got %d)",
-						doc.name, i+1, probe.width, probe.height, got)
+					t.Fatalf("%s: row %d describes a band that %dx%d does not resolve to (got %d)", doc.name, i+1, probe.width, probe.height, got)
 				}
 			}
 			if doc.band >= 0 {
@@ -355,7 +336,7 @@ func TestDocsMatrixMatchesTheLayout(t *testing.T) {
 				continue
 			}
 			wantRows := playerBoxBand(probe.width)
-			if probe.guided != 0 {
+			if probe.guided {
 				wantRows = guidedPlaybackRows
 			}
 			if got := docsNumbers(row[doc.player]); len(got) == 0 || got[0] != wantRows {
@@ -369,23 +350,12 @@ func TestDocsMatrixMatchesTheLayout(t *testing.T) {
 				t.Errorf("%s: row %d declares the cover size %v, want %v", doc.name, i+1, got, want)
 			}
 		}
-		// El piso compartido con Configuración y el corte de columnas del
-		// reproductor: el mismo tamaño no puede caer en dos escenas.
 		for _, probe := range []struct {
-			width, height  int
-			stacked, split bool
-		}{
-			{60, 22, true, false},
-			{107, 22, true, false},
-			{108, 22, false, true},
-			{59, 30, false, false},
-			{120, 21, false, false},
-		} {
-			if got := playerGuidedNarrow(probe.width, probe.height); got != probe.stacked {
-				t.Errorf("playerGuidedNarrow(%d, %d) = %t, want %t", probe.width, probe.height, got, probe.stacked)
-			}
-			if got := playerGuidedWide(probe.width, probe.height); got != probe.split {
-				t.Errorf("playerGuidedWide(%d, %d) = %t, want %t", probe.width, probe.height, got, probe.split)
+			width, height int
+			guided        bool
+		}{{60, 22, true}, {107, 22, true}, {108, 22, true}, {59, 30, false}, {120, 21, false}} {
+			if got := playerGuidedEligible(probe.width, probe.height); got != probe.guided {
+				t.Errorf("playerGuidedEligible(%d, %d) = %t, want %t", probe.width, probe.height, got, probe.guided)
 			}
 		}
 	}

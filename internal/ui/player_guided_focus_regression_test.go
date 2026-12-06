@@ -102,10 +102,10 @@ func TestPlayerGuidedFocusKeepsSelectedPlaylistVisible(t *testing.T) {
 		language      string
 		hint          string
 	}{
-		{"wide-en", 108, 23, "en", "l library"},
-		{"wide-es", 108, 23, "es", "l biblioteca"},
-		{"narrow-en", 64, 22, "en", "l library"},
-		{"narrow-es", 64, 22, "es", "l biblioteca"},
+		{"wide-en", 108, 23, "en", "[3] Playlists"},
+		{"wide-es", 108, 23, "es", "[3] Listas de reproducción"},
+		{"narrow-en", 64, 22, "en", "[3] Playlists"},
+		{"narrow-es", 64, 22, "es", "[3] Listas de reproducción"},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			source := guidedFocusSource()
