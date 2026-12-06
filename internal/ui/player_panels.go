@@ -6,6 +6,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+const pulsoVersion = "0.1.0"
+
 const (
 	workspaceSearchRows   = 3
 	workspacePlaybackRows = guidedPlaybackRows + 2

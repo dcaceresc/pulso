@@ -25,9 +25,9 @@ func TestPlayerGuidedSearchFocusLegendListsFieldKeys(t *testing.T) {
 		t.Run(probe.name, func(t *testing.T) {
 			m := guidedSplitModel(t, 108, 23, probe.language, true, "")
 			m.Update(playerViewKey("/"))
-			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View().Content), "\n")[22], " ")
-			if legend != probe.want {
-				t.Fatalf("search-focus legend %q, want %q", legend, probe.want)
+			legend := strings.Split(ansi.Strip(m.View().Content), "\n")[22]
+			if want := playerSpread(probe.want, "v"+pulsoVersion, m.width); legend != want {
+				t.Fatalf("search-focus legend %q, want %q", legend, want)
 			}
 			for _, gone := range []string{"Pausa", "Biblioteca", "Espacio", "Salir: q", "q quit"} {
 				if strings.Contains(legend, gone) {
@@ -59,9 +59,9 @@ func TestPlayerGuidedSaveLegendListsPanelKeys(t *testing.T) {
 				t.Fatal("the save chooser did not open")
 			}
 			m = player
-			legend := strings.TrimRight(strings.Split(ansi.Strip(m.View().Content), "\n")[22], " ")
-			if legend != probe.want {
-				t.Fatalf("save legend %q, want %q", legend, probe.want)
+			legend := strings.Split(ansi.Strip(m.View().Content), "\n")[22]
+			if want := playerSpread(probe.want, "v"+pulsoVersion, player.width); legend != want {
+				t.Fatalf("save legend %q, want %q", legend, want)
 			}
 		})
 	}

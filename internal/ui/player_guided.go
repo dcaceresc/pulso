@@ -90,15 +90,9 @@ func (m *playerModel) guidedSearch(styles playerStyles, width int) playerRow {
 
 func (m *playerModel) playerLegend(styles playerStyles, items []string) string {
 	first, last := items[0], items[len(items)-1]
-	if lipgloss.Width(first)+3+lipgloss.Width(last) > m.width {
-		// Por debajo del mínimo guiado la fila manda como el resto de la escena.
-		return styles.muted.Render(playerFit(first+" | "+last, m.width))
-	}
-	// room reserva la tecla de salida: un elemento del medio solo entra si su
-	// lista sigue dejando « | » más la salida dentro del ancho. El orden fijo
-	// manda la prioridad: al primer elemento que no cabe se detiene la lista,
-	// sin traer uno posterior que cabría.
-	room := m.width - lipgloss.Width(last) - 3
+	version := "v" + pulsoVersion
+	// Reserva la salida y la versión antes de añadir los atajos intermedios.
+	room := m.width - lipgloss.Width(version) - 1 - lipgloss.Width(last) - 3
 	text := first
 	for _, item := range items[1 : len(items)-1] {
 		if lipgloss.Width(text)+3+lipgloss.Width(item) > room {
@@ -107,5 +101,5 @@ func (m *playerModel) playerLegend(styles playerStyles, items []string) string {
 		text += " | " + item
 	}
 	text += " | " + last
-	return styles.muted.Render(text + strings.Repeat(" ", max(0, m.width-lipgloss.Width(text))))
+	return styles.muted.Render(playerSpread(text, version, m.width))
 }
