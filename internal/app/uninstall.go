@@ -30,7 +30,8 @@ const (
 	removeRetryPause   = 50 * time.Millisecond
 	// uninstallWord es la confirmación escrita que exige el comando. Un Enter
 	// vacío nunca borra nada.
-	uninstallWord = "uninstall"
+	uninstallWord   = "uninstall"
+	pulsoBinaryKind = "Pulso binary"
 	// cancelledUninstall es el único cierre que comparten todas las negativas.
 	cancelledUninstall = "Cancelled; nothing was deleted.\n"
 	// unlockHint acompaña al error Failed cuando el objetivo sigue bloqueado por
@@ -70,15 +71,16 @@ type uninstallPlan struct {
 // uninstallDeps inyecta todo lo que toca el sistema: resolución de rutas,
 // inspección de procesos, terminación y borrado.
 type uninstallDeps struct {
-	plan       func() (uninstallPlan, error)
-	executable func() (string, error)
-	cwd        func() (string, error)
-	home       func() (string, error)
-	running    func(context.Context, string) (int, bool, error)
-	image      func(int) string
-	terminate  func(int) error
-	alive      func(int) bool
-	remove     func(string) error
+	plan             func() (uninstallPlan, error)
+	executable       func() (string, error)
+	removeExecutable func(string) error
+	cwd              func() (string, error)
+	home             func() (string, error)
+	running          func(context.Context, string) (int, bool, error)
+	image            func(int) string
+	terminate        func(int) error
+	alive            func(int) bool
+	remove           func(string) error
 	// soloistProcesses enumera los procesos cuya imagen es el binario de Soloist
 	// gestionado. En Windows usa Toolhelp; en otros sistemas devuelve solo el PID
 	// del marcador. Las pruebas lo sustituyen por un fake determinista.
@@ -99,6 +101,7 @@ func newUninstallDeps() uninstallDeps {
 	return uninstallDeps{
 		plan:             func() (uninstallPlan, error) { return uninstallPlanFor(runtime.GOOS, os.Getenv) },
 		executable:       os.Executable,
+		removeExecutable: removePulsoExecutable,
 		cwd:              os.Getwd,
 		home:             os.UserHomeDir,
 		running:          soloist.Running,
@@ -205,6 +208,21 @@ func runUninstall(stdin io.Reader, stdout, stderr io.Writer, deps uninstallDeps)
 		}
 	}
 
+	executable, err := deps.executable()
+	if err != nil || !filepath.IsAbs(executable) {
+		fmt.Fprintln(stderr, "Could not locate the running Pulso binary.\nNothing was deleted.")
+		return 1
+	}
+	binary := uninstallTarget{path: filepath.Clean(executable), kind: pulsoBinaryKind}
+	binaryInfo, err := os.Lstat(binary.path)
+	if err == nil && !binaryInfo.Mode().IsRegular() {
+		err = errors.New("the path is not a regular file")
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(stderr, "Refusing to delete %s: %v\nNothing was deleted.\n", binary.path, err)
+		return 1
+	}
+
 	fmt.Fprintln(stdout, "Pulso will delete:")
 	for _, target := range plan.targets {
 		fmt.Fprintf(stdout, "  %s  %s\n", target.path, target.kind)
@@ -212,6 +230,7 @@ func runUninstall(stdin io.Reader, stdout, stderr io.Writer, deps uninstallDeps)
 	for _, credential := range plan.credentials {
 		fmt.Fprintf(stdout, "  %s  %s\n", credential.label, credential.kind)
 	}
+	fmt.Fprintf(stdout, "  %s  %s\n", binary.path, binary.kind)
 
 	reader := bufio.NewReader(stdin)
 	fmt.Fprintf(stdout, "Type %s to continue: ", uninstallWord)
@@ -310,9 +329,19 @@ func runUninstall(stdin io.Reader, stdout, stderr io.Writer, deps uninstallDeps)
 		}
 		fmt.Fprintf(stdout, "Removed %s  %s\n", credential.label, credential.kind)
 	}
-	printPulsoBinary(stdout, deps.executable)
+	// Conserva el ejecutable si hubo un fallo para poder repetir la limpieza.
 	if !complete {
+		fmt.Fprintf(stdout, "Kept   %s  %s (run uninstall again after fixing the errors)\n", binary.path, binary.kind)
 		return 1
+	}
+	switch err := removeUninstallExecutable(deps.removeExecutable, binary.path, binaryInfo); {
+	case errors.Is(err, os.ErrNotExist):
+		fmt.Fprintf(stdout, "Absent  %s  %s\n", binary.path, binary.kind)
+	case err != nil:
+		fmt.Fprintf(stdout, "Failed  %s  %s: %v\n", binary.path, binary.kind, err)
+		return 1
+	default:
+		fmt.Fprintf(stdout, "Removed %s  %s\n", binary.path, binary.kind)
 	}
 	return 0
 }
@@ -466,12 +495,15 @@ func waitForSoloistProcesses(alive func(int) bool, pids []int, timeout, pause ti
 	}
 }
 
-// printPulsoBinary nunca borra el binario de Pulso: solo informa dónde está.
-func printPulsoBinary(stdout io.Writer, executable func() (string, error)) {
-	path, err := executable()
-	if err != nil || strings.TrimSpace(path) == "" {
-		fmt.Fprintln(stdout, "Pulso binary: unknown (delete it yourself; go install owns it).")
-		return
+// removeUninstallExecutable comprueba que la ruta sigue apuntando al archivo
+// mostrado al usuario antes de borrar únicamente esa entrada.
+func removeUninstallExecutable(remove func(string) error, path string, confirmed os.FileInfo) error {
+	current, err := os.Lstat(path)
+	if err != nil {
+		return err
 	}
-	fmt.Fprintf(stdout, "Pulso binary: %s (delete it yourself; go install owns it).\n", path)
+	if confirmed == nil || !current.Mode().IsRegular() || !os.SameFile(confirmed, current) {
+		return errors.New("the executable path changed during uninstall")
+	}
+	return remove(path)
 }

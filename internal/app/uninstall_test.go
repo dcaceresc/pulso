@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -75,6 +76,13 @@ func (c uninstallCase) create(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	binary := c.binaryPath()
+	if err := os.MkdirAll(filepath.Dir(binary), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binary, []byte("fixture"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (c uninstallCase) binaryPath() string {
@@ -85,6 +93,7 @@ func (c uninstallCase) deps() uninstallDeps {
 	return uninstallDeps{
 		plan:             func() (uninstallPlan, error) { return c.plan, nil },
 		executable:       func() (string, error) { return c.binaryPath(), nil },
+		removeExecutable: os.Remove,
 		cwd:              func() (string, error) { return filepath.Join(c.root, "work", "repo"), nil },
 		home:             func() (string, error) { return c.root, nil },
 		running:          func(context.Context, string) (int, bool, error) { return 0, false, nil },
@@ -150,7 +159,11 @@ func TestUninstallPrintsPlanAndRequiresTypedWord(t *testing.T) {
 			if !strings.Contains(stdout, "Cancelled; nothing was deleted.") {
 				t.Fatalf("stdout = %q", stdout)
 			}
+			if !strings.Contains(stdout, fixture.binaryPath()+"  "+pulsoBinaryKind) {
+				t.Fatalf("the executable was not listed before confirmation: %q", stdout)
+			}
 			assertPresent(t, fixture.paths...)
+			assertPresent(t, fixture.binaryPath())
 		})
 	}
 }
@@ -168,10 +181,70 @@ func TestUninstallRemovesEveryTarget(t *testing.T) {
 			t.Fatalf("stdout = %q, missing removal of %q", stdout, target.path)
 		}
 	}
-	wantBinary := "Pulso binary: " + fixture.binaryPath()
-	if !strings.Contains(stdout, wantBinary) || !strings.Contains(stdout, "go install") {
-		t.Fatalf("stdout = %q, want the Pulso binary hint", stdout)
+	assertGone(t, fixture.binaryPath())
+	if !strings.Contains(stdout, "Removed "+fixture.binaryPath()+"  "+pulsoBinaryKind) {
+		t.Fatalf("stdout = %q, want removal of the Pulso binary", stdout)
 	}
+}
+
+func TestUninstallRemovesRunningExecutable(t *testing.T) {
+	const childBinary = "pulso-uninstall-fixture"
+	const childPathEnv = "PULSO_TEST_UNINSTALL_EXECUTABLE"
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := childBinary
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if expected := os.Getenv(childPathEnv); expected != "" {
+		if !strings.EqualFold(self, expected) || filepath.Base(self) != name {
+			t.Fatal("the executable is not the disposable test copy")
+		}
+		if err := removePulsoExecutable(self); err != nil {
+			t.Fatal(err)
+		}
+		assertGone(t, self)
+		return
+	}
+	program, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "-test.run=^TestUninstallRemovesRunningExecutable$")
+	cmd.Env = append(os.Environ(), childPathEnv+"="+path)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("self-removal failed: %v\n%s", err, output)
+	}
+	assertGone(t, path)
+}
+
+func TestUninstallKeepsAReplacementExecutable(t *testing.T) {
+	fixture := newUninstallCase(t)
+	fixture.create(t)
+	path := fixture.binaryPath()
+	deps := fixture.deps()
+	deps.running = func(context.Context, string) (int, bool, error) {
+		if err := os.Rename(path, path+".original"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("replacement"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return 0, false, nil
+	}
+	code, stdout, stderr := runUninstallFixture(t, deps, "uninstall\n")
+	if code != 1 || stderr != "" || !strings.Contains(stdout, "executable path changed") {
+		t.Fatalf("exit = %d, stderr = %q, stdout = %q", code, stderr, stdout)
+	}
+	assertPresent(t, path)
 }
 
 func TestUninstallReportsAbsentTargetsAndIsIdempotent(t *testing.T) {
@@ -477,7 +550,7 @@ func TestUninstallKeepsGoingAfterAFailedDeletion(t *testing.T) {
 	if !strings.Contains(stdout, "Failed  "+failing+"  Spotify Client ID: "+boom.Error()) {
 		t.Fatalf("stdout = %q", stdout)
 	}
-	assertPresent(t, failing)
+	assertPresent(t, failing, fixture.binaryPath())
 	for _, path := range fixture.paths[2:] {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			t.Fatalf("%s was not processed after the failure: %v", path, err)

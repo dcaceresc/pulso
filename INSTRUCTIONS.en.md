@@ -225,22 +225,17 @@ The Soloist key and the Client ID are stored automatically when you enter them i
 
 ## Uninstalling
 
-`pulso uninstall` deletes what Pulso and Soloist keep in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
+`pulso uninstall` removes the Pulso executable you invoked and the files and credentials it manages in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
 
 When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` enumerates every process whose image is the managed Soloist binary and asks them all to stop, then waits until none remain; if any is still alive after the wait, the command aborts without deleting anything. It never terminates a process whose image is not Soloist, and it never sends `SIGKILL`; on Windows it uses the platform's process termination.
 
 It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Soloist key and the Client ID from the credential store, the previous `client-id` file, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
 
-Each target is reported as `Removed`, `Absent` or `Failed` with the error. A target that is already gone is not a problem: running the command twice finishes well. If one deletion fails, it is reported and the command continues with the rest, but the exit code is 1; it is 0 only when every target was removed or absent.
+Each target is reported as `Removed`, `Absent` or `Failed`. If cleanup fails, the command continues with the remaining data and keeps the executable so you can retry. It exits with code 0 when every target was removed or already absent.
 
-To change the Soloist key or the Client ID, run `pulso uninstall` and enter them again, because the uninstall removes them from the store. The pairing with Spotify and the Web API authorization cannot be recovered either: after uninstalling you have to repeat both. The command does not delete the Pulso binary: it prints its path so you can delete it yourself, because `go install` owns it.
+To use Pulso again, reinstall it with `go install ./cmd/pulso` and repeat Spotify pairing and authorization. The command removes the copy of the executable you invoked. Any other copies you installed on your `PATH` remain available separately.
 
-```sh
-bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"
-rm "$bin/pulso"
-```
-
-On Windows the binary is `pulso.exe` in the same folder. If a path does not belong to Pulso or Soloist, is your home directory, the system root or the directory you are working in, the command refuses to delete and exits without touching anything.
+If a path does not belong to Pulso or Soloist, is your home directory, the system root or the directory you are working in, the command refuses to delete and exits without touching anything.
 
 ## Diagnostics and troubleshooting
 
@@ -290,20 +285,15 @@ Contributor and agent rules live in [AGENTS.md](AGENTS.md).
 
 ## Uninstalling
 
-`pulso uninstall` deletes what Pulso and Soloist keep in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
+`pulso uninstall` removes the Pulso executable you invoked and the files and credentials it manages in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
 
 When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` enumerates every process whose image is the managed Soloist binary and asks them all to stop, then waits until none remain; if any is still alive after the wait, the command aborts without deleting anything. It never terminates a process whose image is not Soloist, and it never sends `SIGKILL`; on Windows it uses the platform's process termination.
 
 It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Soloist key and the Client ID from the credential store, the previous `client-id` file, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
 
-Each target is reported as `Removed`, `Absent` or `Failed` with the error. A target that is already gone is not a problem: running the command twice finishes well. If one deletion fails, it is reported and the command continues with the rest, but the exit code is 1; it is 0 only when every target was removed or absent.
+Each target is reported as `Removed`, `Absent` or `Failed`. If cleanup fails, the command continues with the remaining data and keeps the executable so you can retry. It exits with code 0 when every target was removed or already absent.
 
-To change the Soloist key or the Client ID, run `pulso uninstall` and enter them again, because the uninstall removes them from the store. The pairing with Spotify and the Web API authorization cannot be recovered either: after uninstalling you have to repeat both. The command does not delete the Pulso binary: it prints its path so you can delete it yourself, because `go install` owns it.
+To use Pulso again, reinstall it with `go install ./cmd/pulso` and repeat Spotify pairing and authorization. The command removes the copy of the executable you invoked. Any other copies you installed on your `PATH` remain available separately.
 
-```sh
-bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"
-rm "$bin/pulso"
-```
-
-On Windows the binary is `pulso.exe` in the same folder. If a path does not belong to Pulso or Soloist, is your home directory, the system root or the directory you are working in, the command refuses to delete and exits without touching anything.
+If a path does not belong to Pulso or Soloist, is your home directory, the system root or the directory you are working in, the command refuses to delete and exits without touching anything.
 

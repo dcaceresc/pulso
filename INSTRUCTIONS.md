@@ -225,22 +225,17 @@ La clave de Soloist y el Client ID se guardan automáticamente al ingresarlos en
 
 ## Desinstalar
 
-`pulso uninstall` borra lo que Pulso y Soloist guardan en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
+`pulso uninstall` elimina el ejecutable de Pulso que invocaste y los archivos y credenciales que gestiona en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
 
 Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` enumera todos los procesos cuya imagen es el binario de Soloist gestionado y les pide que terminen, y espera a que no quede ninguno; si alguno sigue vivo al agotarse la espera, aborta sin borrar nada. Nunca termina un proceso cuya imagen no sea Soloist, y nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
 
 Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), la clave de Soloist y el Client ID del almacén de credenciales, el archivo `client-id` anterior, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
 
-Cada objetivo se informa como `Removed`, `Absent` o `Failed` con el error. Un objetivo que ya no existe no es un problema: ejecutar el comando dos veces termina bien. Si un borrado falla, se informa y se sigue con los demás, pero el código de salida es 1; solo es 0 cuando todo se borró o ya no estaba.
+Cada objetivo se informa como `Removed`, `Absent` o `Failed`. Si falla la limpieza, el comando sigue con los demás datos y conserva el ejecutable para que puedas reintentar. El código de salida es 0 cuando todos los objetivos se eliminaron o ya estaban ausentes.
 
-Para cambiar la clave de Soloist o el Client ID hay que ejecutar `pulso uninstall` y volver a ingresarlos, porque la desinstalación los borra del almacén. El emparejamiento de Spotify y la autorización de la Web API tampoco se pueden recuperar: después de desinstalar hay que repetir los dos pasos. La desinstalación no borra el binario de Pulso: indica su ruta para que lo borres tú, porque `go install` es su dueño.
+Para usar Pulso de nuevo, reinstálalo con `go install ./cmd/pulso` y repite el emparejamiento y la autorización de Spotify. El comando elimina la copia del ejecutable que invocaste. Si instalaste otras copias en tu `PATH`, cada una sigue disponible por separado.
 
-```sh
-bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"
-rm "$bin/pulso"
-```
-
-En Windows el binario está en la misma carpeta como `pulso.exe`. Si una ruta no pertenece a Pulso o Soloist, es tu carpeta personal, la raíz del sistema o el directorio donde estás trabajando, el comando se niega a borrar y termina sin tocar nada.
+Si una ruta no pertenece a Pulso o Soloist, es tu carpeta personal, la raíz del sistema o el directorio donde estás trabajando, el comando se niega a borrar y termina sin tocar nada.
 
 ## Diagnóstico y solución de problemas
 
@@ -290,20 +285,15 @@ Las reglas para agentes y colaboradores están en [AGENTS.md](AGENTS.md).
 
 ## Desinstalar
 
-`pulso uninstall` borra lo que Pulso y Soloist guardan en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
+`pulso uninstall` elimina el ejecutable de Pulso que invocaste y los archivos y credenciales que gestiona en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
 
 Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` enumera todos los procesos cuya imagen es el binario de Soloist gestionado y les pide que terminen, y espera a que no quede ninguno; si alguno sigue vivo al agotarse la espera, aborta sin borrar nada. Nunca termina un proceso cuya imagen no sea Soloist, y nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
 
 Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), la clave de Soloist y el Client ID del almacén de credenciales, el archivo `client-id` anterior, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
 
-Cada objetivo se informa como `Removed`, `Absent` o `Failed` con el error. Un objetivo que ya no existe no es un problema: ejecutar el comando dos veces termina bien. Si un borrado falla, se informa y se sigue con los demás, pero el código de salida es 1; solo es 0 cuando todo se borró o ya no estaba.
+Cada objetivo se informa como `Removed`, `Absent` o `Failed`. Si falla la limpieza, el comando sigue con los demás datos y conserva el ejecutable para que puedas reintentar. El código de salida es 0 cuando todos los objetivos se eliminaron o ya estaban ausentes.
 
-Para cambiar la clave de Soloist o el Client ID hay que ejecutar `pulso uninstall` y volver a ingresarlos, porque la desinstalación los borra del almacén. El emparejamiento de Spotify y la autorización de la Web API tampoco se pueden recuperar: después de desinstalar hay que repetir los dos pasos. La desinstalación no borra el binario de Pulso: indica su ruta para que lo borres tú, porque `go install` es su dueño.
+Para usar Pulso de nuevo, reinstálalo con `go install ./cmd/pulso` y repite el emparejamiento y la autorización de Spotify. El comando elimina la copia del ejecutable que invocaste. Si instalaste otras copias en tu `PATH`, cada una sigue disponible por separado.
 
-```sh
-bin="$(go env GOBIN)"; [ -n "$bin" ] || bin="$(go env GOPATH)/bin"
-rm "$bin/pulso"
-```
-
-En Windows el binario está en la misma carpeta como `pulso.exe`. Si una ruta no pertenece a Pulso o Soloist, es tu carpeta personal, la raíz del sistema o el directorio donde estás trabajando, el comando se niega a borrar y termina sin tocar nada.
+Si una ruta no pertenece a Pulso o Soloist, es tu carpeta personal, la raíz del sistema o el directorio donde estás trabajando, el comando se niega a borrar y termina sin tocar nada.
 

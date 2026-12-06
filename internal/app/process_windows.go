@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // stillActive es el código que Windows informa para un proceso vivo.
@@ -44,6 +46,26 @@ func queryFullProcessImageName(handle syscall.Handle, buffer *uint16, size *uint
 		return callErr
 	}
 	return syscall.EINVAL
+}
+
+// removePulsoExecutable retira la entrada del ejecutable al cerrar el handle,
+// aunque Windows aún mantenga cargada la imagen del proceso.
+func removePulsoExecutable(path string) error {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	handle, err := windows.CreateFile(name, windows.DELETE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return err
+	}
+	flags := uint32(windows.FILE_DISPOSITION_DELETE | windows.FILE_DISPOSITION_POSIX_SEMANTICS)
+	err = windows.SetFileInformationByHandle(handle, windows.FileDispositionInfoEx,
+		(*byte)(unsafe.Pointer(&flags)), uint32(unsafe.Sizeof(flags)))
+	closeErr := windows.CloseHandle(handle)
+	return errors.Join(err, closeErr)
 }
 
 // terminateSoloistProcess usa TerminateProcess, la terminación que ofrece la

@@ -14,6 +14,10 @@ import (
 	"github.com/dcaceresc/pulso/internal/soloist"
 )
 
+func removePulsoExecutable(path string) error {
+	return os.Remove(path)
+}
+
 // terminateSoloistProcess pide al daemon que termine con SIGTERM. Nunca envía
 // SIGKILL: si no obedece, la desinstalación aborta sin borrar nada.
 func terminateSoloistProcess(pid int) error {
