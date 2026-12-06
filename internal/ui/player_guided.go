@@ -10,6 +10,16 @@ type guidedPlayerPalette struct {
 	surface, dim, rule, selected, success, warning lipgloss.Style
 }
 
+// Filas fijas de la escena con catálogo. La vista y removePromptFits comparten
+// estas cuentas, así una confirmación que se dibuja entera no puede quedarse sin
+// filas de cuerpo ni al contrario.
+const (
+	guidedCatalogHeaderRows = 4 // banner, estado, búsqueda y su regla
+	guidedNarrowLibraryRows = 1 // selector de biblioteca antes de la búsqueda
+	guidedStripRuleRows     = 1 // regla que separa el cuerpo de la franja
+	guidedNoticeRows        = 3 // avisos de sesión como máximo
+)
+
 // guidedPlayerStyles aplica la paleta guiada compartida en los tres temas
 // (S2): la superficie, las reglas y los estados salen de guidedThemeColors,
 // igual que en el asistente, en vez de caer a la paleta de preferencias.
@@ -49,8 +59,6 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 		return m.guidedLocalPlayerView(styles)
 	}
 	w, h := m.width, m.height
-	// La escena sin catálogo ya salió arriba; este camino siempre tiene catálogo.
-	catalog := true
 	context := m.text("player", "reproductor") + m.text(" · catalog", " · catálogo")
 	rows := []string{styles.banner.Render(playerSpread("Pulso", context, w))}
 	rule := styles.guided.rule.Render(strings.Repeat("─", w))
@@ -60,65 +68,70 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 		}
 	}
 	notice := playerSentenceRows(m.statusRows(), w)
-	// El aviso real conserva sus filas antes de la leyenda; el cuerpo cede primero.
-	if len(notice) > 3 {
-		notice = notice[:3]
+	// El aviso real conserva sus filas antes que el cuerpo; la leyenda no cede.
+	if len(notice) > guidedNoticeRows {
+		notice = notice[:guidedNoticeRows]
 	}
 	limit := h - 2 - len(notice)
-	var boxTop int
-	if catalog {
-		play := m.guidedPlayback(styles, w)
-		appendRows([]playerRow{m.guidedCatalogStatus(styles), m.guidedSearch(styles, w-2)})
-		rows = append(rows, rule)
-		var summary, overflow []playerRow
-		// La confirmación destructiva se promueve entera y envuelta por palabras
-		// en las dos escenas guiadas: la tabla no guarda una copia recortada y
-		// Enter nunca se ejecuta sobre un nombre partido.
-		confirmation := guidedConfirmationRows(m.saveTo.phase, m.removePrompt(), w)
-		if m.guidedNarrow() {
-			summary = m.guidedQueueSummary(styles)
-		} else {
-			overflow = m.guidedOverflow(styles)
-			// Una frase excepcionalmente larga no puede sacar del cuadro ni la
-			// carátula ni las filas imprescindibles de navegación; la
-			// confirmación no cede sus filas.
-			maxOverflow := limit - len(rows) - len(play) - playerMinBodyRoom - len(confirmation)
-			if maxOverflow < 0 {
-				maxOverflow = 0
-			}
-			if len(overflow) > maxOverflow {
-				if maxOverflow == 0 {
-					overflow = nil
-				} else {
-					overflow = overflow[:maxOverflow]
-					last := &overflow[len(overflow)-1]
-					last.text = playerFit(last.text, w-1) + "…"
-				}
-			}
-		}
-		room := limit - len(rows) - len(play) - len(summary) - len(overflow) - len(confirmation)
-		if m.guidedNarrow() {
-			body := m.guidedStackedRows(styles, room)
-			for i := 0; i < room; i++ {
-				appendRows([]playerRow{playerRowAt(body, i)})
-			}
-		} else {
-			appendRows(m.guidedSplitRows(styles, room))
-		}
-		appendRows(overflow)
-		appendRows(confirmation)
-		boxTop = len(rows)
-		rows = append(rows, play...)
-		appendRows(summary)
+	play := m.guidedPlayback(styles, w)
+	appendRows([]playerRow{m.guidedCatalogStatus(styles)})
+	narrow := m.guidedNarrow()
+	if narrow {
+		// La maqueta apilada abre con la biblioteca real y después busca.
+		appendRows([]playerRow{m.guidedStackedLibrary(styles)})
 	}
+	appendRows([]playerRow{m.guidedSearch(styles, w-2)})
+	rows = append(rows, rule)
+	var summary, overflow []playerRow
+	// La confirmación destructiva se promueve entera y envuelta por palabras
+	// en las dos escenas guiadas: la tabla no guarda una copia recortada y
+	// Enter nunca se ejecuta sobre un nombre partido.
+	confirmation := guidedConfirmationRows(m.saveTo.phase, m.removePrompt(), w)
+	if narrow {
+		summary = m.guidedQueueSummary(styles)
+	} else {
+		overflow = m.guidedOverflow(styles)
+		// Una frase excepcionalmente larga no puede sacar de la escena la
+		// franja ni las filas imprescindibles de navegación; la confirmación no
+		// cede sus filas.
+		maxOverflow := limit - len(rows) - guidedStripRuleRows - len(play) - playerMinBodyRoom - len(confirmation)
+		if maxOverflow < 0 {
+			maxOverflow = 0
+		}
+		if len(overflow) > maxOverflow {
+			if maxOverflow == 0 {
+				overflow = nil
+			} else {
+				overflow = overflow[:maxOverflow]
+				last := &overflow[len(overflow)-1]
+				last.text = playerFit(last.text, w-1) + "…"
+			}
+		}
+	}
+	room := limit - len(rows) - guidedStripRuleRows - len(play) - len(summary) - len(overflow) - len(confirmation)
+	room = max(0, room)
+	if narrow {
+		body := m.guidedStackedRows(styles, room)
+		for i := 0; i < room; i++ {
+			appendRows([]playerRow{playerRowAt(body, i)})
+		}
+	} else {
+		appendRows(m.guidedSplitRows(styles, room))
+	}
+	appendRows(overflow)
+	appendRows(confirmation)
+	// La regla separa el cuerpo de la franja; la franja no dibuja marco.
+	rows = append(rows, rule)
+	stripTop := len(rows)
+	rows = append(rows, play...)
+	appendRows(summary)
 	appendRows(notice)
 	for len(rows) < h-2 {
 		appendRows([]playerRow{{}})
 	}
-	rows = append(rows, rule, m.guidedLegend(styles, catalog))
-	// La imagen se ancla a la primera fila interior de la caja del catálogo,
-	// justo debajo de su borde superior.
-	rows[h-1] = m.coverSixelFrame(rows, boxTop+1+playerArtFirstRow, coverSixelColumn)
+	rows = append(rows, rule, m.guidedLegend(styles, true))
+	// La imagen se ancla a la primera fila real de la franja, sin borde previo.
+	rows[h-1] = m.coverSixelFrame(rows, stripTop, coverSixelColumn)
 	return strings.Join(rows, "\n")
 }
 
@@ -145,9 +158,37 @@ func (m *playerModel) guidedCatalogStatus(styles playerStyles) playerRow {
 	return playerRow{text: tone.Render(left) + styles.muted.Render(playerPad("", m.width-lipgloss.Width(left)-lipgloss.Width(label))+label), painted: true}
 }
 
+// guidedSearch dibuja la búsqueda del catálogo reservando el cursor: una
+// consulta más larga que el campo se recorta antes que perder el guion bajo. La
+// cuenta real solo ocupa el hueco que sobre.
 func (m *playerModel) guidedSearch(styles playerStyles, width int) playerRow {
 	key := styles.muted.Render("/ ")
-	return playerRow{text: key + m.searchRow(width, styles), painted: true}
+	labelText := m.text("Search: ", "Buscar: ")
+	label := styles.label.Render(labelText)
+	account := ""
+	if m.profileName != "" {
+		account = m.profileText()
+	}
+	rightWidth := 0
+	if account != "" && width-lipgloss.Width(labelText)-lipgloss.Width(account)-3 >= 8 {
+		rightWidth = lipgloss.Width(account) + 2
+	}
+	fieldWidth := max(0, width-lipgloss.Width(labelText)-rightWidth)
+	field, fieldStyle := m.query, styles.guided.surface
+	switch {
+	case m.focus == playerFocusSearch:
+		field = playerFit(field, max(0, fieldWidth-1)) + "_"
+	case field == "":
+		field, fieldStyle = m.text("type to search", "escribe para buscar"), styles.muted
+	}
+	field = playerFit(field, fieldWidth)
+	left := label + fieldStyle.Render(field)
+	gap := width - lipgloss.Width(labelText) - lipgloss.Width(field) - rightWidth
+	text := key + left + styles.guided.surface.Render(strings.Repeat(" ", max(0, gap)))
+	if rightWidth > 0 {
+		text += styles.guided.surface.Render("  ") + styles.muted.Render(account)
+	}
+	return playerRow{text: text, painted: true}
 }
 
 func (m *playerModel) guidedLegend(styles playerStyles, catalog bool) string {

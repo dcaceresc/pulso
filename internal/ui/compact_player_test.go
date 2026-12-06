@@ -63,20 +63,24 @@ func TestCompactPlayerGeometry(t *testing.T) {
 }
 
 // TestPlayerGuidedSplitAdjacentFramesAndContext fija que el reparto guiado
-// conserva la cola pegada a la caja y su contexto, sin una regla intermedia: la
-// caja ocupa las siete filas anteriores a la regla del pie.
+// conserva la cola y su contexto sobre la franja, sin el recuadro alto: la
+// franja ocupa las cuatro filas anteriores a la regla del pie y su propia regla
+// la separa del cuerpo.
 func TestPlayerGuidedSplitAdjacentFramesAndContext(t *testing.T) {
 	m := e6DeclaredWorkspace(t)
 	rows := playerViewRows(t, m, 120, 30)
-	bottom := len(rows) - 3
-	if !strings.HasPrefix(rows[bottom], "└") || !strings.HasSuffix(rows[bottom], "┘") {
-		t.Fatalf("the player box does not end directly above the footer rule:\n%s", strings.Join(rows, "\n"))
+	strip := guidedCatalogStripTop(t, rows, "es")
+	if strip+guidedPlaybackRows != len(rows)-2 || rows[len(rows)-2] != strings.Repeat("─", 120) {
+		t.Fatalf("the strip does not end above the footer rule:\n%s", strings.Join(rows, "\n"))
 	}
-	if !strings.HasPrefix(rows[bottom-6], "┌─ AHORA ") {
-		t.Fatalf("the guided box is not seven rows tall:\n%s", strings.Join(rows, "\n"))
+	if strings.TrimSpace(rows[strip-1]) != strings.Repeat("─", 120) {
+		t.Fatalf("the body is not separated from the strip by a rule:\n%s", strings.Join(rows, "\n"))
 	}
-	if !strings.Contains(strings.Join(rows[:bottom-6], "\n"), "CONTEXTO") {
+	if !strings.Contains(strings.Join(rows[:strip-1], "\n"), "CONTEXTO") {
 		t.Fatal("queue context removed")
+	}
+	if strings.Contains(strings.Join(rows[strip:], "\n"), "┌─ AHORA") {
+		t.Fatal("the guided strip kept the old box heading")
 	}
 	if rows[3] != strings.Repeat("─", 120) {
 		t.Fatal("header separator removed")
@@ -176,16 +180,13 @@ func TestPlayerGuidedSplitFocusAccentsItsHeadings(t *testing.T) {
 		check(m.text("LIBRARY", "BIBLIOTECA"), playerSplitLibraryZone, m.focus == playerFocusSidebar)
 		check(heading, m.guidedTableWidth(), m.focus == playerFocusTable)
 		check(m.text("QUEUE", "COLA"), playerSplitQueueZone, step.queue)
-		boxTop := playerViewFindRow(rows, "┌─ AHORA")
-		if boxTop < 0 {
-			t.Fatalf("missing the guided player box:\n%s", strings.Join(rows, "\n"))
+		strip := guidedCatalogStripTop(t, rows, "es")
+		label := m.text("NOW PLAYING", "AHORA")
+		if !strings.Contains(rows[strip], styles.guided.dim.Render(label)) {
+			t.Fatalf("the strip label is not neutral: %q", rows[strip])
 		}
-		if !strings.HasPrefix(rows[boxTop], styles.guided.rule.Render("┌─ ")) {
-			t.Fatalf("player status frame is not neutral: %q", rows[boxTop])
-		}
-		bottom := styles.guided.rule.Render("└" + strings.Repeat("─", 118) + "┘")
-		if rows[len(rows)-3] != bottom {
-			t.Fatalf("player bottom is not muted: %q", rows[len(rows)-3])
+		if !strings.HasPrefix(rows[strip], styles.guided.surface.Render(strings.Repeat(" ", coverSixelColumn-1))) {
+			t.Fatalf("the strip does not paint the scene surface: %q", rows[strip])
 		}
 	}
 }

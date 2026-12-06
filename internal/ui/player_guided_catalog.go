@@ -73,15 +73,22 @@ func (m *playerModel) guidedSplitRows(styles playerStyles, room int) []playerRow
 	return rows
 }
 
-func (m *playerModel) guidedStackedRows(styles playerStyles, room int) []playerRow {
-	w := m.width
+// guidedStackedLibrary dibuja el selector real de la biblioteca antes de la
+// búsqueda en la escena apilada, con el marcador de foco en su propia celda.
+func (m *playerModel) guidedStackedLibrary(styles playerStyles) playerRow {
 	marker := ""
 	if m.focus == playerFocusSidebar {
 		marker = "> "
 	}
-	body := []playerRow{{text: marker + m.librarySwitcher(w-lipgloss.Width(marker)), style: m.zoneEdge(playerFocusSidebar, styles)},
-		m.guidedTrackHeading(styles)}
-	return append(body, m.guidedTableRows(w, styles, max(0, room-len(body)))...)
+	return playerRow{
+		text:  marker + m.librarySwitcher(m.width-lipgloss.Width(marker)),
+		style: m.zoneEdge(playerFocusSidebar, styles),
+	}
+}
+
+func (m *playerModel) guidedStackedRows(styles playerStyles, room int) []playerRow {
+	body := []playerRow{m.guidedTrackHeading(styles)}
+	return append(body, m.guidedTableRows(m.width, styles, max(0, room-len(body)))...)
 }
 
 // guidedPromptLines envuelve la confirmación destructiva por palabras. Una
@@ -135,25 +142,26 @@ func guidedConfirmationRows(phase savePhase, prompt string, width int) []playerR
 // cortar palabras en la escena guiada. Sin sitio no se abre una confirmación que
 // Enter ejecutaría a ciegas: la acción se queda en el respaldo seguro de
 // siempre, el aviso de retirada fallida, que no toca Spotify. En el respaldo
-// clásico no cambia nada.
+// clásico no cambia nada. La cuenta usa las mismas filas fijas y la misma
+// franja que la vista, para que el diálogo y el dibujo no puedan discrepar.
 func (m *playerModel) removePromptFits() bool {
 	lines, ok := guidedPromptLines(m.removePrompt(), m.width)
 	if !ok {
 		return false
 	}
 	notice := playerSentenceRows(m.statusRows(), m.width)
-	if len(notice) > 3 {
-		notice = notice[:3]
+	if len(notice) > guidedNoticeRows {
+		notice = notice[:guidedNoticeRows]
 	}
 	limit := m.height - 2 - len(notice)
 	switch {
 	case playerGuidedNarrow(m.width, m.height):
 		summary := len(m.guidedQueueSummary(m.styles()))
-		return len(lines) <= limit-4-guidedPlaybackRows-summary
+		return len(lines) <= limit-guidedCatalogHeaderRows-guidedNarrowLibraryRows-guidedStripRuleRows-guidedPlaybackRows-summary
 	case playerGuidedWide(m.width, m.height):
-		// El cuerpo del reparto conserva sus filas mínimas; el resto de frases
-		// promovidas ceden antes que la confirmación.
-		return len(lines) <= limit-4-guidedPlaybackRows-playerMinBodyRoom
+		// El cuerpo conserva sus filas mínimas; el resto de frases promovidas
+		// ceden antes que la confirmación y que la franja.
+		return len(lines) <= limit-guidedCatalogHeaderRows-guidedStripRuleRows-guidedPlaybackRows-playerMinBodyRoom
 	}
 	return true
 }

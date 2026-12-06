@@ -208,7 +208,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 				label, row, column := "PLAYING · WITHOUT CATALOG", 3, guidedLocalMargin+1
 				if catalog {
 					m.library.source = &libraryFake{playlists: libraryPlaylistsFixture()}
-					label, row, column = "┌─ NOW PLAYING", 2, coverSixelColumn
+					label, row, column = "NOW PLAYING", 1, coverSixelColumn
 				} else if size[0] >= guidedLocalPanelWidth {
 					column = coverSixelColumn + (size[0]-guidedLocalPanelWidth)/2
 				}
@@ -235,8 +235,15 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 				}
 				before := m.sixel.damage
 				m.state.PositionMS += 30000
-				if updated := m.View(); updated == view || m.sixel.damage != before {
-					t.Fatalf("%dx%d repainted the artwork for a progress-only change", size[0], size[1])
+				updated := m.View()
+				if updated == view {
+					t.Fatalf("%dx%d did not refresh the progress", size[0], size[1])
+				}
+				if catalog && (m.sixel.damage == before || !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21")) {
+					t.Fatalf("%dx%d did not refresh the strip row under the image", size[0], size[1])
+				}
+				if !catalog && m.sixel.damage != before {
+					t.Fatalf("%dx%d repainted the local artwork for a progress-only change", size[0], size[1])
 				}
 			})
 		}
@@ -365,21 +372,31 @@ func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
 					t.Fatalf("the rule is not directly above the legend: %q", rows[size[1]-2])
 				}
 				if catalog {
-					top := playerViewFindRow(rows, "┌─")
-					if top < 2 {
-						t.Fatalf("playback box starts at row %d:\n%s", top, strings.Join(rows, "\n"))
+					strip := guidedCatalogStripTop(t, rows, "es")
+					if strip < 3 || strings.TrimSpace(rows[strip-1]) != strings.Repeat("─", size[0]) {
+						t.Fatalf("the strip starts at row %d without its rule:\n%s", strip, strings.Join(rows, "\n"))
 					}
-					if !strings.Contains(rows[1], "catálogo activo") || !strings.HasPrefix(rows[2], "/ Buscar:") ||
+					if !strings.Contains(rows[1], "catálogo activo") {
+						t.Fatalf("catalog status row changed:\n%s", strings.Join(rows, "\n"))
+					}
+					if size[0] < playerSplitWideWidth {
+						if !strings.Contains(rows[2], "BIBLIOTECA: ♪ Rock Chileno") ||
+							!strings.HasPrefix(rows[3], "/ Buscar:") ||
+							strings.TrimSpace(rows[4]) != strings.Repeat("─", size[0]) {
+							t.Fatalf("the stacked order is not library, search, rule:\n%s", strings.Join(rows, "\n"))
+						}
+					} else if !strings.HasPrefix(rows[2], "/ Buscar:") ||
 						strings.TrimSpace(rows[3]) != strings.Repeat("─", size[0]) {
-						t.Fatalf("catalog header order changed:\n%s", strings.Join(rows, "\n"))
+						t.Fatalf("the split header order changed:\n%s", strings.Join(rows, "\n"))
 					}
 					heading := playerViewFindRow(rows, "PISTAS ·")
-					if heading <= 3 || heading >= top {
+					if heading <= 3 || heading >= strip {
 						t.Fatalf("the track heading is outside the body: %d", heading)
 					}
 					if size[0] < playerSplitWideWidth {
-						if playerViewFindRow(rows, "COLA", "Huelga de Dolores") <= top {
-							t.Fatalf("the stacked queue summary is not below the box:\n%s", strings.Join(rows, "\n"))
+						summary := playerViewFindRow(rows, "COLA", "Huelga de Dolores")
+						if summary != strip+guidedPlaybackRows {
+							t.Fatalf("the stacked queue summary is not below the strip:\n%s", strings.Join(rows, "\n"))
 						}
 					} else {
 						if playerViewFindRow(rows, "BIBLIOTECA", "PISTAS ·", "COLA") < 0 ||

@@ -286,8 +286,8 @@ func TestPlayerGuidedRemoveConfirmationInvalidatedOnResize(t *testing.T) {
 // confirmación no se queda armada si un aviso nuevo le quita las filas que
 // necesitaba: se invalida antes de dibujarse recortada y Enter no quita nada.
 func TestPlayerGuidedPendingRemovalRevalidatedOnStateNotice(t *testing.T) {
-	track := strings.Repeat("Palabra ", 25)
-	playlist := strings.Repeat("Lista ", 25)
+	track := strings.Repeat("Palabra ", 30)
+	playlist := strings.Repeat("Lista ", 30)
 	m, source := guidedOpenRemoval(t, 60, 22, track, playlist)
 	if got := guidedSavePhase(m); got != saveConfirming {
 		t.Fatalf("phase = %v, want saveConfirming before the notice", got)

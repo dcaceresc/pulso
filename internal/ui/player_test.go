@@ -1430,7 +1430,8 @@ func TestPlayerViewLibrarySwitcher(t *testing.T) {
 		// La caja dibuja sus propios bordes: el separador prohibido es el de
 		// columnas, que quedaría fuera de ella.
 		for _, row := range strings.Split(view, "\n") {
-			if compactPlayerTop(row) || strings.HasPrefix(row, "┌─") {
+			if compactPlayerTop(row) || strings.HasPrefix(row, "┌─") ||
+				strings.Contains(row, "NOW PLAYING") || strings.Contains(row, "AHORA") {
 				break
 			}
 			if strings.Contains(row, "│") {
@@ -1764,17 +1765,18 @@ func TestPlayerViewFillsTheWindow(t *testing.T) {
 			}
 			bottom := "└" + strings.Repeat("─", tt.width-2) + "┘"
 			if playerGuidedEligible(tt.width, tt.height) {
-				// El guiado también termina en la regla y la leyenda del pie; en el
-				// apilado el resumen de la cola queda entre la caja y la regla.
+				// El guiado termina en la regla y la leyenda del pie; en el apilado
+				// el resumen de la cola queda entre la franja y la regla.
+				strip := guidedCatalogStripTop(t, rows, "en")
 				if playerGuidedNarrow(tt.width, tt.height) {
 					queue := playerViewFindRow(rows, "QUEUE", "Huelga de Dolores")
-					if queue != tt.height-3 || rows[queue-1] != bottom {
-						t.Fatalf("guided queue must follow the last frame and precede the legend:\n%s", strings.Join(rows, "\n"))
+					if queue != tt.height-3 || strip != tt.height-7 || rows[queue-1] != rows[strip+guidedPlaybackRows-1] {
+						t.Fatalf("guided queue must follow the strip and precede the legend:\n%s", strings.Join(rows, "\n"))
 					}
 					return
 				}
-				if rows[tt.height-3] != bottom {
-					t.Fatalf("the %dx%d guided box is not at the foot of the window:\n%s", tt.width, tt.height, strings.Join(rows, "\n"))
+				if strip != tt.height-6 || rows[strip+guidedPlaybackRows] != strings.Repeat("─", tt.width) {
+					t.Fatalf("the %dx%d guided strip is not at the foot of the window:\n%s", tt.width, tt.height, strings.Join(rows, "\n"))
 				}
 				return
 			}
@@ -2422,11 +2424,14 @@ func TestPlayerGuidedSplitPresets(t *testing.T) {
 					}
 				} else {
 					context := playerViewFindRow(rows, "BIBLIOTECA: ♪ Rock Chileno", "l biblioteca")
+					search := playerViewFindRow(rows, "/ Buscar:")
 					tracks := playerViewFindRow(rows, "PISTAS · Rock Chileno · 42 canciones")
-					play := playerViewFindRow(rows, "┌─ AHORA")
+					play := guidedCatalogStripTop(t, rows, "es")
 					queue := playerViewFindRow(rows, "COLA", "Huelga de Dolores", "Mañana en el puerto")
-					if !(context >= 0 && context < tracks && tracks < play && queue == play+7) {
-						t.Fatalf("expected stacked context, tracks, playback and queue: %d %d %d %d", context, tracks, play, queue)
+					if !(context >= 0 && context < search && search < tracks && tracks < play &&
+						queue == play+guidedPlaybackRows) {
+						t.Fatalf("expected stacked context, search, tracks, playback and queue: %d %d %d %d %d",
+							context, search, tracks, play, queue)
 					}
 				}
 				m.Update(playerViewKey("l"))
@@ -2519,9 +2524,9 @@ func TestPlayerGuidedSplitWidePromotesLongStatus(t *testing.T) {
 	rows := playerViewRows(t, m, width, height)
 	view := strings.Join(rows, "\n")
 	at := playerViewPromotedRow(t, rows, width, prompt)
-	top := playerViewFindRow(rows, "┌─ NOW PLAYING")
-	if top < 0 || at != top-1 {
-		t.Fatalf("the promoted sentence is not directly above the player box:\n%s", view)
+	top := guidedCatalogStripTop(t, rows, "en")
+	if top < 2 || at != top-2 || strings.TrimSpace(rows[top-1]) != strings.Repeat("─", width) {
+		t.Fatalf("the promoted sentence is not separated from the strip by its rule:\n%s", view)
 	}
 	if strings.Count(view, prompt) != 1 {
 		t.Fatalf("the promoted sentence appears %d times:\n%s", strings.Count(view, prompt), view)
@@ -2587,11 +2592,11 @@ func TestPlayerGuidedSplitSharesOneHeight(t *testing.T) {
 		if header < 0 {
 			t.Fatalf("%dx%d has no three-column header:\n%s", size.width, size.height, strings.Join(rows, "\n"))
 		}
-		box := playerViewFindRow(rows, "┌─ NOW PLAYING")
-		if box <= header {
-			t.Fatalf("%dx%d has no player box below the columns:\n%s", size.width, size.height, strings.Join(rows, "\n"))
+		strip := guidedCatalogStripTop(t, rows, "en")
+		if strip <= header || strings.TrimSpace(rows[strip-1]) != strings.Repeat("─", size.width) {
+			t.Fatalf("%dx%d has no strip rule below the columns:\n%s", size.width, size.height, strings.Join(rows, "\n"))
 		}
-		for i := header; i < box; i++ {
+		for i := header; i < strip-1; i++ {
 			if got := strings.Count(rows[i], "│"); got != 2 {
 				t.Fatalf("%dx%d row %d carries %d column separators:\n%s", size.width, size.height, i, got, strings.Join(rows, "\n"))
 			}
@@ -2690,9 +2695,9 @@ func TestPlayerViewPromotesOverflowSentence(t *testing.T) {
 			rows := playerViewRows(t, failed, size.width, size.height)
 			view := strings.Join(rows, "\n")
 			at := playerViewPromotedRow(t, rows, size.width, sentence)
-			box := playerViewFindRow(rows, "┌─ NOW PLAYING")
-			if box < 0 || at != box-1 {
-				t.Fatalf("the sentence is not directly above the player box:\n%s", view)
+			strip := guidedCatalogStripTop(t, rows, "en")
+			if strip < 2 || at != strip-2 {
+				t.Fatalf("the sentence is not separated from the strip by its rule:\n%s", view)
 			}
 			if strings.Count(view, sentence) != 1 {
 				t.Fatalf("the promoted sentence appears more than once:\n%s", view)
@@ -2729,9 +2734,9 @@ func TestPlayerViewPromotesSavePrompt(t *testing.T) {
 	model.saveTo.phase = saveScopeOffered
 	rows := playerViewRows(t, model, 120, 40)
 	at := playerViewPromotedRow(t, rows, 120, sentence)
-	box := playerViewFindRow(rows, "┌─ NOW PLAYING")
-	if box < 0 || at != box-1 {
-		t.Fatalf("the prompt is not directly above the player box:\n%s", strings.Join(rows, "\n"))
+	strip := guidedCatalogStripTop(t, rows, "en")
+	if strip < 2 || at != strip-2 {
+		t.Fatalf("the prompt is not separated from the strip by its rule:\n%s", strings.Join(rows, "\n"))
 	}
 	if !strings.Contains(strings.Join(rows, "\n"), "Save to playlist") {
 		t.Fatalf("the save panel lost its heading:\n%s", strings.Join(rows, "\n"))
@@ -3018,9 +3023,9 @@ func TestPlayerViewRemoveConfirmationKeepsItsText(t *testing.T) {
 			rows := playerViewRows(t, model, size.width, size.height)
 			view := strings.Join(rows, "\n")
 			at := playerViewPromotedRow(t, rows, size.width, prompt)
-			box := playerViewFindRow(rows, "┌─ NOW PLAYING")
-			if box < 0 || at != box-1 {
-				t.Fatalf("the confirmation is not directly above the player box:\n%s", view)
+			strip := guidedCatalogStripTop(t, rows, "en")
+			if strip < 2 || at != strip-2 {
+				t.Fatalf("the confirmation is not separated from the strip by its rule:\n%s", view)
 			}
 			if strings.Count(view, prompt) != 1 {
 				t.Fatalf("the confirmation appears %d times, want once:\n%s", strings.Count(view, prompt), view)

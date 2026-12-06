@@ -229,7 +229,7 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 				row, column := 3, 4
 				if catalog {
 					m.library.source = &libraryFake{playlists: libraryPlaylistsFixture()}
-					label, row = "┌─ NOW PLAYING", 2
+					label, row = "NOW PLAYING", 1
 				} else if size[0] >= guidedLocalPanelWidth {
 					column = coverSixelColumn + (size[0]-guidedLocalPanelWidth)/2
 				} else {
@@ -246,8 +246,18 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 				}
 				before := m.sixel.damage
 				m.state.PositionMS += 30000
-				if updated := m.View(); updated == view || m.sixel.damage != before {
-					t.Fatal("progress must update outside the Sixel damage rows")
+				updated := m.View()
+				if updated == view {
+					t.Fatal("the progress did not change the view")
+				}
+				if catalog {
+					// La franja comparte la última fila de la carátula con el
+					// progreso: el texto de esa fila también debe repintarse.
+					if m.sixel.damage == before || !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21") {
+						t.Fatal("the strip damage did not follow its progress row")
+					}
+				} else if m.sixel.damage != before {
+					t.Fatal("the local progress must update outside the Sixel damage rows")
 				}
 			})
 		}
