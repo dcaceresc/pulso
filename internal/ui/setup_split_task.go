@@ -95,19 +95,17 @@ func (m *setupModel) guidedDevice(width int) []string {
 	return append(rows, p.dim.Render("└"+strings.Repeat("─", box-2)+"┘"))
 }
 
-// guidedActivity dibuja el indicador indeterminado de la descarga en curso. El
-// instalador solo devuelve un resultado final, así que no existe una medida
-// real que mostrar: una cabeza de acento sobre celdas vacías indica actividad
-// sin fingir un avance proporcional ni un porcentaje (S2).
-func (m *setupModel) guidedActivity(width int) []string {
-	p := m.guidedColors()
-	label := m.text("ACTIVITY  ", "ACTIVIDAD  ")
-	track := width - lipgloss.Width(label) - 1
-	if track < 4 {
+// guidedPulse dibuja el pulso indeterminado de la descarga en curso siguiendo
+// el artboard: la barra cuelga bajo la línea de estado, alineada con el resto
+// de la tarea, con el acento del tema sobre la pista tenue y sin etiqueta. El
+// instalador solo devuelve un resultado final, así que no existe medida real
+// que mostrar: ninguna cifra ni un porcentaje (S7).
+func (m *setupModel) guidedPulse(width int) []string {
+	if width < installPulseMinWidth {
 		return nil
 	}
-	track = min(track, 24)
-	return []string{p.dim.Render(label) + p.focus.Render("▶") + p.dim.Render(strings.Repeat("░", track-1))}
+	p := m.guidedColors()
+	return []string{installPulseBar(m.installFrame, width, p.focus.Render, p.dim.Render)}
 }
 
 func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
@@ -159,7 +157,7 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 		status(screen.status, tone)
 		if m.phase == setupInstalling {
 			// La actividad real de instalación se integra aquí, dentro de la tarea (T2).
-			t.add(2, m.guidedActivity(width)...)
+			t.add(2, m.guidedPulse(width)...)
 			wrap(2, screen.action)
 			target()
 			break

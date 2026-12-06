@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/soloist"
 )
@@ -359,17 +360,42 @@ func TestSetupInstallingShowsTruthfulState(t *testing.T) {
 	}
 }
 
-// TestSetupInstallingShowsActivityWithoutFabricatingProgress fija el indicador
-// indeterminado de la descarga: la fase de instalación muestra actividad
-// visible y ninguna cifra, porque el instalador solo devuelve un resultado
-// final (S2).
-func TestSetupInstallingShowsActivityWithoutFabricatingProgress(t *testing.T) {
+// setupPulseRow devuelve la fila visible del pulso de instalación, sin las
+// secuencias de terminal. Falla cuando la vista no lo dibuja.
+func setupPulseRow(t *testing.T, view string) string {
+	t.Helper()
+	for _, line := range strings.Split(ansi.Strip(view), "\n") {
+		if strings.Contains(line, "█") {
+			return strings.TrimSpace(line)
+		}
+	}
+	t.Fatalf("la vista no dibuja el pulso de instalación:\n%s", view)
+	return ""
+}
+
+// setupExpectedPulse reconstruye la pista esperada de un fotograma: la fase del
+// pulso es proporcional al ancho, así que la tarea guiada y la columna única
+// muestran el mismo punto de la vuelta con el mismo índice (S7).
+func setupExpectedPulse(frame, width int) string {
+	track := []rune(strings.Repeat("░", width))
+	start := frame % installPulseCycle * width / installPulseCycle
+	for i := start; i < min(width, start+installPulseLength); i++ {
+		track[i] = '█'
+	}
+	return string(track)
+}
+
+// TestSetupInstallingPulseFollowsArtboard fija el formato del artboard para la
+// descarga en curso: la barra indeterminada cuelga bajo la línea de estado,
+// alineada con la tarea y sin la etiqueta ACTIVIDAD, y no inventa ninguna cifra
+// porque el instalador solo devuelve un resultado final (S7).
+func TestSetupInstallingPulseFollowsArtboard(t *testing.T) {
 	for _, tc := range []struct {
-		name, label, working string
-		prefs                preferences
+		name, working, quit string
+		prefs               preferences
 	}{
-		{"english", "ACTIVITY", "Working", preferences{}},
-		{"spanish", "ACTIVIDAD", "Trabajando", preferences{Language: "es"}},
+		{"english", "Working", "Quit: Esc", preferences{}},
+		{"spanish", "Trabajando", "Salir: Esc", preferences{Language: "es"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := setupInstallModel(t, SetupService{
@@ -383,22 +409,184 @@ func TestSetupInstallingShowsActivityWithoutFabricatingProgress(t *testing.T) {
 			}
 			for _, size := range []tea.WindowSizeMsg{{Width: 108, Height: 23}, {Width: 64, Height: 22}, {Width: 40, Height: 16}} {
 				model, _ = model.Update(size)
-				view := model.View()
-				expectSetupBounds(t, view, size.Width, size.Height)
-				expectSetupText(t, view, tc.label, "▶", tc.working, ": Esc")
-				if !strings.Contains(view, "░") {
-					t.Fatalf("la instalación no dibuja la barra indeterminada:\n%s", view)
-				}
-				if strings.Contains(view, "%") {
-					t.Fatalf("el indicador finge un porcentaje:\n%s", view)
+				// El redimensionado reinicia el pulso: cada talla parte del
+				// fotograma 0 y avanza uno con un tick directo, sin esperar el
+				// reloj (S7).
+				for _, frame := range []struct {
+					tick tea.Msg
+					log  string
+				}{{nil, "fotograma 0"}, {installPulseTick{frame: 0}, "fotograma 1"}} {
+					if frame.tick != nil {
+						model, _ = model.Update(frame.tick)
+					}
+					view := model.View()
+					expectSetupBounds(t, view, size.Width, size.Height)
+					expectSetupText(t, view, tc.working, tc.quit)
+					for _, banned := range []string{"ACTIVITY", "ACTIVIDAD", "%"} {
+						if strings.Contains(view, banned) {
+							t.Fatalf("la instalación muestra %q, que el formato ya no usa:\n%s", banned, view)
+						}
+					}
+					rows := strings.Split(ansi.Strip(view), "\n")
+					for i, row := range rows {
+						if !strings.Contains(row, tc.working) {
+							continue
+						}
+						if i+1 >= len(rows) || !strings.Contains(rows[i+1], "█") {
+							t.Fatalf("el pulso no cuelga justo bajo la línea de estado:\n%s", view)
+						}
+						pulse := strings.TrimSpace(rows[i+1])
+						// En el reparto la fila comparte línea con el navegador: el
+						// pulso empieza en su primer acento (S7).
+						if idx := strings.Index(pulse, "█"); idx >= 0 {
+							pulse = pulse[idx:]
+						}
+						if strings.Trim(pulse, "░█") != "" {
+							t.Fatalf("el pulso inventa una medida en lugar de la pista:\n%q", pulse)
+						}
+						t.Logf("%s %dx%d: fila = %s", frame.log, size.Width, size.Height, strings.TrimSpace(rows[i+1]))
+						break
+					}
+					t.Logf("\n%s", view)
 				}
 			}
 		})
 	}
 }
 
+// TestSetupInstallPulseAdvancesWrapsAndAgreesAcrossLayouts demuestra que el
+// pulso avanza por la pista con fotogramas sucesivos y se envuelve al terminar
+// la vuelta, y que la tarea guiada y la columna única muestran la misma fase
+// con el mismo índice de fotograma (S7).
+func TestSetupInstallPulseAdvancesWrapsAndAgreesAcrossLayouts(t *testing.T) {
+	scenes := []struct {
+		name  string
+		size  tea.WindowSizeMsg
+		track int
+	}{
+		{"tarea guiada", tea.WindowSizeMsg{Width: 64, Height: 22}, 62},
+		{"columna única", tea.WindowSizeMsg{Width: 40, Height: 16}, 38},
+	}
+	models := make([]tea.Model, len(scenes))
+	for i, scene := range scenes {
+		model := setupInstallModel(t, SetupService{
+			Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+			InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+			Install:       func(context.Context) error { return nil },
+		}, preferences{})
+		model, _ = model.Update(scene.size)
+		var cmd tea.Cmd
+		model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if cmd == nil {
+			t.Fatalf("%s: la oferta de instalación no programó la descarga", scene.name)
+		}
+		models[i] = model
+	}
+	for frame := 0; frame <= installPulseCycle; frame++ {
+		for i, scene := range scenes {
+			got := setupPulseRow(t, models[i].View())
+			want := setupExpectedPulse(frame, scene.track)
+			if got != want {
+				t.Fatalf("%s, fotograma %d: pulso = %q, quiero %q", scene.name, frame, got, want)
+			}
+			if frame == installPulseCycle && got != setupExpectedPulse(0, scene.track) {
+				t.Fatalf("%s: la vuelta completa no reproduce el fotograma inicial: %q", scene.name, got)
+			}
+			var armed tea.Cmd
+			models[i], armed = models[i].Update(installPulseTick{frame: frame})
+			if armed == nil {
+				t.Fatalf("%s, fotograma %d: el tick vivo no se rearmó", scene.name, frame)
+			}
+		}
+	}
+}
+
+// TestSetupInstallPulseStopsWithInstall demuestra que el tick del pulso solo se
+// rearma mientras la instalación sigue en curso: un fotograma vencido, un
+// redimensionado, una cancelación, un fallo o una descarga completa dejan la
+// cadena sin alimentar (S7).
+func TestSetupInstallPulseStopsWithInstall(t *testing.T) {
+	installing := func(t *testing.T, install func(context.Context) error) (tea.Model, tea.Cmd) {
+		model := setupInstallModel(t, SetupService{
+			Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
+			InstallTarget: func() (string, error) { return setupInstallTarget, nil },
+			Install:       install,
+		}, preferences{})
+		model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
+		var cmd tea.Cmd
+		model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if cmd == nil {
+			t.Fatal("la oferta de instalación no programó la descarga")
+		}
+		return model, cmd
+	}
+	t.Run("fotograma vencido", func(t *testing.T) {
+		model, _ := installing(t, func(context.Context) error { return nil })
+		model, _ = model.Update(installPulseTick{frame: 0})
+		before := setupPulseRow(t, model.View())
+		var cmd tea.Cmd
+		model, cmd = model.Update(installPulseTick{frame: 7})
+		if cmd != nil || setupPulseRow(t, model.View()) != before {
+			t.Fatal("un tick vencido avanzó el pulso o se rearmó")
+		}
+	})
+	t.Run("redimensionado", func(t *testing.T) {
+		model, _ := installing(t, func(context.Context) error { return nil })
+		model, _ = model.Update(installPulseTick{frame: 0})
+		model, _ = model.Update(installPulseTick{frame: 1})
+		var armed tea.Cmd
+		model, armed = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
+		if armed == nil {
+			t.Fatal("el redimensionado no reinició la cadena del pulso")
+		}
+		if got := setupPulseRow(t, model.View()); got != setupExpectedPulse(0, 62) {
+			t.Fatalf("el redimensionado no reinició el pulso: %q", got)
+		}
+		var cmd tea.Cmd
+		model, cmd = model.Update(installPulseTick{frame: 2})
+		if cmd != nil || setupPulseRow(t, model.View()) != setupExpectedPulse(0, 62) {
+			t.Fatal("el tick previo al redimensionado siguió alimentando la cadena")
+		}
+	})
+	t.Run("cancelación", func(t *testing.T) {
+		model, _ := installing(t, func(context.Context) error { return nil })
+		model, _ = model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		var cmd tea.Cmd
+		model, cmd = model.Update(installPulseTick{frame: 0})
+		if cmd != nil || model.View() != "" {
+			t.Fatal("la cancelación dejó el pulso alimentándose")
+		}
+	})
+	t.Run("fallo", func(t *testing.T) {
+		model, install := installing(t, func(context.Context) error { return errors.New("raw install details") })
+		model, _ = model.Update(installPulseTick{frame: 0})
+		model, _ = runSetupCmd(t, model, install)
+		if strings.ContainsAny(ansi.Strip(model.View()), "█░") {
+			t.Fatalf("el fallo siguió dibujando el pulso:\n%s", model.View())
+		}
+		var cmd tea.Cmd
+		model, cmd = model.Update(installPulseTick{frame: 1})
+		if cmd != nil {
+			t.Fatal("el fallo dejó el tick rearmándose")
+		}
+	})
+	t.Run("completado", func(t *testing.T) {
+		model, install := installing(t, func(context.Context) error { return nil })
+		model, _ = model.Update(installPulseTick{frame: 0})
+		model, _ = runSetupCmd(t, model, install)
+		if strings.ContainsAny(ansi.Strip(model.View()), "█░") {
+			t.Fatalf("la descarga completada siguió dibujando el pulso:\n%s", model.View())
+		}
+		var cmd tea.Cmd
+		model, cmd = model.Update(installPulseTick{frame: 1})
+		if cmd != nil {
+			t.Fatal("la descarga completada dejó el tick rearmándose")
+		}
+	})
+}
+
 // TestSetupActivityIndicatorOnlyWhileInstalling conserva la oferta y el fallo
-// sin el indicador: la actividad pertenece a la descarga en curso (S2).
+// sin el pulso: el indicador pertenece a la descarga en curso (S2, S7).
 func TestSetupActivityIndicatorOnlyWhileInstalling(t *testing.T) {
 	offer := setupInstallModel(t, SetupService{
 		Inspect:       func(context.Context) (SetupState, error) { return SetupMissing, nil },
@@ -406,13 +594,13 @@ func TestSetupActivityIndicatorOnlyWhileInstalling(t *testing.T) {
 		Install:       func(context.Context) error { return nil },
 	}, preferences{})
 	offer, _ = offer.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	if strings.Contains(offer.View(), "ACTIVITY") {
-		t.Fatalf("la oferta muestra el indicador de actividad:\n%s", offer.View())
+	if strings.ContainsAny(ansi.Strip(offer.View()), "█░") {
+		t.Fatalf("la oferta muestra el pulso de instalación:\n%s", offer.View())
 	}
 	failed := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, preferences{}, errors.New("raw install details"))
 	failed, _ = failed.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	if strings.Contains(failed.View(), "ACTIVITY") {
-		t.Fatalf("el fallo muestra el indicador de actividad:\n%s", failed.View())
+	if strings.ContainsAny(ansi.Strip(failed.View()), "█░") {
+		t.Fatalf("el fallo muestra el pulso de instalación:\n%s", failed.View())
 	}
 }
 
