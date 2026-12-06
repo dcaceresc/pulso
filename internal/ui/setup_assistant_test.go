@@ -79,9 +79,9 @@ func TestSetupAssistantKeyStepOneColumn(t *testing.T) {
 		name, language, orientation, heading, status, help, prompt, hints string
 	}{
 		{"english", "en", "Required 1/4 · now: Key", "Soloist key", "Waiting for key",
-			"Soloist is installed. To create your Soloist key:", "Key: ******", "Enter: start | Esc: quit"},
+			"Soloist is installed. To create your Soloist key:", "Key: ******", "Enter: start | Quit: Esc"},
 		{"spanish", "es", "Requerido 1/4 · ahora: Clave", "Clave de Soloist", "Esperando la clave",
-			"Soloist está instalado. Para crear tu clave de Soloist:", "Clave: ******", "Enter: iniciar | Esc: salir"},
+			"Soloist está instalado. Para crear tu clave de Soloist:", "Clave: ******", "Enter: iniciar | Salir: Esc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := assistantKeyModel(t, tc.language)
@@ -108,7 +108,7 @@ func TestSetupAssistantKeyStepOneColumn(t *testing.T) {
 						expectSetupText(t, view, "[ SETUP ]")
 					}
 				}
-				expectSetupText(t, view, tc.heading, tc.status, "Esc:")
+				expectSetupText(t, view, tc.heading, tc.status, ": Esc")
 				if size.width >= 60 && size.height >= 22 {
 					expectSetupText(t, view, strings.Replace(tc.prompt, "******", "[******]", 1))
 					action := map[string]string{"en": "Continue", "es": "Continuar"}[tc.language]
@@ -165,7 +165,7 @@ func TestSetupAssistantStartFailureKeepsFieldAndExit(t *testing.T) {
 	view := model.View()
 	expectSetupBounds(t, view, 40, 12)
 	expectSetupText(t, setupFlat(view), "Soloist key", "Retry needed", "Could not start Soloist. Enter your key to retry.")
-	expectSetupText(t, view, "Key:", "Enter: start", "Esc: quit")
+	expectSetupText(t, view, "Key:", "Enter: start", "Quit: Esc")
 	for _, leaked := range []string{"spak_fixture", "context deadline exceeded"} {
 		if strings.Contains(view, leaked) {
 			t.Fatalf("retry view leaked %q:\n%s", leaked, view)
@@ -188,7 +188,7 @@ func TestSetupAssistantPairingShowsDiscoveredDeviceBeforeSteps(t *testing.T) {
 			model := assistantPairing(t, tc.language, assistantPairingService(nil), "pulso-laptop")
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, view, tc.heading, tc.status, tc.device, "Esc:")
+			expectSetupText(t, view, tc.heading, tc.status, tc.device, ": Esc")
 			expectSetupText(t, setupFlat(view), tc.step)
 			if device, first := assistantLineIndex(t, view, tc.device), assistantLineIndex(t, view, map[string]string{"en": "Open Spotify", "es": "Abre Spotify"}[tc.language]); device >= first {
 				t.Fatalf("device at line %d, first step at line %d; want the exact name before the steps:\n%s", device, first, view)
@@ -233,8 +233,8 @@ func TestSetupAssistantCompactPairingKeepsDeviceAndExit(t *testing.T) {
 	for _, tc := range []struct {
 		name, language, status, device, check, quit string
 	}{
-		{"english", "en", "Waiting for pairing", "Device: pulso-laptop", "Enter: recheck", "Esc: quit"},
-		{"spanish", "es", "emparejamiento", "Dispositivo: pulso-laptop", "Enter: volver a comprobar", "Esc: salir"},
+		{"english", "en", "Waiting for pairing", "Device: pulso-laptop", "Enter: recheck", "Quit: Esc"},
+		{"spanish", "es", "emparejamiento", "Dispositivo: pulso-laptop", "Enter: volver a comprobar", "Salir: Esc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := assistantPairing(t, tc.language, assistantPairingService(nil), "pulso-laptop")
@@ -270,7 +270,7 @@ func TestSetupAssistantDiagnosisShowsCauseCommandsAndConfirmation(t *testing.T) 
 			model, _ = model.Update(setupRunes("d"))
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, view, tc.heading, tc.cause, tc.causeLine, tc.commands, tc.apply, "Esc:")
+			expectSetupText(t, view, tc.heading, tc.cause, tc.causeLine, tc.commands, tc.apply, ": Esc")
 			expectSetupAction(t, view, tc.back, "Enter")
 			cause := assistantLineIndex(t, view, tc.cause)
 			finding := assistantLineIndex(t, view, tc.causeLine)
@@ -301,7 +301,7 @@ func TestSetupAssistantDiagnosisCompactKeepsCauseAndConfirmation(t *testing.T) {
 	if !utf8.ValidString(view) {
 		t.Fatalf("compact render split a character:\n%s", view)
 	}
-	expectSetupText(t, view, "CAUSE", "Discovery (UDP 5353) is blocked.", "a: apply rules", "Esc:")
+	expectSetupText(t, view, "CAUSE", "Discovery (UDP 5353) is blocked.", "a: apply rules", ": Esc")
 	assistantNoChecklist(t, view)
 	// Un comando que no cabe entero se omite; nunca se recorta a medias.
 	if strings.Contains(view, "$") {
@@ -391,8 +391,8 @@ func TestSetupPairingRecheckShowsWorkingState(t *testing.T) {
 	for _, tc := range []struct {
 		language, orientation, heading, checking, working, quit string
 	}{
-		{"en", "Required 2/4 · checking", "Pair with Spotify", "Checking Soloist...", "Working", "Esc: quit"},
-		{"es", "Requerido 2/4 · comprobando", "Emparejar con Spotify", "Comprobando Soloist...", "Trabajando", "Esc: salir"},
+		{"en", "Required 2/4 · checking", "Pair with Spotify", "Checking Soloist...", "Working", "Quit: Esc"},
+		{"es", "Requerido 2/4 · comprobando", "Emparejar con Spotify", "Comprobando Soloist...", "Trabajando", "Salir: Esc"},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
 			model := NewSetupModelWithPreferences(t.Context(), assistantPairingService(nil), preferences{Language: tc.language}, nil)
@@ -418,8 +418,8 @@ func TestSetupCompactPairingKeepsExitDiagnosisAndDevice(t *testing.T) {
 	for _, tc := range []struct {
 		name, language, device, diagnostics, quit, status string
 	}{
-		{"english 25x8", "en", "Device: pulso-laptop", "d: diagnostics", "Esc: quit", "Waiting for pairing"},
-		{"spanish 25x8", "es", "Dispositivo:", "d: diagnóstico", "Esc: salir", "emparejamiento"},
+		{"english 25x8", "en", "Device: pulso-laptop", "d: diagnostics", "Quit: Esc", "Waiting for pairing"},
+		{"spanish 25x8", "es", "Dispositivo:", "d: diagnóstico", "Salir: Esc", "emparejamiento"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())

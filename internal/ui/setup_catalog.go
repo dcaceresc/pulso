@@ -86,7 +86,7 @@ func (m *setupModel) catalogScreen() setupScreen {
 // existe ninguna omisión: en la espera y en el fallo solo quedan `e` y la
 // salida; dentro del campo las letras son texto (S5).
 func (m *setupModel) catalogHints() (core, compact []string) {
-	exit := m.text("Esc: quit", "Esc: salir")
+	exit := m.text("Quit: Esc", "Salir: Esc")
 	edit := m.text("e: edit Client ID", "e: cambiar Client ID")
 	switch m.spotify {
 	case setupSpotifyClientID:

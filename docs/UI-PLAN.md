@@ -53,7 +53,7 @@ BIBLIOTECA             │ PISTAS · Rock Chileno · 42 canciones               
    │ EC  │  La Cultura de la Basura
    └─────┘  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────────────────────────────────────
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Espacio Pausa · ← → 10 s  ·  l biblioteca · / buscar · c cola                                          ? ayuda · q salir
+Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Ayuda: ? | Salir: q
 ```
 
 ### Guided stacked — 100×30
@@ -62,7 +62,7 @@ With a catalog, between 60 and 107 columns the guided scene stacks: the one-row 
 
 ### Guided stacked — 80×24
 
-The same stacked scene at the compact reference size. The playback strip keeps its compact 7×4 cover, the queue summary names the next titles and the legend points to `c queue`.
+The same stacked scene at the compact reference size. The playback strip keeps its compact 7×4 cover, the queue summary names the next titles and the legend reads `Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Salir: q`: the help item is dropped whole when the width does not reach it, never clipped.
 
 ```
 Pulso                                                       reproductor | Pistas
@@ -88,7 +88,7 @@ PISTAS · Rock Chileno · 42 canciones
    └─────┘  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────
 COLA  Huelga de Dolores
 ────────────────────────────────────────────────────────────────────────────────
-Espacio Pausa · ← → 10 s  ·  c cola                            ? ayuda · q salir
+Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Salir: q
 ```
 
 ### Minimum band — 40×12
@@ -115,7 +115,7 @@ BIBLIOTECA: ♪ Rock Chileno  l biblioteca
 The two player presets in `02-guided-split.html` (108×23 panoramic and 64×22 narrow) are the reference sizes of the guided scene. These address audit items **1–2 and 14–17** in [the visual audit](auditoria-visual-navegador-y-tarea.md).
 
 - **1–2: Header and palette.** `Pulso` sits on a full-width cyan bar with the focused zone named on the right: `reproductor | <zona>` in Spanish, `player | <zone>` in English. In Standard, the guide supplies charcoal `#111720`, text `#e7eef8`, secondary `#98a5b8`, dim `#7b8a9f`, rules `#344052`, cyan `#62d6ee`, inverse selection `#a4ecfa`, and green/yellow/red status roles `#7ed9a0`, `#e8c56f`, `#ef8f8f`. Light and Dark take the same per-theme guided palette from a single source shared with the setup wizard — Light `#f8fafc` surface with `#1d4ed8` accent, Dark `#111720` surface with `#60a5fa` accent — so surface, rules and status roles agree between both surfaces; the other layouts are unchanged.
-- **14: Now playing and keys.** The catalog modes use an unboxed four-row strip, one row per compact cover row. Playback status, modes and volume share its first row with the right-aligned connection indicator; title and artist, album, and elapsed/total/remaining with the bar stretched to the right edge follow on the next three rows, in the catalog scene that is now the only one. The footer points to live bindings; when editing search, `Esc` backs out and `Ctrl+C` quits. The full key reference is still `?`.
+- **14: Now playing and keys.** The catalog modes use an unboxed four-row strip, one row per compact cover row. Playback status, modes and volume share its first row with the right-aligned connection indicator; title and artist, album, and elapsed/total/remaining with the bar stretched to the right edge follow on the next three rows, in the catalog scene that is now the only one. The footer is one left-aligned list with the action first and the key second — `Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Ayuda: ? | Salir: q` — and drops whole items when they do not fit, keeping the play/pause action and `Salir: q`; while editing search it lists only the keys that really work in the field: `Buscar: Enter | Volver: Esc | Salir: Ctrl+C`. The full key reference is still `?`.
 - **15–16: Catalog.** From 108 columns, library/tracks/queue use **22/55/25** cells at 108 columns, separated by ` │ `; extra width goes to tracks. Queue entries show order and known duration; context shows the actual playback playlist if Soloist names it, and the queue count. From 60 to 107 columns, the library selection, the search row and its rule sit above the track list. The summary below the strip shows up to two titles on the first line, then a third with its known duration and the remaining count if present. A track is marked as playing by the live URI, never by title. The focused row is separately inverse and can also be the playing row. `l`, `/`, `c` and the existing cursor keep their behavior.
 - **17: Local player.** The local scene no longer exists: the decision of 6 December makes the catalog a required step and the player keeps a single catalog layout. When the session has no catalog source, the same catalog scene renders with the library's connection call to action and the transport strip keeps working.
 
@@ -150,7 +150,7 @@ BIBLIOTECA             │ PISTAS · Rock Chileno · 42 canciones               
    │ EC  │  La Cultura de la Basura
    └─────┘  1:02 / 6:21 (-5:19)  ━━━━━━━━━━━━╸──────────────────────────────────────────────────────────────
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Espacio Pausa · ← → 10 s  ·  l biblioteca · / buscar · c cola                              ? ayuda · q salir
+Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Ayuda: ? | Salir: q
 ```
 
 #### 64×22 — catalog
@@ -177,7 +177,7 @@ PISTAS · Rock Chileno · 42 canciones
    └─────┘  1:02 / 6:21 (-5:19)  ━━━━━╸─────────────────────────
 COLA  Huelga de Dolores · Mañana en el puerto
 ────────────────────────────────────────────────────────────────
-Espacio Pausa · ← → 10 s  ·  c cola            ? ayuda · q salir
+Pausa: Espacio | 10 s: ← → | Biblioteca: l | Salir: q
 ```
 
 <!-- /guided-player-captures -->
@@ -224,7 +224,7 @@ In the guided scene the catalog playback strip always has four rows, one per com
 | Table | `j` / `k`, `Enter` | Move the cursor, play the row |
 | Table | `a` / `x` | Save the playing track / remove the highlighted row |
 
-`?` opens the full-screen help, which groups every control by scope — global, zones, library, table, search. The real session state — status, remote device, shuffle, repeat and volume — is drawn by the single guided strip beside the artwork, so the help no longer adds session rows. `?` or `Esc` closes help. Focus has no cycle. The guided layouts supplement help with a short, contextual legend; classic layouts still omit it. `s` outside the library is shuffle for the current playback; in the library it plays the selected playlist shuffled.
+`?` opens the full-screen help, which groups every control by scope — global, zones, library, table, search. The real session state — status, remote device, shuffle, repeat and volume — is drawn by the single guided strip beside the artwork, so the help no longer adds session rows. `?` or `Esc` closes help. Focus has no cycle. The guided layouts supplement help with a short, contextual legend — one left-aligned list with the action first and the key second, shared in shape with the wizard footer; classic layouts still omit it. `s` outside the library is shuffle for the current playback; in the library it plays the selected playlist shuffled.
 
 ## Cover
 

@@ -190,9 +190,9 @@ func TestHelpListsEveryBinding(t *testing.T) {
 	for _, want := range []string{
 		"q / Ctrl+C", "Space", "←→", "n / b", "+/-", "s", "r", "d", "F2 / F3", "?", "Esc",
 		"l", "/", "c", "↑↓/jk", "Enter", "a", "x", "Backspace",
-		"quit", "play or pause", "seek 10 s", "next or previous track", "volume",
-		"shuffle playback", "repeat off, all, one", "discover songs similar to the playing track", "language or theme", "help",
-		"back to the table or cancel", "library", "search: q s r + - are text", "queue",
+		"Quit", "Play or pause", "10 s", "next or previous track", "volume",
+		"shuffle playback", "repeat off, all, one", "discover songs similar to the playing track", "Language or theme", "Help",
+		"back to the table or cancel", "Library", "search: q s r + - are text", "Queue",
 		"move the cursor", "open the playlist or play it", "shuffle the selected playlist",
 		"play the row", "save the playing track to a playlist",
 		"remove the highlighted track from the open playlist", "search", "delete", "leave the field",
@@ -212,12 +212,38 @@ func TestHelpLocalized(t *testing.T) {
 	m := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, preferences{Language: "es", Theme: "standard"}, nil, "", nil)
 	m, _ = m.Update(playerViewKey("?"))
 	view := playerViewText(t, m, "Pulso · Ayuda", "Global", "Zonas", "Biblioteca", "Tabla", "Búsqueda",
-		"salir", "reproducir o pausar", "volumen", "ayuda", "cerrar", "cola", "mover el cursor",
+		"Salir", "Reproducir o pausar", "volumen", "Ayuda", "cerrar", "Cola", "mover el cursor",
 		"reproducir la fila", "guardar la pista en una lista", "quitar la pista marcada de la lista abierta")
 	for _, gone := range []string{"Zones", "Library", "Table", "Search", "play or pause", "next or previous track"} {
 		if strings.Contains(view, gone) {
 			t.Fatalf("Spanish help kept %q:\n%s", gone, view)
 		}
+	}
+}
+
+// TestHelpLabelsMatchTheLegend fija que la tabla de teclas usa las mismas
+// palabras que la leyenda del pie en las dos lenguas (T5, S6).
+func TestHelpLabelsMatchTheLegend(t *testing.T) {
+	for _, probe := range []struct {
+		name, language string
+		want           []string
+	}{
+		{"english", "en", []string{"Quit", "Play or pause", "10 s", "Library", "Queue", "Help", "Language or theme"}},
+		{"spanish", "es", []string{"Salir", "Reproducir o pausar", "10 s", "Biblioteca", "Cola", "Ayuda", "Idioma o tema"}},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			m := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, preferences{Language: probe.language, Theme: "standard"}, nil, "", nil)
+			m, _ = m.Update(playerViewKey("?"))
+			view := ansi.Strip(m.View())
+			if !strings.Contains(view, "Esc/?") {
+				t.Fatalf("the help view did not open:\n%s", view)
+			}
+			for _, want := range probe.want {
+				if !strings.Contains(view, want) {
+					t.Fatalf("the help screen misses the legend word %q:\n%s", want, view)
+				}
+			}
+		})
 	}
 }
 

@@ -660,7 +660,7 @@ func TestPlayerViewPreferenceShortcuts(t *testing.T) {
 	m.Init()
 	// La ayuda es la única referencia: `F2` y `F3` viven ahí, no en el pie.
 	m, _ = m.Update(playerViewKey("?"))
-	playerViewText(t, m, "Pulso · Help", "language or theme", "F2 / F3")
+	playerViewText(t, m, "Pulso · Help", "Language or theme", "F2 / F3")
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	playerViewText(t, m, "Pulso", "Playback")
 	if len(saved) != 0 {

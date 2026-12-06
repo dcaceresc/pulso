@@ -41,7 +41,7 @@ func expectSetupView(t *testing.T, model tea.Model, body, action, key string) {
 	t.Helper()
 	got := model.View()
 	expectSetupBounds(t, got, 80, 24)
-	expectSetupText(t, got, "Required ", "Esc: quit")
+	expectSetupText(t, got, "Required ", "Quit: Esc")
 	if action != "" {
 		expectSetupAction(t, got, action, key)
 	}
@@ -265,17 +265,17 @@ func TestSetupBackToKeyFromPairing(t *testing.T) {
 			if stopped {
 				model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 				model, _ = runSetupCmd(t, model, cmd)
-				expectSetupText(t, model.View(), "Soloist stopped. Start it again", "b: back to the key", "Esc: quit")
+				expectSetupText(t, model.View(), "Soloist stopped. Start it again", "b: back to the key", "Quit: Esc")
 				expectSetupAction(t, model.View(), "Check again", "Enter")
 			} else {
-				expectSetupText(t, model.View(), "Waiting for pairing", "b: back to the key", "Esc: quit")
+				expectSetupText(t, model.View(), "Waiting for pairing", "b: back to the key", "Quit: Esc")
 				expectSetupAction(t, model.View(), "Check again", "Enter")
 			}
 			model, cmd := model.Update(setupRunes("b"))
 			if cmd != nil {
 				t.Fatal("going back should not run a command")
 			}
-			expectSetupText(t, model.View(), "Waiting for key", "Esc: quit")
+			expectSetupText(t, model.View(), "Waiting for key", "Quit: Esc")
 			expectSetupAction(t, model.View(), "Continue", "Enter")
 			if strings.Contains(model.View(), "b: back to the key") {
 				t.Fatal("the key step must not offer the back option")
@@ -436,7 +436,7 @@ func TestSetupResponsiveWorkspace(t *testing.T) {
 			}
 			view := model.View()
 			expectSetupBounds(t, view, tc.width, tc.height)
-			expectSetupText(t, view, "Soloist key", "Key:", "****", "Esc: quit")
+			expectSetupText(t, view, "Soloist key", "Key:", "****", "Quit: Esc")
 			assistantNoChecklist(t, view)
 			split := tc.width >= setupSplitMinWidth && tc.height >= setupSplitMinHeight
 			narrow := !split && tc.width >= setupNarrowMinWidth && tc.height >= setupNarrowMinHeight
@@ -518,7 +518,7 @@ func TestSetupInstallFailureActions(t *testing.T) {
 				model, _ = model.Update(tea.WindowSizeMsg{Width: width, Height: 30})
 				view := model.View()
 				expectSetupBounds(t, view, width, 30)
-				expectSetupText(t, view, "Installation failed", "Retry needed", tc.reason, "Install Soloist manually", "on your PATH", "c: recheck", "Esc: quit")
+				expectSetupText(t, view, "Installation failed", "Retry needed", tc.reason, "Install Soloist manually", "on your PATH", "c: recheck", "Quit: Esc")
 				if width == 100 {
 					expectSetupAction(t, view, "Retry installation", "r")
 				} else {
@@ -595,7 +595,7 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key + "x"), Paste: true})
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	mask := strings.Repeat("*", len(key))
-	expectSetupText(t, model.View(), "Crea una clave de Soloist", "Esperando la clave", "Clave: ["+mask+"]", "Esc: salir")
+	expectSetupText(t, model.View(), "Crea una clave de Soloist", "Esperando la clave", "Clave: ["+mask+"]", "Salir: Esc")
 	expectSetupAction(t, model.View(), "Continuar", "Enter")
 	if len(saved) != 0 || starts != 0 {
 		t.Fatal("initial inspection or key editing saved preferences or started Soloist")
@@ -605,7 +605,7 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("language shortcut scheduled setup work")
 	}
-	expectSetupText(t, model.View(), "Required 1/4 · now: Key", "Key: ["+mask+"]", "Esc: quit", "F2: language (English)")
+	expectSetupText(t, model.View(), "Required 1/4 · now: Key", "Key: ["+mask+"]", "Quit: Esc", "Language (English): F2")
 	expectSetupAction(t, model.View(), "Continue", "Enter")
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF2})
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -626,7 +626,7 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	if cmd != nil || handoffs != 0 || checks != 2 || starts != 2 {
 		t.Fatal("successful start failed to enter pairing without opening the player")
 	}
-	expectSetupText(t, model.View(), "Nombre del dispositivo: desconocido.", "En reproducción", "Esperando el emparejamiento", "b: volver a la clave", "Esc: salir")
+	expectSetupText(t, model.View(), "Nombre del dispositivo: desconocido.", "En reproducción", "Esperando el emparejamiento", "b: volver a la clave", "Salir: Esc")
 	expectSetupAction(t, model.View(), "Volver a comprobar", "Enter")
 	expectSetupText(t, setupFlat(model.View()), "Selecciona la entrada de Soloist que muestra Spotify; si lo iniciaste tú, usa el nombre que le diste.")
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -799,7 +799,7 @@ func TestSetupRejectsKeyWithoutSpakPrefix(t *testing.T) {
 	if cmd != nil || starts != 0 {
 		t.Fatal("a key without spak_ must not start Soloist")
 	}
-	expectSetupText(t, model.View(), "A Soloist key starts with spak_.", "Esc: quit")
+	expectSetupText(t, model.View(), "A Soloist key starts with spak_.", "Quit: Esc")
 	expectSetupAction(t, model.View(), "Continue", "Enter")
 	model, cmd = model.Update(setupRunes("x"))
 	if cmd != nil {
@@ -894,7 +894,7 @@ func TestSetupThemeCyclesAndPersists(t *testing.T) {
 		}
 		view := model.View()
 		expectSetupBounds(t, view, 100, 30)
-		expectSetupText(t, view, "Soloist is ready.", "F2: language (English)", "F3: theme ("+theme.label+")")
+		expectSetupText(t, view, "Soloist is ready.", "Language (English): F2", "Theme ("+theme.label+"): F3")
 		accent := map[string]string{"standard": "98;214;238", "dark": "96;165;250", "light": "29;78;216"}[theme.value]
 		banner, _, _ := strings.Cut(view, "\n")
 		if !strings.Contains(banner, "48;2;"+accent) || !strings.HasPrefix(strings.TrimSpace(ansi.Strip(banner)), "Pulso") || banner == previousBanner {
@@ -922,7 +922,7 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 				Install: func(context.Context) error { return tc.err },
 			}, preferences{Language: "es", Theme: "dark"}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
-			expectSetupText(t, setupFlat(model.View()), "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.", "Esc: salir")
+			expectSetupText(t, setupFlat(model.View()), "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.", "Salir: Esc")
 			expectSetupAction(t, model.View(), "Instalar Soloist", "Enter / Y")
 			model, cmd := model.Update(setupRunes("Y"))
 			expectSetupText(t, model.View(), "Instalando Soloist")
@@ -939,7 +939,7 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 					t.Fatalf("render split a UTF-8 character at %dx%d", size.Width, size.Height)
 				}
 				if size.Width == 100 {
-					expectSetupText(t, view, "La instalación falló", "Reintento necesario", "F2: idioma (Español)", "F3: tema (Oscuro)")
+					expectSetupText(t, view, "La instalación falló", "Reintento necesario", "Idioma (Español): F2", "Tema (Oscuro): F3")
 				}
 			}
 		})
@@ -1239,4 +1239,31 @@ func TestSetupRejectedClientIDIsForgotten(t *testing.T) {
 		t.Fatalf("a rejected Client ID was offered again:\n%s", view)
 	}
 	expectSetupText(t, model.View(), "32 hex characters")
+}
+
+// TestSetupClassicFooterKeepsActionFirst fija el pie clásico y pequeño
+// (T5, S6): la salida se lee con la acción primero, unida a las demás teclas
+// por « | », y los avisos de idioma y tema se retiran enteros bajo 60 columnas.
+func TestSetupClassicFooterKeepsActionFirst(t *testing.T) {
+	for _, probe := range []struct {
+		name, language, want, gone string
+	}{
+		{"english", "en", "Enter: start | Quit: Esc", "Esc:"},
+		{"spanish", "es", "Enter: iniciar | Salir: Esc", "Esc:"},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			model := NewSetupModelWithPreferences(context.Background(), SetupService{
+				Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
+			}, preferences{Language: probe.language}, nil)
+			model, _ = runSetupCmd(t, model, model.Init())
+			model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+			clean := ansi.Strip(model.View())
+			if !strings.Contains(clean, probe.want) {
+				t.Errorf("classic footer misses %q:\n%s", probe.want, clean)
+			}
+			if strings.Contains(clean, probe.gone) {
+				t.Errorf("classic footer still uses the key-first exit %q:\n%s", probe.gone, clean)
+			}
+		})
+	}
 }

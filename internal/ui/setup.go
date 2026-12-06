@@ -1010,7 +1010,7 @@ func (m *setupModel) screen() setupScreen {
 	}
 	// La salida se anuncia una sola vez: las etapas que ya la incluyen en su
 	// pie no la repiten.
-	if exit := m.text("Esc: quit", "Esc: salir"); len(screen.hints) == 0 || screen.hints[len(screen.hints)-1] != exit {
+	if exit := m.text("Quit: Esc", "Salir: Esc"); len(screen.hints) == 0 || screen.hints[len(screen.hints)-1] != exit {
 		screen.hints = append(screen.hints, exit)
 	}
 	return screen
@@ -1034,25 +1034,31 @@ func (m *setupModel) hintsWithPreferences(hints []string, width int) []string {
 	return append(append([]string{}, hints...), m.preferenceHints(width)...)
 }
 
+// wizardPreferenceItems nombra idioma y tema con su valor actual, acción
+// primero (T5, S6): comparten forma con la leyenda del pie.
+func (m *setupModel) wizardPreferenceItems() []string {
+	themeLabel := map[string]string{"standard": "Standard", "dark": "Dark", "light": "Light"}[m.preferences.Theme]
+	return []string{
+		m.text("Language", "Idioma") + " (" + m.text("English", "Español") + "): F2",
+		m.text("Theme", "Tema") + " (" + m.text(themeLabel,
+			map[string]string{"standard": "Estándar", "dark": "Oscuro", "light": "Claro"}[m.preferences.Theme]) + "): F3",
+	}
+}
+
 // preferenceHints nombra los atajos de idioma y tema, o nada cuando el ancho
 // no alcanza para mostrarlos sin desplazar las teclas de la tarea.
 func (m *setupModel) preferenceHints(width int) []string {
 	if width < 60 {
 		return nil
 	}
-	themeLabel := map[string]string{"standard": "Standard", "dark": "Dark", "light": "Light"}[m.preferences.Theme]
-	return []string{
-		m.text("F2: language", "F2: idioma") + " (" + m.text("English", "Español") + ")",
-		m.text("F3: theme", "F3: tema") + " (" + m.text(themeLabel,
-			map[string]string{"standard": "Estándar", "dark": "Oscuro", "light": "Claro"}[m.preferences.Theme]) + ")",
-	}
+	return m.wizardPreferenceItems()
 }
 
 // pairingHints devuelve las teclas del emparejamiento y el subconjunto que se
 // conserva en un terminal bajo: primero el diagnóstico y la salida (S2).
 func (m *setupModel) pairingHints() (core, compact []string) {
 	core = []string{m.text("Enter: recheck", "Enter: volver a comprobar"), m.text("b: back to the key", "b: volver a la clave")}
-	exit := m.text("Esc: quit", "Esc: salir")
+	exit := m.text("Quit: Esc", "Salir: Esc")
 	compact = []string{exit}
 	if m.diagnosisOpenable() {
 		diagnostics := m.text("d: diagnostics", "d: diagnóstico")

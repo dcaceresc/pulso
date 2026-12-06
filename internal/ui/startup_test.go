@@ -139,7 +139,7 @@ func TestStartupSplashPreferencesStillPersist(t *testing.T) {
 		t.Fatalf("preferences not preserved: %+v", saved)
 	}
 	model, _ = runSetupCmd(t, model, model.Init())
-	expectSetupText(t, model.View(), "Esperando la clave", "F2: idioma (Español)", "F3: tema (Oscuro)")
+	expectSetupText(t, model.View(), "Esperando la clave", "Idioma (Español): F2", "Tema (Oscuro): F3")
 }
 
 func TestStartupSplashQuit(t *testing.T) {
