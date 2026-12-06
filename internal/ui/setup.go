@@ -158,11 +158,15 @@ type setupModel struct {
 	// installTarget es el destino real del instalador, vacío si no se pudo
 	// resolver. Nunca se inventa una ruta (S1).
 	installTarget string
-	key           []rune
-	pairing       *setupPairingSession
-	pairingDone   <-chan struct{}
-	pairingState  setupPairingStatus
-	deviceName    string
+	// installFrame es el contador absoluto de fotogramas del pulso de
+	// instalación. El índice visible es installFrame % installPulseCycle y un
+	// contador vencido invalida el latido pendiente (S7).
+	installFrame int
+	key          []rune
+	pairing      *setupPairingSession
+	pairingDone  <-chan struct{}
+	pairingState setupPairingStatus
+	deviceName   string
 	// Diagnóstico del emparejamiento. El detail manda sobre la línea resumen;
 	// applyQueue y applyFailed sobreviven a la reinspección posterior.
 	diagnosis        PairingDiagnosis
@@ -548,6 +552,38 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.confirm && m.phase == setupPairingDetail && !m.applyPreviewVisible() {
 			m.confirm = false
 		}
+		if m.phase == setupInstalling {
+			// Un redimensionado reinicia el pulso desde el principio: el latido
+			// pendiente queda vencido porque su fotograma ya no coincide (S7).
+			m.installFrame = 0
+			return m, m.installPulseArm()
+		}
+	case installPulseTick:
+		// El latido solo rearma la cadena mientras la instalación sigue en curso
+		// y el fotograma pertenece a la cadena viva: cancelar, fallar, completar,
+		// cambiar de fase o redimensionar la dejan de alimentar (S7).
+		if m.phase != setupInstalling || msg.frame != m.installFrame {
+			return m, nil
+		}
+		m.installFrame++
+		return m, m.installPulseArm()
+	case tea.BatchMsg:
+		// Los lotes entregan los mensajes de sus órdenes en orden. El bucle de
+		// Bubble Tea los reparte fuera de Update; procesarlos aquí mantiene
+		// deterministas las pruebas que alimentan el modelo a mano (S7).
+		var armed []tea.Cmd
+		var next tea.Model = m
+		for _, sub := range msg {
+			if sub == nil {
+				continue
+			}
+			var cmd tea.Cmd
+			next, cmd = next.Update(sub())
+			if cmd != nil {
+				armed = append(armed, cmd)
+			}
+		}
+		return next, tea.Batch(armed...)
 	case setupInspection:
 		switch m.phase {
 		case setupPairingChecking:

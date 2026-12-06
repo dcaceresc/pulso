@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -9,6 +10,30 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
+
+const (
+	// installPulseCycle es la vuelta completa del pulso en fotogramas,
+	// installPulseLength el ancho del segmento encendido y
+	// installPulseMinWidth la pista mínima que tiene sentido dibujar. Por debajo
+	// de ese ancho el indicador se omite (S7).
+	installPulseCycle    = 24
+	installPulseLength   = 4
+	installPulseMinWidth = 4
+	installPulseInterval = 120 * time.Millisecond
+)
+
+// installPulseTick hace avanzar el pulso de la instalación. El fotograma viaja
+// en el mensaje para que las pruebas lo envíen directamente sin esperar el
+// reloj y para que un latido vencido no rearme la cadena (S7).
+type installPulseTick struct{ frame int }
+
+// installPulseArm arma el latido siguiente del pulso. La cadena se rearma solo
+// mientras la fase sigue instalando: Update la suelta en cuanto el fotograma
+// llega vencido o la fase cambia (S7).
+func (m *setupModel) installPulseArm() tea.Cmd {
+	frame := m.installFrame
+	return tea.Tick(installPulseInterval, func(time.Time) tea.Msg { return installPulseTick{frame: frame} })
+}
 
 // installPhase acota la disposición de una sola columna a las fases de
 // instalación: el resto del asistente conserva su diseño (S1).
@@ -29,11 +54,18 @@ func (m *setupModel) resolveInstallTarget() {
 	}
 }
 
-// beginInstall ejecuta la descarga solo cuando el usuario la pide con Enter o Y.
+// beginInstall ejecuta la descarga solo cuando el usuario la pide con Enter o
+// Y. La descarga sigue siendo la única fuente del resultado; el lote lleva
+// además el primer latido del pulso para que la barra se mueva mientras llega
+// (S7).
 func (m *setupModel) beginInstall() tea.Cmd {
 	m.phase = setupInstalling
+	m.installFrame = 0
 	install, ctx := m.service.Install, m.ctx
-	return func() tea.Msg { return setupInstallResult(install(ctx)) }
+	return tea.Batch(
+		func() tea.Msg { return setupInstallResult(install(ctx)) },
+		m.installPulseArm(),
+	)
 }
 
 // installHeading nombra la fase sin repetir la acción de la pantalla.
@@ -116,7 +148,7 @@ func (m *setupModel) installView() string {
 		}
 	case setupInstalling:
 		appendBlock(status)
-		if row := m.installActivityRow(width); row != "" {
+		if row := m.installPulseRow(width); row != "" {
 			appendBlock([]string{indent + row})
 		}
 		// Reserva la salida segura antes de rellenar la acción, pero muéstrala
@@ -150,22 +182,57 @@ func (m *setupModel) installView() string {
 	return strings.Join(rows, "\n")
 }
 
-// installActivityRow dibuja el mismo indicador indeterminado en la columna
-// única que usa la tarea guiada: una cabeza de acento sobre celdas vacías. El
-// instalador solo devuelve un resultado final, así que no se muestra ninguna
-// cifra ni un avance proporcional (S2). Devuelve vacío cuando el ancho no
-// alcanza para leerlo entero.
-func (m *setupModel) installActivityRow(width int) string {
-	label := m.text("ACTIVITY  ", "ACTIVIDAD  ")
-	track := width - lipgloss.Width(label) - 1
-	if track < 4 {
+// installPulseRow dibuja el mismo pulso en la columna única: la barra cuelga
+// bajo la línea de estado, sin etiqueta, con el acento del tema sobre la pista
+// tenue. Comparte la geometría y el contador con la tarea guiada, así que ambas
+// muestran la misma fase con el mismo índice de fotograma; no existe medida
+// real que mostrar, así que ninguna cifra ni un porcentaje (S7). Devuelve
+// vacío cuando el ancho no alcanza para leerlo entero.
+func (m *setupModel) installPulseRow(width int) string {
+	if width < installPulseMinWidth {
 		return ""
 	}
-	track = min(track, 24)
 	palette := m.preferences.Palette()
-	head := lipgloss.NewStyle().Bold(true).Foreground(palette.Accent).Render("▶")
-	tail := lipgloss.NewStyle().Foreground(palette.Muted).Render(strings.Repeat("░", track-1))
-	return setupLabel.Render(label) + head + tail
+	accent := func(cells string) string {
+		return lipgloss.NewStyle().Bold(true).Foreground(palette.Accent).Render(cells)
+	}
+	dim := func(cells string) string {
+		return lipgloss.NewStyle().Foreground(palette.Muted).Render(cells)
+	}
+	return installPulseBar(m.installFrame, width, accent, dim)
+}
+
+// installPulseLit marca las celdas encendidas de la pista en un fotograma. La
+// fase es proporcional al ancho: con el mismo índice, la tarea guiada y la
+// columna única muestran el pulso en el mismo punto de su vuelta (S7).
+func installPulseLit(frame, width int) []bool {
+	lit := make([]bool, width)
+	start := ((frame % installPulseCycle) + installPulseCycle) % installPulseCycle * width / installPulseCycle
+	for i := start; i < min(width, start+installPulseLength); i++ {
+		lit[i] = true
+	}
+	return lit
+}
+
+// installPulseBar compone la pista tenue con el segmento de acento del
+// fotograma dado. La geometría vive en installPulseLit para que la columna
+// guiada y la única compartan la misma fase (S7).
+func installPulseBar(frame, width int, accent, dim func(string) string) string {
+	lit := installPulseLit(frame, width)
+	var row strings.Builder
+	for i := 0; i < width; {
+		j := i
+		for j < width && lit[j] == lit[i] {
+			j++
+		}
+		if lit[i] {
+			row.WriteString(accent(strings.Repeat("█", j-i)))
+		} else {
+			row.WriteString(dim(strings.Repeat("░", j-i)))
+		}
+		i = j
+	}
+	return row.String()
 }
 
 // installOfferBlocks devuelve las variantes de la explicación de la oferta de
