@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "bubbletea": {
+      "commit": "2e9a4b1ac63f9e4c73b0cfa23e94dd712d897e1c",
+      "computedHash": "c25a5929752597ebb19f49c87dbbd88e1a2f7d6bd56f99dcae2c30cc85ad809d",
+      "skillPath": "skills/bubbletea/SKILL.md",
+      "source": "carapace-sh/carapace-bin",
+      "sourceType": "github"
+    },
+    "charmbracelet": {
+      "commit": "0014c3be5ab8c0b9fed9f96823b3019d0bda1bd0",
+      "computedHash": "44c31bf2f7c3a7fbbe38d056974305f8a05fefbe17c788ee8f6b59a086787eff",
+      "skillPath": "skills/charmbracelet/SKILL.md",
+      "source": "aaronflorey/agent-skills",
+      "sourceType": "github"
+    },
+    "golang-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "e3bbc199e6f2019880f160e09a2791507fdf2c6f68aed657912759b712cf7b71",
+      "skillPath": "skills/golang-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "golang-testing": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "e47545b619c06e97a9617cc00e7979e2b45016ba474d04eebb2945acb046ab3d",
+      "skillPath": "skills/golang-testing/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "vhs-terminal-recorder": {
+      "commit": "8e232f001fff3590b1420f2236923137ddc05bfe",
+      "computedHash": "b860763a4a3cd9957f017d48fb7590514b30c711ea83d5aea2a4e76ccdb073c9",
+      "skillPath": "vhs-terminal-recorder/SKILL.md",
+      "source": "tmchow/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
