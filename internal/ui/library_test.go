@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -406,14 +407,17 @@ func TestLibraryPlaylistSelectionLoadsTracks(t *testing.T) {
 	}
 }
 
-func TestLibraryPagesPastLoadedRows(t *testing.T) {
+func TestLibraryLoadsTracksBeforeCursorReachesNextPage(t *testing.T) {
 	source := &libraryFake{playlists: libraryPlaylistsFixture(), items: libraryTracksFixture(42)}
 	m, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true, SessionID: 3}, source, nil, "")
 	m, cmd := libraryOpenFirst(t, m)
 	m = librarySettle(t, m, cmd)
 	playerViewText(t, m, "›  1", "Tren al Sur", "5:36")
 
-	// Three rows are loaded, so moving past the last one asks for the next page.
+	if _, offsets, _ := source.requests(); len(offsets) != 2 || offsets[1] != spotify.PlaylistPageSize {
+		t.Fatalf("startup track requests = %v, want both pages before navigation", offsets)
+	}
+	// El cursor alcanza la cuarta fila sin esperar una nueva petición.
 	for range 3 {
 		var next tea.Cmd
 		m, next = m.Update(playerViewKey("j"))
@@ -421,7 +425,7 @@ func TestLibraryPagesPastLoadedRows(t *testing.T) {
 			m = librarySettle(t, m, next)
 		}
 	}
-	if _, tracks, _ := source.requests(); len(tracks) != 2 || tracks[1] != spotifyCatalogPageSize {
+	if _, tracks, _ := source.requests(); len(tracks) != 2 || tracks[1] != spotify.PlaylistPageSize {
 		t.Fatalf("track requests = %v, want a second page at the shared page size", tracks)
 	}
 	playerViewText(t, m, "›  4", "Página dos")
@@ -816,7 +820,7 @@ func TestLibraryStatesAreNeverBlank(t *testing.T) {
 }
 
 func libraryTracksForProbe(_ context.Context, uri string, _ int) (spotify.PlaylistItemsPage, error) {
-	return spotify.PlaylistItemsPage{Tracks: libraryTracksFor(uri), Total: 42, More: true, Snapshot: librarySnapshotFor(uri)}, nil
+	return spotify.PlaylistItemsPage{Tracks: libraryTracksFor(uri), Total: 42, Snapshot: librarySnapshotFor(uri)}, nil
 }
 
 func TestLibraryUsesTheAuthorizedCatalog(t *testing.T) {
@@ -870,5 +874,61 @@ func TestLibraryBounds(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
 			playerViewRows(t, m, size.width, size.height)
 		})
+	}
+}
+
+func TestLibraryLoadsPlaylistAndTrackPagesIndependently(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	source := &libraryFake{
+		playlists: func(_ context.Context, offset int) ([]libraryPlaylist, int, bool, error) {
+			if offset == 0 {
+				return []libraryPlaylist{{Name: "First", URI: "spotify:playlist:first"}}, 51, true, nil
+			}
+			return []libraryPlaylist{{Name: "Last", URI: "spotify:playlist:last"}}, 51, false, nil
+		},
+		items: func(_ context.Context, uri string, offset int) (spotify.PlaylistItemsPage, error) {
+			if uri != "spotify:playlist:first" {
+				t.Fatalf("loaded tracks from %q", uri)
+			}
+			switch offset {
+			case 0:
+				return spotify.PlaylistItemsPage{Tracks: []libraryTrack{{Name: "First track"}}, Total: 101, More: true}, nil
+			case spotify.PlaylistPageSize:
+				return spotify.PlaylistItemsPage{Total: 101, More: true}, nil
+			default:
+				return spotify.PlaylistItemsPage{Tracks: []libraryTrack{{Name: "Last track"}}, Total: 101}, nil
+			}
+		},
+	}
+	library := newLibraryState(ctx, source, nil, "")
+	morePlaylists := library.update(library.init()())
+	if morePlaylists == nil || len(library.playlists) != 1 || library.playlistTotal != 51 {
+		t.Fatal("the playlist page was not visible while the next page was pending")
+	}
+
+	firstTracks := library.openPlaylist()
+	if firstTracks == nil {
+		t.Fatal("the first playlist could not be opened before loading the others")
+	}
+	library.update(morePlaylists())
+	if len(library.playlists) != 2 || library.loadingPlaylists {
+		t.Fatal("opening a playlist interrupted playlist pagination")
+	}
+
+	moreTracks := library.update(firstTracks())
+	if moreTracks == nil || len(library.tracks) != 1 || library.trackTotal != 101 {
+		t.Fatal("the first track page was not visible before the next page")
+	}
+	lastTracks := library.update(moreTracks())
+	if lastTracks == nil {
+		t.Fatal("an empty filtered page stopped pagination")
+	}
+	if next := library.update(lastTracks()); next != nil || len(library.tracks) != 2 || library.loadingTracks {
+		t.Fatal("track pagination did not stop on the last page")
+	}
+	playlists, tracks, _ := source.requests()
+	if !slices.Equal(playlists, []int{0, 50}) || !slices.Equal(tracks, []int{0, 50, 100}) {
+		t.Fatalf("unexpected page offsets: playlists %v, tracks %v", playlists, tracks)
 	}
 }

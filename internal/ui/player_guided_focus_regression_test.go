@@ -9,6 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/dcaceresc/pulso/internal/spotify"
 )
 
 // guidedFocusSource sirve veinte listas reales con nombre y URI propias: el
@@ -130,9 +132,9 @@ func TestPlayerGuidedFocusKeepsSelectedPlaylistVisible(t *testing.T) {
 
 			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
-			_, _, uris := source.requests()
-			if len(uris) != 1 || uris[0] != "spotify:playlist:probe-16" {
-				t.Fatalf("Enter opened %v, want exactly spotify:playlist:probe-16", uris)
+			_, offsets, uris := source.requests()
+			if len(uris) != 2 || uris[0] != "spotify:playlist:probe-16" || uris[1] != uris[0] || offsets[0] != 0 || offsets[1] != spotify.PlaylistPageSize {
+				t.Fatalf("Enter requested %v at %v, want both pages of spotify:playlist:probe-16", uris, offsets)
 			}
 		})
 	}

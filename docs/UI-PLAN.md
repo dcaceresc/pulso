@@ -28,7 +28,7 @@ BIBLIOTECA             │ PISTAS · Rock Chileno · 42 canciones               
 > ♪ Rock Chileno · ana │ ›  1  Tren al Sur              Los Prisioneros         5:36 en foco │ 1  Huelga de Dolores 4:18
   Jazz · beto          │ ·  2  Estrechez de Corazón     Los Prisioneros         6:21         │
                        │ ·  3  Llueve sobre la Ciudad   Los Bunkers             3:56         │
-                       │                                                                     │
+                       │ ·  4  Página dos               Artista                 3:20         │
                        │                                                                     │
                        │                                                                     │
                        │                                                                     │
@@ -73,7 +73,7 @@ PISTAS · Rock Chileno · 42 canciones
 ›  1  Tren al Sur                    Los Prisioneros                5:36 en foco
 ·  2  Estrechez de Corazón           Los Prisioneros                6:21
 ·  3  Llueve sobre la Ciudad         Los Bunkers                    3:56
-
+·  4  Página dos                     Artista                        3:20
 
 
 
@@ -137,7 +137,7 @@ BIBLIOTECA             │ PISTAS · Rock Chileno · 42 canciones               
 > ♪ Rock Chileno · ana │ ›  1  Tren al Sur          Los Prisioneros 5:36 en foco │ 1  Huelga de Dolores 4:18
   Jazz · beto          │ ▶  2  Estrechez de Corazón Los Prisioneros 6:21 sonando │ 2  Mañana en el pue… 3:36
                        │ ·  3  Llueve sobre la Ciu… Los Bunkers     3:56         │
-                       │                                                         │
+                       │ ·  4  Página dos           Artista         3:20         │
                        │                                                         │
                        │                                                         │
                        │                                                         │
@@ -165,7 +165,7 @@ PISTAS · Rock Chileno · 42 canciones
 ›  1  Tren al Sur            Los Prisioneros        5:36 en foco
 ▶  2  Estrechez de Corazón   Los Prisioneros        6:21 sonando
 ·  3  Llueve sobre la Ciudad Los Bunkers            3:56
-
+·  4  Página dos             Artista                3:20
 
 
 

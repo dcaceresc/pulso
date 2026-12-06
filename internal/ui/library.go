@@ -13,7 +13,7 @@ import (
 )
 
 // librarySource is the paginated Spotify library the workspace reads. Offsets
-// advance by spotifyCatalogPageSize, not by the number of usable rows.
+// advance by the endpoint page size, regardless of filtered rows.
 type librarySource interface {
 	PlaylistPage(ctx context.Context, offset int) ([]libraryPlaylist, int, bool, error)
 	// PlaylistItems reads one page of a browsed playlist with the snapshot of the
@@ -70,9 +70,9 @@ type libraryAuthMsg struct {
 	done       bool
 }
 
-// libraryState is the workspace's read-only view of the Spotify library. Every
-// fetch runs under one cancellable generation, so a newer request that
-// supersedes an older one drops its reply instead of merging a stale page.
+// libraryState guarda las páginas ya visibles. Las listas de la cuenta y las
+// canciones de la lista abierta llevan generaciones independientes, para que
+// navegar entre listas no cancele la carga de la barra lateral.
 type libraryState struct {
 	ctx       context.Context
 	source    librarySource
@@ -100,6 +100,10 @@ type libraryState struct {
 	authEvents <-chan libraryAuthMsg
 	generation uint64
 	started    bool
+
+	playlistCancel     context.CancelFunc
+	playlistGeneration uint64
+	playlistErr        error
 }
 
 func newLibraryState(ctx context.Context, source librarySource, authorize func(context.Context, string, func(string)) (CatalogAPI, error), clientID string) *libraryState {
@@ -131,14 +135,14 @@ func (l *libraryState) init() tea.Cmd {
 	return l.fetchPlaylists(0)
 }
 
-// stopWork cancels the pending fetch and fences off its reply.
+// stopWork cancela la autorización o la lectura de la lista abierta.
 func (l *libraryState) stopWork() {
 	if l.cancel != nil {
 		l.cancel()
 	}
 	l.work, l.cancel, l.authEvents = nil, nil, nil
 	l.generation++
-	l.loadingPlaylists, l.loadingTracks = false, false
+	l.loadingTracks = false
 }
 
 func (l *libraryState) begin() (context.Context, uint64) {
@@ -152,12 +156,14 @@ func (l *libraryState) current(generation uint64) bool {
 }
 
 func (l *libraryState) fetchPlaylists(offset int) tea.Cmd {
-	if l.source == nil || l.ctx.Err() != nil {
+	if l.source == nil || l.ctx.Err() != nil || l.loadingPlaylists {
 		return nil
 	}
-	ctx, generation := l.begin()
-	source := l.source
-	l.loadingPlaylists = true
+	ctx, cancel := context.WithCancel(l.ctx)
+	l.playlistCancel = cancel
+	l.playlistGeneration++
+	generation, source := l.playlistGeneration, l.source
+	l.playlistErr, l.loadingPlaylists = nil, true
 	return func() tea.Msg {
 		if ctx.Err() != nil {
 			return nil
@@ -271,14 +277,25 @@ func (l *libraryState) update(msg tea.Msg) tea.Cmd {
 		l.source, l.authURL, l.notice, l.started = source, "", libraryNoticeNone, true
 		return l.fetchPlaylists(0)
 	case libraryPageMsg:
+		if msg.playlistPage {
+			if !l.loadingPlaylists || msg.generation != l.playlistGeneration || l.ctx.Err() != nil {
+				return nil
+			}
+			l.playlistCancel()
+			l.playlistCancel, l.loadingPlaylists = nil, false
+			l.applyPlaylistPage(msg)
+			if msg.err == nil && msg.more {
+				return l.fetchPlaylists(l.playlistOffset)
+			}
+			return nil
+		}
 		if !l.current(msg.generation) {
 			return nil
 		}
 		l.stopWork()
-		if msg.playlistPage {
-			l.applyPlaylistPage(msg)
-		} else {
-			l.applyTrackPage(msg)
+		l.applyTrackPage(msg)
+		if msg.err == nil && msg.more {
+			return l.fetchTracks(l.trackOffset)
 		}
 	}
 	return nil
@@ -286,7 +303,7 @@ func (l *libraryState) update(msg tea.Msg) tea.Cmd {
 
 func (l *libraryState) applyPlaylistPage(msg libraryPageMsg) {
 	if msg.err != nil {
-		l.err, l.notice = msg.err, libraryNoticeLoadFailed
+		l.playlistErr = msg.err
 		return
 	}
 	if msg.offset == 0 {
@@ -294,16 +311,15 @@ func (l *libraryState) applyPlaylistPage(msg libraryPageMsg) {
 	}
 	l.playlists = append(l.playlists, msg.playlists...)
 	l.playlistTotal, l.playlistMore = msg.total, msg.more
-	l.playlistOffset = msg.offset + spotifyCatalogPageSize
-	l.loadedPlaylists, l.notice, l.err = true, libraryNoticeNone, nil
+	l.playlistOffset = msg.offset + spotify.PlaylistPageSize
+	l.loadedPlaylists, l.playlistErr = true, nil
 	l.sidebarSelected = playerIndex(l.sidebarSelected, len(l.playlists))
 }
 
 func (l *libraryState) applyTrackPage(msg libraryPageMsg) {
-	l.loadedTracks = true
 	if msg.err != nil {
 		l.err = msg.err
-		if errors.Is(msg.err, errPlaylistUnavailable) {
+		if msg.offset == 0 && errors.Is(msg.err, errPlaylistUnavailable) {
 			l.restricted, l.notice = true, libraryNoticeUnavailable
 		} else {
 			l.notice = libraryNoticeLoadFailed
@@ -311,6 +327,7 @@ func (l *libraryState) applyTrackPage(msg libraryPageMsg) {
 		l.clamp()
 		return
 	}
+	l.loadedTracks = true
 	if msg.offset == 0 {
 		l.tracks = nil
 	}
@@ -319,7 +336,7 @@ func (l *libraryState) applyTrackPage(msg libraryPageMsg) {
 		l.trackTotal = msg.total
 	}
 	l.trackMore = msg.more
-	l.trackOffset = msg.offset + spotifyCatalogPageSize
+	l.trackOffset = msg.offset + spotify.PlaylistPageSize
 	l.notice, l.err, l.restricted = libraryNoticeNone, nil, false
 	l.clamp()
 }
@@ -341,7 +358,7 @@ func (l *libraryState) openPlaylist() tea.Cmd {
 
 // moveSidebar moves the library cursor and pages in more playlists.
 func (l *libraryState) moveSidebar(delta int) tea.Cmd {
-	if l == nil || len(l.playlists) == 0 {
+	if l == nil || (len(l.playlists) == 0 && !l.playlistMore) {
 		return nil
 	}
 	last := len(l.playlists) - 1
@@ -358,7 +375,7 @@ func (l *libraryState) moveSidebar(delta int) tea.Cmd {
 // moveTracks moves the table cursor and pages in more tracks. A cursor that
 // reaches the first unloaded row lands on it once its page arrives.
 func (l *libraryState) moveTracks(delta int) tea.Cmd {
-	if l == nil || !l.open() || len(l.tracks) == 0 {
+	if l == nil || !l.open() || (len(l.tracks) == 0 && !l.trackMore) {
 		return nil
 	}
 	last := len(l.tracks) - 1

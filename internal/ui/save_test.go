@@ -616,17 +616,13 @@ func TestSaveChooserReusesPlaylistPaging(t *testing.T) {
 	m, _, _ := savePlayer(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("a"))
 	m, _ = m.Update(playerViewKey("j"))
-	m, cmd := m.Update(playerViewKey("j"))
-	if cmd == nil {
-		t.Fatal("the chooser did not page in more playlists")
-	}
-	m = librarySettle(t, m, cmd)
+	m, _ = m.Update(playerViewKey("j"))
 	playerViewText(t, m, "Save to playlist · Cuecas", "Cuecas")
 	playlistCalls, _, _ := api.requests()
-	if len(playlistCalls) != 2 || playlistCalls[1] != spotifyCatalogPageSize {
+	if len(playlistCalls) != 2 || playlistCalls[1] != spotify.PlaylistPageSize {
 		t.Fatalf("playlist pages = %v, want the second page", playlistCalls)
 	}
-	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	if got := api.saved(); len(got) != 1 || got[0].playlistURI != "spotify:playlist:cuecas" {
 		t.Fatalf("saved = %+v, want the paged playlist", got)

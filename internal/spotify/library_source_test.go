@@ -16,11 +16,11 @@ func TestLibrarySourcePlaylistPage(t *testing.T) {
 		if r.Method != http.MethodGet || r.URL.Host != "api.spotify.com" || r.URL.Path != "/v1/me/playlists" {
 			t.Fatalf("unexpected request %s", r.URL.String())
 		}
-		if r.URL.Query().Get("limit") != "10" || r.URL.Query().Get("offset") != "0" {
+		if r.URL.Query().Get("limit") != "50" || r.URL.Query().Get("offset") != "0" {
 			t.Fatalf("unexpected pagination %s", r.URL.RawQuery)
 		}
 		return spotifyFixtureResponse(200, `{"total":3,"items":[null,`+
-			`{"name":"Mine","owner":{"display_name":"ana"},"uri":"spotify:playlist:mine","tracks":{"total":42}},`+
+			`{"name":"Mine","owner":{"display_name":"ana"},"uri":"spotify:playlist:mine","items":{"total":42},"tracks":{"total":41}},`+
 			`{"name":"Suspect","uri":"spotify:playlist:../items"}],"next":"https://invalid.example/never"}`), nil
 	})
 	playlists, total, more, err := c.PlaylistPage(context.Background(), 0)
@@ -36,7 +36,7 @@ func TestLibrarySourceTrackPage(t *testing.T) {
 		requests = append(requests, r.Method+" "+r.URL.RequestURI())
 		switch r.URL.Path {
 		case "/v1/playlists/mine/items":
-			if r.URL.Query().Get("limit") != "10" || r.URL.Query().Get("offset") != "10" {
+			if r.URL.Query().Get("limit") != "50" || r.URL.Query().Get("offset") != "10" {
 				t.Fatalf("unexpected pagination %s", r.URL.RawQuery)
 			}
 			return spotifyFixtureResponse(200, `{"total":42,"items":[null,{"item":null},`+
@@ -72,7 +72,7 @@ func TestLibrarySourcePlaylistItemsSnapshot(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/v1/playlists/mine/items":
-			if r.URL.Query().Get("limit") != "10" || r.URL.Query().Get("offset") != "10" {
+			if r.URL.Query().Get("limit") != "50" || r.URL.Query().Get("offset") != "10" {
 				t.Fatalf("unexpected pagination %s", r.URL.RawQuery)
 			}
 			// La página de elementos real no trae snapshot.
@@ -96,7 +96,7 @@ func TestLibrarySourcePlaylistItemsSnapshot(t *testing.T) {
 		Snapshot: "snapshot-page",
 	}
 	wantRequests := []string{
-		"GET /v1/playlists/mine/items?limit=10&offset=10",
+		"GET /v1/playlists/mine/items?limit=50&offset=10",
 		"GET /v1/playlists/mine?fields=snapshot_id",
 	}
 	if err != nil || !reflect.DeepEqual(page, want) || !reflect.DeepEqual(requests, wantRequests) {
@@ -322,7 +322,7 @@ func TestLibrarySourceTrackPageKeepsItemsPathAndPaging(t *testing.T) {
 		requests = append(requests, r.Method+" "+r.URL.RequestURI())
 		switch r.URL.Path {
 		case "/v1/playlists/mine/items":
-			if r.URL.Query().Get("limit") != "10" || r.URL.Query().Get("offset") != "0" {
+			if r.URL.Query().Get("limit") != "50" || r.URL.Query().Get("offset") != "0" {
 				t.Fatalf("unexpected pagination %s", r.URL.RawQuery)
 			}
 			return spotifyFixtureResponse(200, `{"total":7,"items":[`+
@@ -336,7 +336,7 @@ func TestLibrarySourceTrackPageKeepsItemsPathAndPaging(t *testing.T) {
 	tracks, total, more, err := c.TrackPage(context.Background(), "spotify:playlist:mine", 0)
 	want := []Track{{Name: "Tren al Sur", Artist: "Los Prisioneros", DurationMS: 336000, URI: "spotify:track:one"}}
 	wantRequests := []string{
-		"GET /v1/playlists/mine/items?limit=10&offset=0",
+		"GET /v1/playlists/mine/items?limit=50&offset=0",
 		"GET /v1/playlists/mine?fields=snapshot_id",
 	}
 	if err != nil || more || total != 7 || !reflect.DeepEqual(tracks, want) || !reflect.DeepEqual(requests, wantRequests) {

@@ -566,16 +566,20 @@ func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		auth, isAuth := msg.(libraryAuthMsg)
 		// Una autorización solo instala el catálogo si la generación sigue viva.
 		accepted := isAuth && auth.done && auth.api != nil && m.library.current(auth.generation)
+		page, isPage := msg.(libraryPageMsg)
+		currentTracks := isPage && !page.playlistPage && m.library.current(page.generation)
+		if currentTracks && page.err == nil {
+			m.covers.remember(page.tracks)
+		}
 		cmd := m.library.update(msg)
 		// Authorization can install the library source after startup.
 		m.search.source = m.library.source
 		// Una página nueva puede alargar la lista que muestra el selector.
 		m.saveTo.cursor = playerIndex(m.saveTo.cursor, len(m.library.playlists))
 		// Una lista releída tras un snapshot viejo vuelve a armar la confirmación.
-		m.reloadRemoval(msg)
-		// Cada página cargada anuncia la carátula de sus pistas, así que puede ser
-		// la primera vez que la pista en reproducción tiene imagen.
-		m.covers.remember(m.library.tracks)
+		if currentTracks {
+			m.reloadRemoval(page)
+		}
 		if accepted {
 			// El catálogo aprobado también trae la mitad de escritura, si la tiene.
 			m.saveTo.writer = playlistWriterOf(auth.api)
@@ -1085,8 +1089,8 @@ func (m *playerModel) activatePlaylist() tea.Cmd {
 		return library.startAuth()
 	case library.source == nil:
 		return nil
-	case library.notice == libraryNoticeLoadFailed && !library.loadedPlaylists:
-		return library.fetchPlaylists(0)
+	case library.playlistErr != nil && len(library.playlists) == 0:
+		return library.fetchPlaylists(library.playlistOffset)
 	case len(library.playlists) == 0:
 		return nil
 	}
@@ -1148,8 +1152,8 @@ func (m *playerModel) openSave() tea.Cmd {
 	m.saveTo.reloading = false
 	m.saveTo.notice, m.saveTo.noticeName, m.saveTo.noticeTrack = saveNoticeNone, "", ""
 	m.saveTo.retried = false
-	if len(m.library.playlists) == 0 && m.library.notice == libraryNoticeLoadFailed {
-		return m.library.fetchPlaylists(0)
+	if len(m.library.playlists) == 0 && m.library.playlistErr != nil {
+		return m.library.fetchPlaylists(m.library.playlistOffset)
 	}
 	return nil
 }
@@ -1270,9 +1274,8 @@ func (m *playerModel) moveSave(delta int) tea.Cmd {
 		last++
 	}
 	m.saveTo.cursor = min(max(0, m.saveTo.cursor+delta), last)
-	// Se pagina solo cuando la biblioteca no tiene una petición en curso: pedir
-	// otra página cancelaría la carga de canciones que ya está esperando.
-	if m.saveTo.cursor > len(library.playlists)-1 && library.playlistMore && !library.loadingPlaylists && !library.loadingTracks {
+	// Al llegar al final, se puede reintentar una página de listas interrumpida.
+	if m.saveTo.cursor > len(library.playlists)-1 && library.playlistMore && !library.loadingPlaylists {
 		return library.fetchPlaylists(library.playlistOffset)
 	}
 	return nil
@@ -1310,6 +1313,9 @@ func (m *playerModel) confirmSave() tea.Cmd {
 	case saveChoosing:
 		playlist, ok := m.saveTargetPlaylist()
 		if !ok {
+			if m.library.playlistErr != nil {
+				return m.library.fetchPlaylists(m.library.playlistOffset)
+			}
 			return nil
 		}
 		m.saveTo.target = playlist
@@ -1386,23 +1392,22 @@ func (m *playerModel) afterRemove() tea.Cmd {
 // reloadRemoval re-arms the confirmation with the snapshot of the page that just
 // replaced the browsed listing: un snapshot viejo se responde releyendo la lista
 // y preguntando otra vez, nunca adivinando qué aparición quitar.
-func (m *playerModel) reloadRemoval(msg tea.Msg) {
+func (m *playerModel) reloadRemoval(page libraryPageMsg) {
 	if m.saveTo.phase != saveConfirming || m.saveTo.action != saveActionRemove || !m.saveTo.reloading {
 		return
 	}
-	page, ok := msg.(libraryPageMsg)
-	if !ok || page.playlistPage || page.offset != 0 || m.library.loadingTracks {
-		return
-	}
-	m.saveTo.reloading = false
 	snapshot, name := "", ""
 	for _, track := range page.tracks {
-		if track.URI == m.saveTo.removeTrackURI && track.Snapshot != "" {
+		if track.URI == m.saveTo.removeTrackURI && page.err == nil && track.Snapshot != "" {
 			snapshot, name = track.Snapshot, playerText(track.Name)
 			break
 		}
 	}
-	if page.err != nil || snapshot == "" {
+	if snapshot == "" && m.library.loadingTracks {
+		return
+	}
+	m.saveTo.reloading = false
+	if snapshot == "" {
 		// La lista releída no ofrece esa fila: se informa y no se quita nada.
 		m.saveTo.phase, m.saveTo.notice, m.discover.notice = saveIdle, saveNoticeFailed, discoverNoticeNone
 		m.saveTo.noticeName, m.saveTo.noticeTrack = m.saveTargetName(), m.removeTrackLabel()
@@ -1625,13 +1630,8 @@ func (m *playerModel) saveRows(styles playerStyles, room int) []playerRow {
 			"Spotify necesita tu aprobación para cambiar listas. Enter: autorizar otra vez.")), styles.failure)}
 	}
 	library := m.library
-	switch {
-	case library.notice == libraryNoticeLoadFailed && len(library.playlists) == 0:
-		return []playerRow{state(m.markError(), styles.failure)}
-	case !library.loadedPlaylists && len(library.playlists) == 0:
-		return []playerRow{muted(m.markLoading())}
-	case len(library.playlists) == 0:
-		return []playerRow{muted(m.markEmpty())}
+	if len(library.playlists) == 0 {
+		return m.libraryStateRows(styles)
 	}
 	start := max(0, m.saveTo.cursor-room+1)
 	rows := make([]playerRow, 0, room)
@@ -1647,8 +1647,8 @@ func (m *playerModel) saveRows(styles playerStyles, room int) []playerRow {
 		}
 		rows = append(rows, playerRow{text: marker + name, style: style})
 	}
-	if library.loadingPlaylists && len(rows) < room {
-		rows = append(rows, playerRow{text: m.markLoading(), style: styles.muted})
+	if len(rows) < room {
+		rows = append(rows, m.libraryStateRows(styles)...)
 	}
 	return rows
 }
@@ -3259,9 +3259,11 @@ func (m *playerModel) libraryStateRows(styles playerStyles) []playerRow {
 		}
 	case library.source == nil:
 		return []playerRow{muted(m.markEmpty())}
-	case library.notice == libraryNoticeLoadFailed && !library.loadedPlaylists:
+	case library.playlistErr != nil && len(library.playlists) == 0:
 		return []playerRow{state(m.markError(), styles.failure)}
-	case !library.loadedPlaylists && len(library.playlists) == 0:
+	case library.playlistErr != nil:
+		return []playerRow{state(m.text("More playlists unavailable · <↓> to retry", "Faltan listas · <↓> para reintentar"), styles.failure)}
+	case library.loadingPlaylists || !library.loadedPlaylists:
 		return []playerRow{muted(m.markLoading())}
 	case library.loadedPlaylists && len(library.playlists) == 0:
 		return []playerRow{muted(m.markEmpty())}
@@ -3432,7 +3434,7 @@ func (m *playerModel) libraryTableRows(width int, styles playerStyles, room int)
 		// La frase nombra `Enter` y no cabe en todas las cajas: se promueve como
 		// cualquier otra frase de estado.
 		return []playerRow{{text: m.markRestricted(), style: styles.failure, state: true}}
-	case library.notice == libraryNoticeLoadFailed:
+	case library.notice == libraryNoticeLoadFailed && len(library.tracks) == 0:
 		return []playerRow{{text: m.markError(), style: styles.failure}}
 	case !library.loadedTracks || (library.loadingTracks && len(library.tracks) == 0):
 		return []playerRow{{text: m.markLoading(), style: styles.muted}}
@@ -3447,8 +3449,13 @@ func (m *playerModel) libraryTableRows(width int, styles playerStyles, room int)
 		rows = append(rows, m.tableRow(columns, i, i == library.tableSelected,
 			playerTrack{Title: track.Name, Artist: track.Artist, DurationMS: track.DurationMS, URI: track.URI}, styles))
 	}
-	if library.loadingTracks && len(rows) < room {
-		rows = append(rows, playerRow{text: m.markLoading(), style: styles.muted})
+	if len(rows) < room {
+		switch {
+		case library.loadingTracks:
+			rows = append(rows, playerRow{text: m.markLoading(), style: styles.muted})
+		case library.notice == libraryNoticeLoadFailed:
+			rows = append(rows, playerRow{text: m.text("More tracks unavailable · <↓> to retry", "Faltan canciones · <↓> para reintentar"), style: styles.failure})
+		}
 	}
 	return rows
 }
