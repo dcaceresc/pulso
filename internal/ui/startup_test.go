@@ -42,7 +42,7 @@ func TestStartupSplashStableThroughAutomaticEntry(t *testing.T) {
 			expectStartupSplash(t, initial)
 			cmd := model.Init()
 			for step := 0; step < 4 && model.View() != "Now Playing"; step++ {
-				for _, key := range []tea.KeyMsg{setupRunes("x"), {Type: tea.KeyEnter}, {Type: tea.KeyF2}, {Type: tea.KeyF3}} {
+				for _, key := range []tea.KeyMsg{setupRunes("x"), {Type: tea.KeyEnter}, {Type: tea.KeyF2}, {Type: tea.KeyF3}, {Type: tea.KeyF4}} {
 					var ignored tea.Cmd
 					model, ignored = model.Update(key)
 					if ignored != nil {
@@ -100,7 +100,7 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 		err   error
 		want  string
 	}{
-		{"install", SetupMissing, nil, "Install it now?"},
+		{"install", SetupMissing, nil, "Ready to start"},
 		{"key", SetupNeedsKey, nil, "Waiting for key"},
 		{"pairing", SetupAwaitPairing, nil, "Waiting for pairing"},
 		{"inspection error", SetupMissing, errors.New("fixture"), "Could not check Soloist"},
@@ -108,7 +108,13 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := NewSetupModel(context.Background(), SetupService{Inspect: func(context.Context) (SetupState, error) { return tc.state, tc.err }})
 			model, _ = runSetupCmd(t, model, model.Init())
-			expectSetupText(t, model.View(), "[ SETUP ]", tc.want)
+			expectSetupText(t, model.View(), "Required ", tc.want)
+			if tc.name == "install" {
+				expectSetupAction(t, model.View(), "Install Soloist", "Enter / Y")
+			}
+			if strings.Contains(model.View(), "[ SETUP ]") || strings.Contains(model.View(), "Welcome to Pulso") {
+				t.Fatalf("narrow startup duplicated the orientation:\n%s", model.View())
+			}
 		})
 	}
 }

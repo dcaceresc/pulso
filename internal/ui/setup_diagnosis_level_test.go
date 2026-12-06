@@ -149,20 +149,19 @@ func TestSetupPairingLevelIndicator(t *testing.T) {
 		{"clear", cleanReport(), activePlan(), nil, pairingClear,
 			[2]string{"OK", "OK"},
 			[2]string{"LAN allowed", "LAN permitida"},
-			[2]string{"Enter: recheck | b: back to the key | Esc: quit",
-				"Enter: volver a comprobar | b: volver a la clave | Esc: salir"}, false},
+			[2]string{"b: back to the key", "b: volver a la clave"}, false},
 		{"review", bridgeReport(), activePlan(), nil, pairingReview,
 			[2]string{"Review", "Revisar"},
 			[2]string{"1 virtual interface", "1 interfaz virtual"},
-			[2]string{"b: back to the key | d: diagnostics", "b: volver a la clave | d: diagnóstico"}, true},
+			[2]string{"d: diagnostics", "d: diagnóstico"}, true},
 		{"blocked", cleanReport(), planWith(firewall.ServiceMissing), nil, pairingBlocked,
 			[2]string{"Blocked", "Bloqueado"},
 			[2]string{"LAN blocked", "LAN bloqueada"},
-			[2]string{"b: back to the key | d: diagnostics", "b: volver a la clave | d: diagnóstico"}, true},
+			[2]string{"d: diagnostics", "d: diagnóstico"}, true},
 		{"error", netcheck.Report{}, firewall.Plan{}, errors.New("boom"), pairingReview,
 			[2]string{"Review", "Revisar"},
 			[2]string{"Network diagnosis unavailable", "Diagnóstico de red no disponible"},
-			[2]string{"b: back to the key | d: diagnostics", "b: volver a la clave | d: diagnóstico"}, true},
+			[2]string{"d: diagnostics", "d: diagnóstico"}, true},
 	} {
 		for i, language := range []string{"en", "es"} {
 			t.Run(tc.name+"/"+language, func(t *testing.T) {
@@ -174,6 +173,7 @@ func TestSetupPairingLevelIndicator(t *testing.T) {
 				if !strings.Contains(line, tc.rest[i]) {
 					t.Fatalf("summary line %q lost %q", line, tc.rest[i])
 				}
+				expectSetupAction(t, view, [2]string{"Check again", "Volver a comprobar"}[i], "Enter")
 				if !strings.Contains(view, tc.hints[i]) {
 					t.Errorf("view missing hints %q:\n%s", tc.hints[i], view)
 				}
@@ -196,7 +196,8 @@ func TestSetupPairingGreenKeepsTheStepAsIs(t *testing.T) {
 	model := setupLevelModel(t, "en", cleanReport(), activePlan(), nil, nil)
 	view := model.View()
 	expectSetupText(t, view, "Waiting for pairing", "● OK",
-		"Enter: recheck | b: back to the key | Esc: quit")
+		"b: back to the key", "Esc: quit")
+	expectSetupAction(t, view, "Check again", "Enter")
 	if strings.Contains(view, "d: diagnostics") || strings.Contains(view, "1 virtual interface") {
 		t.Fatalf("green level still offers the detail:\n%s", view)
 	}
@@ -213,8 +214,8 @@ func TestSetupPairingGreenKeepsTheStepAsIs(t *testing.T) {
 // hallazgos que corregir: lo dice, no inventa una lista vacía y no ofrece `a`.
 func TestSetupPairingDetailSaysThereIsNothingToFix(t *testing.T) {
 	for _, tc := range []struct{ language, message, back, virtual, apply string }{
-		{"en", "Nothing to fix. Pairing can still work.", "Enter: back", "Virtual interface: docker0 172.18.0.1", "a: apply rules"},
-		{"es", "No hay nada que corregir. El emparejamiento puede funcionar.", "Enter: volver", "Interfaz virtual: docker0 172.18.0.1", "a: aplicar reglas"},
+		{"en", "Nothing to fix. Pairing can still work.", "Back to pairing", "Virtual interface: docker0 172.18.0.1", "a: apply rules"},
+		{"es", "No hay nada que corregir. El emparejamiento puede funcionar.", "Volver al emparejamiento", "Interfaz virtual: docker0 172.18.0.1", "a: aplicar reglas"},
 	} {
 		t.Run(tc.language, func(t *testing.T) {
 			applied := 0
@@ -225,7 +226,8 @@ func TestSetupPairingDetailSaysThereIsNothingToFix(t *testing.T) {
 			model, _ = model.Update(setupRunes("d"))
 			view := model.View()
 			expectSetupBounds(t, view, 80, 24)
-			expectSetupText(t, view, tc.message, tc.back, tc.virtual)
+			expectSetupText(t, view, tc.message, tc.virtual)
+			expectSetupAction(t, view, tc.back, "Enter")
 			if strings.Contains(view, tc.apply) {
 				t.Fatalf("detail without commands offers %q:\n%s", tc.apply, view)
 			}
@@ -256,7 +258,8 @@ func TestSetupPairingDetailListsFindingsWithoutApply(t *testing.T) {
 
 	model, _ = model.Update(setupRunes("d"))
 	view = model.View()
-	expectSetupText(t, view, "Firewall rules cannot be read.", "Enter: back")
+	expectSetupText(t, view, "Firewall rules cannot be read.")
+	expectSetupAction(t, view, "Back to pairing", "Enter")
 	if strings.Contains(view, "a: apply rules") || strings.Contains(view, "Nothing to fix") {
 		t.Fatalf("detail contradicted its findings:\n%s", view)
 	}

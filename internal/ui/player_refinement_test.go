@@ -13,9 +13,11 @@ import (
 )
 
 func TestPlayerRefinementArtwork(t *testing.T) {
+	// El respaldo clásico solo alcanza la banda compacta por debajo del piso
+	// guiado; la caja grande de las bandas amplia y media ya no se dibuja.
 	for _, size := range []struct{ w, h, cols, rows, total int }{
-		{120, 34, 12, 6, 10}, {100, 30, 12, 6, 10},
-		{80, 24, 7, 4, 7}, {180, 50, 12, 6, 10},
+		{120, 21, 7, 4, 7}, {100, 21, 7, 4, 7},
+		{80, 20, 7, 4, 7}, {180, 21, 7, 4, 7},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m := coverSixelPlayer(t, size.w, size.h)
@@ -68,11 +70,12 @@ func TestPlayerRefinementContrast(t *testing.T) {
 		for _, status := range []string{"playing", "paused"} {
 			t.Run(language+"/"+status, func(t *testing.T) {
 				m := e6DeclaredWorkspace(t).(*playerModel)
-				m.width, m.height = 120, 34
+				m.width, m.height = 120, 21
 				m.preferences.Language = language
 				m.state.Status = status
 				rows := strings.Split(m.View(), "\n")
-				header := rows[24]
+				top := len(rows) - 7
+				header := rows[top]
 				word := m.text("Paused", "En pausa")
 				if status == "playing" {
 					word = m.text("Playing", "Reproduciendo")
@@ -89,7 +92,7 @@ func TestPlayerRefinementContrast(t *testing.T) {
 				if !strings.HasPrefix(header, m.styles().muted.Render("┌")) || !strings.HasSuffix(header, m.styles().muted.Render("┐")) {
 					t.Fatal("frame must remain muted")
 				}
-				timeRow := rows[32]
+				timeRow := rows[len(rows)-2]
 				playerRefinementPrimary(t, timeRow, "0:00 / 6:21 (-6:21)")
 				if !strings.Contains(timeRow, m.styles().muted.Render("╸"+strings.Repeat("─", 94))) {
 					t.Error("progress bar must remain muted")

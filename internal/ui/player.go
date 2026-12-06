@@ -68,6 +68,11 @@ const (
 	// La banda mínima conserva la tabla cuando el cuerpo tiene la fila de
 	// contexto, el encabezado de la tabla y su regla.
 	playerMinimumTableBody = 3
+	// El preset panorámico del artboard mide 108 columnas: desde ahí la escena
+	// guiada compone biblioteca, tabla y cola en columnas. Por debajo, y siempre
+	// sobre el piso compartido con Configuración, la composición es apilada. El
+	// piso de filas es el mismo del asistente (S1).
+	playerSplitWideWidth = 108
 )
 
 // Las zonas con cajas: la biblioteca y la cola tienen ancho fijo y la tabla se
@@ -78,6 +83,9 @@ const (
 	playerQueueZone    = 30 // Ancho de la caja A CONTINUACIÓN.
 	playerZoneGap      = 1  // Columna de separación entre dos cajas.
 	playerZoneMinTable = 4  // Por debajo de este ancho la composición no cabe.
+	// La biblioteca y la cola guiadas conservan las proporciones del artboard.
+	playerSplitLibraryZone = 22
+	playerSplitQueueZone   = 25
 )
 
 // La caja del reproductor ocupa el borde inferior: su línea superior lleva el
@@ -540,6 +548,10 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		// Cambiar de tamaño revalida la confirmación destructiva guiada: si el
+		// texto puede dejar de caber, la confirmación se cierra entera y Enter ya
+		// no puede quitar nada. Los demás diálogos no se tocan.
+		m.invalidateRemovalOnResize(msg.Width, msg.Height)
 		m.sixel.resize(msg.Width, msg.Height)
 		m.width, m.height = msg.Width, msg.Height
 		// Una ventana que crece hasta la ranura de la carátula pide lo que antes
@@ -625,6 +637,11 @@ func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.invalidateDiscover()
 		}
 		m.state = msg.state
+		// Un aviso nuevo puede quitar filas a la escena: una confirmación de
+		// retirada que deja de caber se invalida antes de dibujarse recortada.
+		if m.saveTo.phase == saveConfirming && !m.removePromptFits() {
+			m.invalidateRemoval(true)
+		}
 		// Sin una pista en reproducción el selector de guardado se queda sin qué
 		// guardar; quitar una fila de la lista abierta no depende de la reproducción.
 		if m.saveTo.phase != saveIdle && m.saveTo.action == saveActionAdd && !soloist.IsTrackURI(m.state.Track.URI) {
@@ -1164,7 +1181,6 @@ func (m *playerModel) openRemove() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	m.saveTo.phase = saveConfirming
 	m.saveTo.action = saveActionRemove
 	m.saveTo.target = m.library.playlist
 	m.saveTo.removeTrackURI, m.saveTo.removeTrackName = track.URI, playerText(track.Name)
@@ -1173,7 +1189,47 @@ func (m *playerModel) openRemove() tea.Cmd {
 	m.saveTo.notice, m.saveTo.noticeName, m.saveTo.noticeAt = saveNoticeNone, "", time.Time{}
 	m.saveTo.noticeTrack = m.saveTo.removeTrackName
 	m.saveTo.retried = false
+	// Una confirmación destructiva que no cabe entera no se abre: el aviso de
+	// retirada fallida ya existe, no toca Spotify y evita ejecutar a ciegas.
+	if !m.removePromptFits() {
+		m.invalidateRemoval(true)
+		return nil
+	}
+	m.saveTo.phase = saveConfirming
 	return nil
+}
+
+// invalidateRemoval cierra una confirmación de retirada pendiente sin tocar
+// Spotify ni los demás diálogos. El aviso de fallo se usa cuando la acción se
+// rechaza; al cambiar el tamaño la confirmación solo se descarta.
+func (m *playerModel) invalidateRemoval(notice bool) {
+	if m.saveTo.phase == saveConfirming {
+		m.closeSave()
+	}
+	m.saveTo.removeTrackURI = ""
+	if notice {
+		m.saveTo.action = saveActionRemove
+		m.saveTo.notice = saveNoticeFailed
+		m.saveTo.noticeName = m.saveTargetName()
+	}
+}
+
+// invalidateRemovalOnResize descarta una confirmación de retirada guiada cuando
+// cambian las dimensiones. El respaldo clásico conserva su comportamiento; sí se
+// invalida cuando la confirmación cruza el piso guiado en cualquier dirección.
+func (m *playerModel) invalidateRemovalOnResize(width, height int) {
+	if m.saveTo.phase != saveConfirming || m.saveTo.action != saveActionRemove {
+		return
+	}
+	if width == m.width && height == m.height {
+		return
+	}
+	wasGuided := playerGuidedEligible(m.width, m.height)
+	nowGuided := playerGuidedEligible(width, height)
+	if !wasGuided && !nowGuided {
+		return
+	}
+	m.invalidateRemoval(false)
 }
 
 // removeRow is the highlighted track of the browsed playlist with the snapshot
@@ -1269,6 +1325,12 @@ func (m *playerModel) confirmSave() tea.Cmd {
 		m.saveTo.trackURI = m.state.Track.URI
 		return m.requestSave(m.saveTo.writer, playlist)
 	case saveConfirming:
+		// Última defensa: si la confirmación dejó de caber entre el dibujo y la
+		// tecla, Enter no envía ninguna retirada.
+		if !m.removePromptFits() {
+			m.invalidateRemoval(true)
+			return nil
+		}
 		return m.requestRemove(m.saveTo.writer)
 	case saveScopeOffered:
 		return m.reauthorizeWrites()
@@ -1358,6 +1420,12 @@ func (m *playerModel) reloadRemoval(msg tea.Msg) {
 	m.saveTo.removeSnapshot = snapshot
 	if name != "" {
 		m.saveTo.removeTrackName = name
+	}
+	// La lista releída puede traer un nombre más largo: la confirmación se
+	// revalida entera antes de volver a quedar armada.
+	if !m.removePromptFits() {
+		m.invalidateRemoval(true)
+		return
 	}
 	m.saveTo.noticeTrack = m.removeTrackLabel()
 }
@@ -1868,6 +1936,7 @@ func playerSpread(left, right string, width int) string {
 
 type playerStyles struct {
 	accent, muted, label, failure, banner lipgloss.Style
+	guided                                *guidedPlayerPalette
 }
 
 // playerAccentSurface is the only style that paints a background: accent text
@@ -1925,8 +1994,9 @@ func (m *playerModel) markRestricted() string {
 }
 
 type playerRow struct {
-	text  string
-	style lipgloss.Style
+	text    string
+	style   lipgloss.Style
+	painted bool
 	// state marca una frase de estado de la sesión: si no cabe en su zona se
 	// dibuja una sola vez a todo el ancho, no recortada dentro de la caja.
 	state bool
@@ -1972,6 +2042,28 @@ func playerBand(width, height int) int {
 	return playerBandMinimum
 }
 
+// playerGuidedEligible es la regla que comparten Configuración y Reproductor:
+// desde el piso del asistente (60 columnas × 22 filas) el reproductor usa su
+// escena guiada. Por debajo queda el respaldo clásico con su propia escalera de
+// bandas, sin cambiar ninguna de sus vistas.
+func playerGuidedEligible(width, height int) bool {
+	return width >= setupNarrowMinWidth && height >= setupNarrowMinHeight
+}
+
+// playerGuidedNarrow es la composición apilada del rango guiado: usa todo el
+// ancho mientras no haya columnas para el reparto panorámico. No depende del
+// catálogo, porque el contexto y la lista usan el ancho completo en ambos
+// caminos.
+func playerGuidedNarrow(width, height int) bool {
+	return playerGuidedEligible(width, height) && width < playerSplitWideWidth
+}
+
+// playerGuidedWide es el reparto en tres columnas desde el ancho del artboard
+// (108 columnas), con el mismo piso de filas que el asistente.
+func playerGuidedWide(width, height int) bool {
+	return playerGuidedEligible(width, height) && width >= playerSplitWideWidth
+}
+
 // playerBodyMinimum son las filas que la composición necesita para leerse: la
 // tabla conserva encabezado y una pista, o el cuerpo deja de pedir reglas. La
 // banda mínima pide solo su fila de contexto: la tabla entra después, cuando
@@ -2011,6 +2103,9 @@ func (m *playerModel) View() string {
 	if band == playerBandInsufficient {
 		m.sixel.forget()
 		return m.playerSizeMessage(width)
+	}
+	if playerGuidedWide(width, height) || m.guidedNarrow() {
+		return m.guidedPlayerView(styles)
 	}
 	rule := styles.muted.Render(strings.Repeat("─", width))
 
@@ -2099,7 +2194,13 @@ func (m *playerModel) View() string {
 	if boxTop >= len(rows) {
 		boxTop = -1
 	}
-	rows[len(rows)-1] = m.coverSixelFrame(rows, boxTop)
+	// La caja clásica comparte el anclaje del borde izquierdo; la imagen empieza
+	// en su primera fila interior.
+	artTop := -1
+	if boxTop >= 0 {
+		artTop = boxTop + playerArtFirstRow + 1
+	}
+	rows[len(rows)-1] = m.coverSixelFrame(rows, artTop, coverSixelColumn)
 	return strings.Join(rows, "\n")
 }
 
@@ -2130,6 +2231,9 @@ func (m *playerModel) searchRow(width int, styles playerStyles) string {
 	label := m.text("Search: ", "Buscar: ")
 	focused := m.focus == playerFocusSearch
 	field, fieldStyle := m.query, lipgloss.NewStyle()
+	if styles.guided != nil {
+		fieldStyle = styles.guided.surface
+	}
 	switch {
 	case focused:
 		field += "_"
@@ -2138,7 +2242,14 @@ func (m *playerModel) searchRow(width int, styles playerStyles) string {
 	}
 	left := styles.label.Render(label) + fieldStyle.Render(playerFit(field, max(0, width-lipgloss.Width(label))))
 	account := m.profileText()
-	if account == "" {
+	space := lipgloss.NewStyle()
+	if styles.guided != nil {
+		space = styles.guided.surface
+		if m.profileName == "" || m.library.source == nil {
+			account = ""
+		}
+	}
+	if styles.guided == nil && account == "" {
 		return left
 	}
 	// El nombre real se recorta al hueco que deja el campo de búsqueda.
@@ -2146,7 +2257,7 @@ func (m *playerModel) searchRow(width int, styles playerStyles) string {
 	if lipgloss.Width(left)+lipgloss.Width(right)+2 > width {
 		return left
 	}
-	return left + strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(right)) + right
+	return left + space.Render(strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(right))) + right
 }
 
 // profileText es la etiqueta de cuenta de la barra superior: el marcador
@@ -2196,13 +2307,14 @@ func playerBoxHeight(width, height int) int {
 	return playerBoxInterior(width, height) + 2
 }
 
-// playerArtSlot es la única regla de la ranura de la carátula: dibujarla y
+// playerArtSlot es la regla de la ranura del respaldo clásico: dibujarla y
 // pedirla usan la misma, así una ventana estrecha no descarga una imagen que
 // nunca podría pintar. La banda resuelta decide: las bandas amplia y media
-// gastan la carátula grande de catorce por siete celdas y la compacta la pequeña
-// de siete por cuatro; la banda mínima y la insuficiente no gastan ninguna,
-// por muchas filas que una ventana baja deje a la caja. La ranura vacía es la
-// de una caja sin carátula.
+// gastan la carátula grande de doce por seis celdas y la compacta la pequeña de
+// siete por cuatro; la banda mínima y la insuficiente no gastan ninguna, por
+// muchas filas que una ventana baja deje a la caja. La ranura vacía es la de una
+// caja sin carátula. Las escenas guiadas no usan esta regla: reservan siempre la
+// ranura compacta (ver playerSceneArtSlot).
 func playerArtSlot(width, height int) artSlot {
 	switch playerBand(width, height) {
 	case playerBandWide, playerBandMedium:
@@ -2211,6 +2323,18 @@ func playerArtSlot(width, height int) artSlot {
 		return playerArtCompact
 	}
 	return artSlot{}
+}
+
+// playerSceneArtSlot es la ranura que la escena dibuja y pide. Las escenas
+// guiadas usan siempre la compacta porque su bloque de reproducción reserva
+// cuatro filas de carátula; el respaldo clásico conserva la regla de su banda.
+// Una sola función decide para ambas, así la imagen, la petición y el daño no
+// pueden discrepar (S2).
+func playerSceneArtSlot(width, height int) artSlot {
+	if playerGuidedEligible(width, height) {
+		return playerArtCompact
+	}
+	return playerArtSlot(width, height)
 }
 
 // playerBoxLayout reparte las filas interiores de la caja: el título la
@@ -2421,7 +2545,7 @@ func (m *playerModel) coverRequest() tea.Cmd {
 	if m.covers == nil || m.quit || m.playerBoxCondition() != playerBoxLive {
 		return nil
 	}
-	if !playerArtSlot(m.width, m.height).ok() {
+	if !playerSceneArtSlot(m.width, m.height).ok() {
 		return nil
 	}
 	return m.covers.request(m.ctx, playerText(m.state.Track.URI))
@@ -2490,18 +2614,10 @@ func (m *playerModel) playerBoxRows(width int, styles playerStyles) []string {
 
 	slot := playerArtSlot(width, m.height)
 	hasArt := slot.ok() && m.playerBoxCondition() == playerBoxLive
-	art := []string{}
-	artColored := false
+	var art []string
+	var artColored bool
 	if hasArt {
-		graphic, available := m.coverSixelArt()
-		if available {
-			_, available = m.coverSixelData(graphic)
-		}
-		// Solo se reserva la ranura vacía cuando la imagen puede codificarse.
-		// Si falla, se conserva el respaldo habitual de bloques o iniciales.
-		if !available {
-			art, artColored = m.playerBoxArtLines(slot)
-		}
+		art, artColored = m.playerCoverFallback(slot)
 	}
 	left := "  "
 	if hasArt {
@@ -2653,9 +2769,7 @@ func (m *playerModel) playerNoticeText() string {
 	return notice
 }
 
-// statusRows es la única fila que queda bajo la caja del reproductor: el aviso
-// de la sesión. La línea de pistas del pie se retiró en E3 y `?` es la única
-// referencia de teclas.
+// statusRows devuelve el aviso de sesión que sigue a la caja del reproductor.
 func (m *playerModel) statusRows() []playerRow {
 	if notice := m.playerNoticeText(); notice != "" {
 		return []playerRow{{text: notice}}
@@ -2712,9 +2826,10 @@ func (m *playerModel) bodyRows(width int, styles playerStyles, room int) ([]play
 	if room <= 0 || width <= 0 {
 		return nil, nil
 	}
+	if zones, queue := m.zoneComposition(); zones {
+		return m.zoneRows(width, styles, room, queue)
+	}
 	switch playerBand(width, m.height) {
-	case playerBandWide, playerBandMedium:
-		return m.zoneRows(width, styles, room, playerBand(width, m.height) == playerBandWide)
 	case playerBandCompact:
 		return m.stackedRows(width, styles, room), nil
 	}
@@ -2725,6 +2840,24 @@ func (m *playerModel) bodyRows(width int, styles playerStyles, room int) ([]play
 		return rows, nil
 	}
 	return append(rows, m.tableZoneRows(width, styles, room-1)...), nil
+}
+
+// zoneComposition decide qué bandas clásicas usan cajas, con o sin cola lateral.
+func (m *playerModel) zoneComposition() (zones, queue bool) {
+	switch playerBand(m.width, m.height) {
+	case playerBandWide:
+		return true, true
+	case playerBandMedium:
+		return true, false
+	}
+	return false, false
+}
+
+// guidedNarrow es la composición vertical del preset estrecho; no depende del
+// catálogo, porque el contexto y la lista usan el ancho completo en ambos
+// caminos.
+func (m *playerModel) guidedNarrow() bool {
+	return playerGuidedNarrow(m.width, m.height)
 }
 
 // playerZoneWidths reparte el ancho de la banda entre las cajas: la biblioteca
@@ -2741,18 +2874,20 @@ func playerZoneWidths(width int, queue bool) (library, table, upcoming int) {
 	return library, table, upcoming
 }
 
-// zoneRows es la composición de cajas de las bandas amplia y media: la
-// biblioteca a la izquierda, la tabla flexible y, solo en la banda amplia, la
-// cola con su bloque de contexto. Las tres cajas comparten alto y cada fila
-// mide exactamente width, así que solo la tabla cede filas. Devuelve además las
-// frases de estado que no caben en su caja y se dibujan a todo el ancho.
+// zoneRows es la composición de cajas de las bandas amplia y media:
+// la biblioteca a la izquierda, la tabla flexible y, cuando
+// la composición la pide, la cola con su bloque de contexto. Las tres cajas
+// comparten alto y cada fila mide exactamente width, así que solo la tabla cede
+// filas. Devuelve además las frases de estado que no caben en su caja y se
+// dibujan a todo el ancho.
 func (m *playerModel) zoneRows(width int, styles playerStyles, room int, queue bool) ([]playerRow, []playerRow) {
 	libraryWidth, tableWidth, queueWidth := playerZoneWidths(width, queue)
 	if room < 2 || tableWidth < playerZoneMinTable {
 		return nil, nil
 	}
 	libraryInterior := libraryWidth - 2
-	libraryContent, overflow := playerZoneState(m.libraryRows(styles, libraryInterior), libraryInterior)
+	libraryRows := m.libraryRows(styles, libraryInterior)
+	libraryContent, overflow := playerZoneState(libraryRows, libraryInterior)
 	tableInterior := tableWidth - 2
 	tableContent, sentences := playerZoneState(m.tableZoneRows(tableInterior, styles, room-2), tableInterior)
 	library := playerZoneRows(libraryWidth, room, m.text("LIBRARY", "BIBLIOTECA"),
@@ -2774,6 +2909,20 @@ func (m *playerModel) zoneRows(width int, styles playerStyles, room int, queue b
 		rows = append(rows, playerRow{text: line})
 	}
 	return rows, append(overflow, sentences...)
+}
+
+// playerLibraryViewport recorta la lista de listas a las filas visibles y
+// mantiene dentro la fila seleccionada. Sin recorte devuelve las filas tal
+// cual, así una lista que cabe no cambia de sitio ni de tamaño.
+func playerLibraryViewport(rows []playerRow, selected, room int) []playerRow {
+	if room <= 0 {
+		return nil
+	}
+	if len(rows) <= room {
+		return rows
+	}
+	start := min(max(0, selected-room+1), len(rows)-room)
+	return rows[start : start+room]
 }
 
 // playerZoneState separa las frases de estado de una zona: las que caben se
@@ -2810,11 +2959,11 @@ func playerStateMark(text string) string {
 // playerOverflowRows son las frases de estado que no caben en su caja. Se
 // calculan antes del reparto porque su fila a todo el ancho va reservada.
 func (m *playerModel) playerOverflowRows(styles playerStyles) []playerRow {
-	band := playerBand(m.width, m.height)
-	if band != playerBandWide && band != playerBandMedium {
+	zones, queue := m.zoneComposition()
+	if !zones {
 		return nil
 	}
-	library, table, _ := playerZoneWidths(m.width, band == playerBandWide)
+	library, table, _ := playerZoneWidths(m.width, queue)
 	libraryInterior, tableInterior := library-2, table-2
 	_, overflow := playerZoneState(m.libraryRows(styles, libraryInterior), libraryInterior)
 	_, sentences := playerZoneState(m.tableRows(tableInterior, styles, 0), tableInterior)
@@ -3000,9 +3149,9 @@ func (m *playerModel) librarySwitcher(width int) string {
 
 // sidebarRows lista una barra lateral que ninguna banda dibuja ya: solo la usan
 // las pruebas, como fuente del título, de las filas de listas y de las filas de
-// estado. La banda compacta no la usa: dibuja su selector con librarySwitcher, y
-// libraryRows alimenta únicamente la caja de biblioteca de las bandas amplia y
-// media.
+// estado. La banda compacta y el preset estrecho no la usan: dibujan su selector
+// con librarySwitcher, y libraryRows alimenta únicamente la caja de biblioteca de
+// las bandas amplia y media y del preset panorámico.
 func (m *playerModel) sidebarRows(styles playerStyles, width int) []playerRow {
 	rows := []playerRow{{text: m.text("LIBRARY", "BIBLIOTECA"), style: styles.label}}
 	return append(rows, m.libraryRows(styles, width)...)
@@ -3234,6 +3383,10 @@ func (m *playerModel) tableRows(width int, styles playerStyles, room int) []play
 	if m.library.open() {
 		return m.libraryTableRows(width, styles, room)
 	}
+	return m.queueTableRows(width, styles, room)
+}
+
+func (m *playerModel) queueTableRows(width int, styles playerStyles, room int) []playerRow {
 	if state, ok := m.queueStateRow(styles); ok {
 		return []playerRow{state}
 	}
@@ -3241,7 +3394,7 @@ func (m *playerModel) tableRows(width int, styles playerStyles, room int) []play
 	start := max(0, m.tableSelected-room+1)
 	rows := make([]playerRow, 0, room)
 	for i := start; i < len(m.state.Queue) && len(rows) < room; i++ {
-		rows = append(rows, m.tableRow(columns, i, i == m.tableSelected, m.state.Queue[i], styles))
+		rows = append(rows, m.tableRow(columns, i, i == m.tableSelected && !m.search.active, m.state.Queue[i], styles))
 	}
 	return rows
 }
@@ -3267,7 +3420,7 @@ func (m *playerModel) libraryTableRows(width int, styles playerStyles, room int)
 	for i := start; i < len(library.tracks) && len(rows) < room; i++ {
 		track := library.tracks[i]
 		rows = append(rows, m.tableRow(columns, i, i == library.tableSelected,
-			playerTrack{Title: track.Name, Artist: track.Artist, DurationMS: track.DurationMS}, styles))
+			playerTrack{Title: track.Name, Artist: track.Artist, DurationMS: track.DurationMS, URI: track.URI}, styles))
 	}
 	if library.loadingTracks && len(rows) < room {
 		rows = append(rows, playerRow{text: m.markLoading(), style: styles.muted})
@@ -3295,7 +3448,7 @@ func (m *playerModel) searchTableRows(width int, styles playerStyles, room int) 
 	for i := start; i < len(search.tracks) && len(rows) < room; i++ {
 		track := search.tracks[i]
 		rows = append(rows, m.tableRow(columns, i, i == search.cursor,
-			playerTrack{Title: track.Name, Artist: track.Artist, DurationMS: track.DurationMS}, styles))
+			playerTrack{Title: track.Name, Artist: track.Artist, DurationMS: track.DurationMS, URI: track.URI}, styles))
 	}
 	if len(rows) < room {
 		switch {
@@ -3309,6 +3462,13 @@ func (m *playerModel) searchTableRows(width int, styles playerStyles, room int) 
 }
 
 func (m *playerModel) tableRow(columns []playerColumn, index int, selected bool, track playerTrack, styles playerStyles) playerRow {
+	if styles.guided != nil {
+		width := len(columns) - 1
+		for _, column := range columns {
+			width += column.width
+		}
+		return m.guidedTrackRow(width, index, selected, track, styles)
+	}
 	number := fmt.Sprintf(" %d", index+1)
 	if selected {
 		number = fmt.Sprintf(">%d", index+1)

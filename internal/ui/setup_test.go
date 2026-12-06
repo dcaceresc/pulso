@@ -15,6 +15,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
 	"github.com/dcaceresc/pulso/internal/soloist"
@@ -25,16 +26,35 @@ const setupKeyGuide = "Soloist is installed. To create your Soloist key:\n" +
 	"2. Sign in with your Spotify Premium account.\n" +
 	"3. Create a Soloist key and paste it below.\n\n"
 
-func expectSetupView(t *testing.T, model tea.Model, body, hints string) {
+func expectSetupAction(t *testing.T, view, label, key string) {
+	t.Helper()
+	for _, line := range strings.Split(ansi.Strip(view), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.Contains(line, "▶  "+label+" ") && strings.HasSuffix(line, " "+key) {
+			return
+		}
+	}
+	t.Errorf("view missing body action %q with %q:\n%s", label, key, view)
+}
+
+func expectSetupView(t *testing.T, model tea.Model, body, action, key string) {
 	t.Helper()
 	got := model.View()
 	expectSetupBounds(t, got, 80, 24)
-	expectSetupText(t, got, "Welcome to Pulso", hints)
+	expectSetupText(t, got, "Required ", "Esc: quit")
+	if action != "" {
+		expectSetupAction(t, got, action, key)
+	}
+	for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]"} {
+		if strings.Contains(got, banned) {
+			t.Fatalf("narrow setup duplicated the orientation with %q:\n%s", banned, got)
+		}
+	}
 	for _, line := range strings.Split(body, "\n") {
 		if strings.HasPrefix(line, "Key: ") {
 			found := false
 			for _, rendered := range strings.Split(got, "\n") {
-				if strings.TrimSpace(rendered) == strings.TrimSpace(line) {
+				if strings.TrimSpace(rendered) == "Key: ["+strings.TrimPrefix(line, "Key: ")+"]" {
 					found = true
 				}
 			}
@@ -151,16 +171,18 @@ func TestSetupWelcomeAndConfirmation(t *testing.T) {
 	if cmd != nil || checks != 1 || installs != 0 {
 		t.Fatal("checking Soloist should not install it")
 	}
-	expectSetupView(t, model, "Soloist is not installed. Install it now?", "Y: install | Esc: quit")
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, setupRunes("yes"), {Type: tea.KeyRunes, Runes: []rune{'y'}, Paste: true}} {
+	expectSetupView(t, model, "Pulso needs Soloist", "Install Soloist", "Enter / Y")
+	expectSetupText(t, setupFlat(model.View()), "Pulso needs Soloist to play audio through the official Spotify client.",
+		"No administrator rights are needed and PATH is not modified.")
+	for _, key := range []tea.KeyMsg{setupRunes("n"), setupRunes("yes"), {Type: tea.KeyRunes, Runes: []rune{'y'}, Paste: true}} {
 		model, cmd = model.Update(key)
 		if cmd != nil || checks != 1 || installs != 0 {
-			t.Fatal("input other than the Y key should not install Soloist")
+			t.Fatal("input other than the install action should not install Soloist")
 		}
-		expectSetupView(t, model, "Soloist is not installed. Install it now?", "Y: install | Esc: quit")
+		expectSetupView(t, model, "Pulso needs Soloist", "Install Soloist", "Enter / Y")
 	}
 	model, cmd = model.Update(setupRunes("y"))
-	expectSetupView(t, model, "Installing Soloist...", "Esc: quit")
+	expectSetupView(t, model, "Installing Soloist", "", "")
 	if installs != 0 {
 		t.Fatal("install should run via the returned command")
 	}
@@ -168,23 +190,23 @@ func TestSetupWelcomeAndConfirmation(t *testing.T) {
 	if checks != 1 || installs != 1 {
 		t.Fatal("confirmation should install once before the next check")
 	}
-	expectSetupView(t, model, "Checking Soloist...", "Esc: quit")
+	expectSetupView(t, model, "Checking Soloist...", "", "")
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd != nil || checks != 2 || installs != 1 {
 		t.Fatal("installation success should recheck once")
 	}
-	expectSetupView(t, model, setupKeyGuide+"Key: ", "Enter: start | Esc: quit")
+	expectSetupView(t, model, setupKeyGuide+"Key: ", "Continue", "Enter")
 }
 
 func TestSetupExistingBinary(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		state SetupState
-		body  string
-		hints string
+		name        string
+		state       SetupState
+		body        string
+		action, key string
 	}{
-		{"needs key", SetupNeedsKey, setupKeyGuide + "Key: ", "Enter: start | Esc: quit"},
-		{"ready", SetupReady, "Soloist is ready.", "Esc: quit"},
+		{"needs key", SetupNeedsKey, setupKeyGuide + "Key: ", "Continue", "Enter"},
+		{"ready", SetupReady, "Soloist is ready.", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var checks int
@@ -198,7 +220,7 @@ func TestSetupExistingBinary(t *testing.T) {
 			if cmd != nil || checks != 1 {
 				t.Fatal("an existing binary should be reused, not installed or started")
 			}
-			expectSetupView(t, model, tc.body, tc.hints)
+			expectSetupView(t, model, tc.body, tc.action, tc.key)
 		})
 	}
 }
@@ -243,15 +265,18 @@ func TestSetupBackToKeyFromPairing(t *testing.T) {
 			if stopped {
 				model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 				model, _ = runSetupCmd(t, model, cmd)
-				expectSetupText(t, model.View(), "Soloist stopped. Start it again", "Enter: recheck | b: back to the key | Esc: quit")
+				expectSetupText(t, model.View(), "Soloist stopped. Start it again", "b: back to the key", "Esc: quit")
+				expectSetupAction(t, model.View(), "Check again", "Enter")
 			} else {
-				expectSetupText(t, model.View(), "Waiting for pairing", "Enter: recheck | b: back to the key | Esc: quit")
+				expectSetupText(t, model.View(), "Waiting for pairing", "b: back to the key", "Esc: quit")
+				expectSetupAction(t, model.View(), "Check again", "Enter")
 			}
 			model, cmd := model.Update(setupRunes("b"))
 			if cmd != nil {
 				t.Fatal("going back should not run a command")
 			}
-			expectSetupText(t, model.View(), "Waiting for key", "Enter: start | Esc: quit")
+			expectSetupText(t, model.View(), "Waiting for key", "Esc: quit")
+			expectSetupAction(t, model.View(), "Continue", "Enter")
 			if strings.Contains(model.View(), "b: back to the key") {
 				t.Fatal("the key step must not offer the back option")
 			}
@@ -312,14 +337,14 @@ func TestSetupMaskingRetryAndPairing(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("pasting a key should not start Soloist")
 	}
-	expectSetupView(t, model, setupKeyGuide+"Key: "+strings.Repeat("*", len(first)+1), "Enter: start | Esc: quit")
+	expectSetupView(t, model, setupKeyGuide+"Key: "+strings.Repeat("*", len(first)+1), "Continue", "Enter")
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	if cmd != nil {
 		t.Fatal("editing a key should not start Soloist")
 	}
-	expectSetupView(t, model, setupKeyGuide+"Key: "+strings.Repeat("*", len(first)), "Enter: start | Esc: quit")
+	expectSetupView(t, model, setupKeyGuide+"Key: "+strings.Repeat("*", len(first)), "Continue", "Enter")
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	expectSetupView(t, model, "Starting Soloist...", "Esc: quit")
+	expectSetupView(t, model, "Starting Soloist...", "", "")
 	if starts != 0 {
 		t.Fatal("start should run via the returned command")
 	}
@@ -328,7 +353,7 @@ func TestSetupMaskingRetryAndPairing(t *testing.T) {
 		t.Fatal("failed start should require re-entry before retry")
 	}
 	retryView := setupKeyGuide + "Could not start Soloist. Enter your key to retry.\nKey: "
-	expectSetupView(t, model, retryView, "Enter: start | Esc: quit")
+	expectSetupView(t, model, retryView, "Continue", "Enter")
 	if strings.Contains(model.View(), first) || strings.Contains(model.View(), "raw start error") {
 		t.Fatal("failed start leaked the submitted key or raw error")
 	}
@@ -336,7 +361,7 @@ func TestSetupMaskingRetryAndPairing(t *testing.T) {
 	if cmd != nil || starts != 1 {
 		t.Fatal("an empty retry should not submit the previous key")
 	}
-	expectSetupView(t, model, retryView, "Enter: start | Esc: quit")
+	expectSetupView(t, model, retryView, "Continue", "Enter")
 
 	model, _ = model.Update(setupRunes(second))
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -348,13 +373,14 @@ func TestSetupMaskingRetryAndPairing(t *testing.T) {
 	if cmd != nil || checks != 2 {
 		t.Fatal("successful start should recheck once, without polling")
 	}
-	expectSetupView(t, model, "1. Leave Pulso open. On your phone, open Spotify with the same account.\n2. Connect both devices to the same local network.\n3. Play a song and tap Connect to a device.\n4. Select pulso-<host> or your existing Soloist device name.\n5. Pulso opens Now Playing when Spotify connects.", "Enter: recheck | b: back to the key | Esc: quit")
+	expectSetupView(t, model, "Device name: unknown.\nConnect to a device\nb: back to the key", "Check again", "Enter")
+	expectSetupText(t, setupFlat(model.View()), "Select the Soloist entry Spotify lists; if you started Soloist yourself, use the name you gave it.")
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd != nil || checks != 3 || starts != 2 {
 		t.Fatal("pairing recheck should not restart Soloist")
 	}
-	expectSetupView(t, model, "Soloist is ready.", "Esc: quit")
+	expectSetupView(t, model, "Soloist is ready.", "", "")
 }
 
 func TestSetupManualPairingCheckAfterDaemonStops(t *testing.T) {
@@ -383,7 +409,7 @@ func TestSetupManualPairingCheckAfterDaemonStops(t *testing.T) {
 	if cmd != nil || checks != 2 || starts != 0 || players != 0 {
 		t.Fatal("a stopped daemon should not be restarted or open the player")
 	}
-	expectSetupView(t, model, "Soloist stopped. Start it again, then press Enter to recheck.", "Enter: recheck | b: back to the key | Esc: quit")
+	expectSetupView(t, model, "Soloist stopped. Start it again, then press Enter to recheck.\nb: back to the key", "Check again", "Enter")
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	model, _ = runSetupCmd(t, model, cmd)
 	if model.View() != "Now Playing" || checks != 3 || starts != 0 || players != 1 {
@@ -399,9 +425,9 @@ func TestSetupResponsiveWorkspace(t *testing.T) {
 	model, _ = model.Update(setupRunes(strings.Repeat("q", 90)))
 	for _, tc := range []struct {
 		width, height int
-		sidebar       bool
+		help          bool
 	}{
-		{110, 30, true}, {95, 27, true}, {94, 27, false}, {95, 26, false}, {40, 16, false}, {25, 8, false},
+		{110, 30, true}, {95, 27, true}, {94, 27, true}, {95, 26, true}, {40, 16, true}, {25, 8, false},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", tc.width, tc.height), func(t *testing.T) {
 			model, cmd := model.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
@@ -410,14 +436,40 @@ func TestSetupResponsiveWorkspace(t *testing.T) {
 			}
 			view := model.View()
 			expectSetupBounds(t, view, tc.width, tc.height)
-			expectSetupText(t, view, "Welcome to Pulso", "Key:", "****", "Enter: start", "Esc: quit")
-			if tc.width >= 40 {
-				expectSetupText(t, view, "[x] Soloist", "[>] Key", "[ ] Pairing", "ACTION", "STATUS", "below.")
+			expectSetupText(t, view, "Soloist key", "Key:", "****", "Esc: quit")
+			assistantNoChecklist(t, view)
+			split := tc.width >= setupSplitMinWidth && tc.height >= setupSplitMinHeight
+			narrow := !split && tc.width >= setupNarrowMinWidth && tc.height >= setupNarrowMinHeight
+			if split || narrow {
+				expectSetupAction(t, view, "Continue", "Enter")
 			} else {
-				expectSetupText(t, view, "Resize for details.")
+				expectSetupText(t, view, "Enter: start")
 			}
-			if got := strings.Contains(view, "│"); got != tc.sidebar {
-				t.Errorf("sidebar visible = %v, want %v:\n%s", got, tc.sidebar, view)
+			switch {
+			case split:
+				expectSetupText(t, view, "REQUIRED", "│")
+				if strings.Contains(view, "Welcome to Pulso") || strings.Contains(view, "[ SETUP ]") {
+					t.Fatalf("split view duplicated the orientation:\n%s", view)
+				}
+			case narrow:
+				expectSetupText(t, view, "Required 1/3 · now: Key")
+				for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]", "│"} {
+					if strings.Contains(view, banned) {
+						t.Fatalf("narrow view kept %q:\n%s", banned, view)
+					}
+				}
+			default:
+				expectSetupText(t, view, "Welcome to Pulso", "STATUS", "Waiting for key")
+				if tc.width >= 25 && tc.height >= 12 {
+					expectSetupText(t, view, "[ SETUP ]")
+				}
+			}
+			if tc.help {
+				flat := setupFlat(view)
+				if split {
+					flat = setupGuidedFlat(view)
+				}
+				expectSetupText(t, flat, "Soloist is installed. To create your Soloist key:")
 			}
 			if strings.Contains(view, "qq") {
 				t.Fatal("resizing exposed the key")
@@ -454,7 +506,7 @@ func TestSetupInstallFailureActions(t *testing.T) {
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 			model, _ = runSetupCmd(t, model, model.Init())
 			model, cmd := model.Update(setupRunes("Y"))
-			expectSetupText(t, model.View(), "Working", "Installing Soloist...")
+			expectSetupText(t, model.View(), "Working", "Installing Soloist")
 			if strings.Contains(model.View(), "retry install") || installs != 0 {
 				t.Fatal("installing should not show retry or run synchronously")
 			}
@@ -466,26 +518,31 @@ func TestSetupInstallFailureActions(t *testing.T) {
 				model, _ = model.Update(tea.WindowSizeMsg{Width: width, Height: 30})
 				view := model.View()
 				expectSetupBounds(t, view, width, 30)
-				expectSetupText(t, view, "Retry needed", tc.reason, "Install Soloist manually", "on your PATH", "Y: retry install", "Enter: recheck", "Esc: quit")
+				expectSetupText(t, view, "Installation failed", "Retry needed", tc.reason, "Install Soloist manually", "on your PATH", "c: recheck", "Esc: quit")
+				if width == 100 {
+					expectSetupAction(t, view, "Retry installation", "r")
+				} else {
+					expectSetupText(t, view, "r: retry install")
+				}
 				if strings.Contains(view, "raw install details") || strings.Contains(view, "Working") {
 					t.Fatal("failure view exposed a raw error or still showed working")
 				}
 				// Long links may be wrapped, but must retain the full address.
-				if !strings.Contains(strings.Join(strings.Fields(view), ""), soloist.DownloadsURL) {
+				if !strings.Contains(setupTaskText(view), soloist.DownloadsURL) {
 					t.Errorf("view missing official downloads link: %s", view)
 				}
 				t.Logf("\n%s", view)
 			}
-			model, cmd = model.Update(setupRunes("Y"))
-			expectSetupText(t, model.View(), "Working", "Installing Soloist...")
+			model, cmd = model.Update(setupRunes("r"))
+			expectSetupText(t, model.View(), "Working", "Installing Soloist")
 			model, _ = runSetupCmd(t, model, cmd)
-			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			if checks != 1 || installs != 2 {
-				t.Fatal("Enter should schedule a check, not another install")
+			model, cmd = model.Update(setupRunes("c"))
+			if cmd == nil || installs != 2 {
+				t.Fatal("c should schedule a check, not another install")
 			}
-			model, cmd = runSetupCmd(t, model, cmd)
-			if cmd != nil || checks != 2 || installs != 2 {
-				t.Fatal("manual install recheck should inspect exactly once")
+			model, _ = runSetupCmd(t, model, cmd)
+			if checks != 2 || installs != 2 {
+				t.Fatal("secondary recheck should inspect exactly once")
 			}
 			expectSetupText(t, model.View(), "Key:", "Enter: start")
 		})
@@ -538,7 +595,8 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key + "x"), Paste: true})
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	mask := strings.Repeat("*", len(key))
-	expectSetupText(t, model.View(), "Crea una clave de Soloist", "Esperando la clave", "Clave: "+mask, "Enter: iniciar | Esc: salir")
+	expectSetupText(t, model.View(), "Crea una clave de Soloist", "Esperando la clave", "Clave: ["+mask+"]", "Esc: salir")
+	expectSetupAction(t, model.View(), "Continuar", "Enter")
 	if len(saved) != 0 || starts != 0 {
 		t.Fatal("initial inspection or key editing saved preferences or started Soloist")
 	}
@@ -547,12 +605,14 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("language shortcut scheduled setup work")
 	}
-	expectSetupText(t, model.View(), "Welcome to Pulso", "Key: "+mask, "Enter: start | Esc: quit", "F2: language (English)")
+	expectSetupText(t, model.View(), "Required 1/3 · now: Key", "Key: ["+mask+"]", "Esc: quit", "F2: language (English)")
+	expectSetupAction(t, model.View(), "Continue", "Enter")
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF2})
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	expectSetupText(t, model.View(), "Iniciando Soloist...")
 	model, cmd = runSetupCmd(t, model, cmd)
-	expectSetupText(t, model.View(), "No se pudo iniciar Soloist. Introduce tu clave para reintentar.", "Reintento necesario", "Enter: iniciar")
+	expectSetupText(t, model.View(), "No se pudo iniciar Soloist. Introduce tu clave para reintentar.", "Reintento necesario")
+	expectSetupAction(t, model.View(), "Continuar", "Enter")
 	if cmd != nil || starts != 1 || strings.Contains(model.View(), key) || strings.Contains(model.View(), "raw error") || strings.Contains(model.View(), mask) {
 		t.Fatal("failed start did not require an empty, sanitized retry")
 	}
@@ -566,7 +626,9 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	if cmd != nil || handoffs != 0 || checks != 2 || starts != 2 {
 		t.Fatal("successful start failed to enter pairing without opening the player")
 	}
-	expectSetupText(t, model.View(), "Selecciona pulso-<equipo> o el nombre de tu dispositivo Soloist.", "En reproducción", "Esperando el emparejamiento", "Enter: volver a comprobar | b: volver a la clave | Esc: salir")
+	expectSetupText(t, model.View(), "Nombre del dispositivo: desconocido.", "En reproducción", "Esperando el emparejamiento", "b: volver a la clave", "Esc: salir")
+	expectSetupAction(t, model.View(), "Volver a comprobar", "Enter")
+	expectSetupText(t, setupFlat(model.View()), "Selecciona la entrada de Soloist que muestra Spotify; si lo iniciaste tú, usa el nombre que le diste.")
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd == nil || cmd() != "player initialized" || model.View() != "Now Playing" || handoffs != 1 || checks != 3 || starts != 2 {
@@ -737,7 +799,8 @@ func TestSetupRejectsKeyWithoutSpakPrefix(t *testing.T) {
 	if cmd != nil || starts != 0 {
 		t.Fatal("a key without spak_ must not start Soloist")
 	}
-	expectSetupText(t, model.View(), "A Soloist key starts with spak_.", "Enter: start | Esc: quit")
+	expectSetupText(t, model.View(), "A Soloist key starts with spak_.", "Esc: quit")
+	expectSetupAction(t, model.View(), "Continue", "Enter")
 	model, cmd = model.Update(setupRunes("x"))
 	if cmd != nil {
 		t.Fatal("editing a key should not start Soloist")
@@ -758,7 +821,8 @@ func TestSetupIgnoresStoredKeyWithoutSpakPrefix(t *testing.T) {
 	if cmd != nil || starts != 0 {
 		t.Fatalf("a stored key without spak_ must not start Soloist: cmd=%v starts=%d", cmd, starts)
 	}
-	expectSetupText(t, model.View(), "Enter: start", "Waiting for key")
+	expectSetupText(t, model.View(), "Waiting for key")
+	expectSetupAction(t, model.View(), "Continue", "Enter")
 }
 
 func TestSetupSaveFailureNoticeIsBilingual(t *testing.T) {
@@ -831,10 +895,9 @@ func TestSetupThemeCyclesAndPersists(t *testing.T) {
 		view := model.View()
 		expectSetupBounds(t, view, 100, 30)
 		expectSetupText(t, view, "Soloist is ready.", "F2: language (English)", "F3: theme ("+theme.label+")")
-		p := preferences{Theme: theme.value}.Palette()
-		wantBanner := lipgloss.NewStyle().Bold(true).Foreground(p.AccentText).Background(p.Accent).Width(100).Render(" Welcome to Pulso")
+		accent := map[string]string{"standard": "98;214;238", "dark": "96;165;250", "light": "29;78;216"}[theme.value]
 		banner, _, _ := strings.Cut(view, "\n")
-		if banner != wantBanner || banner == previousBanner {
+		if !strings.Contains(banner, "48;2;"+accent) || !strings.HasPrefix(strings.TrimSpace(ansi.Strip(banner)), "Pulso") || banner == previousBanner {
 			t.Fatalf("banner did not use the %s palette: %q", theme.value, banner)
 		}
 		previousBanner = banner
@@ -859,14 +922,15 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 				Install: func(context.Context) error { return tc.err },
 			}, preferences{Language: "es", Theme: "dark"}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
-			expectSetupText(t, model.View(), "Soloist no está instalado. ¿Quieres instalarlo ahora?", "Y: instalar | Esc: salir")
+			expectSetupText(t, setupFlat(model.View()), "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.", "Esc: salir")
+			expectSetupAction(t, model.View(), "Instalar Soloist", "Enter / Y")
 			model, cmd := model.Update(setupRunes("Y"))
-			expectSetupText(t, model.View(), "Instalando Soloist...")
+			expectSetupText(t, model.View(), "Instalando Soloist")
 			model, cmd = runSetupCmd(t, model, cmd)
 			if cmd != nil || strings.Contains(model.View(), "raw install details") {
 				t.Fatal("install failure scheduled work or exposed the raw error")
 			}
-			expectSetupText(t, model.View(), "Instala Soloist manualmente", tc.reason, "Y: reintentar instalación", "Enter: volver a comprobar")
+			expectSetupText(t, model.View(), "La instalación falló", "Instala Soloist manualmente", tc.reason, "c: volver a comprobar")
 			for _, size := range []tea.WindowSizeMsg{{Width: 100, Height: 30}, {Width: 40, Height: 16}, {Width: 25, Height: 12}, {Width: 5, Height: 3}, {Width: 1, Height: 1}} {
 				model, _ = model.Update(size)
 				view := model.View()
@@ -875,7 +939,7 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 					t.Fatalf("render split a UTF-8 character at %dx%d", size.Width, size.Height)
 				}
 				if size.Width == 100 {
-					expectSetupText(t, view, "ACCIÓN", "PROGRESO", "ESTADO", "F2: idioma (Español)", "F3: tema (Oscuro)")
+					expectSetupText(t, view, "La instalación falló", "Reintento necesario", "F2: idioma (Español)", "F3: tema (Oscuro)")
 				}
 			}
 		})
@@ -920,7 +984,7 @@ func TestSetupSpotifySignInAfterKey(t *testing.T) {
 	}
 	model := NewSetupModelWithPreferences(context.Background(), service, preferences{}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	expectSetupText(t, model.View(), "Connect Spotify", "Client ID: _", "Waiting for the Client ID")
+	expectSetupText(t, model.View(), "Connect Spotify", "Client ID: [_]", "Waiting for the Client ID")
 	model, _ = model.Update(setupRunes("0123456789abcdef0123456789abcdef"))
 	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {
@@ -997,7 +1061,7 @@ func TestSetupSpotifyStoredClientIDSkipsInstructions(t *testing.T) {
 	if view := model.View(); strings.Contains(view, stored) {
 		t.Fatalf("the stored Client ID was shown as editable content:\n%s", view)
 	}
-	expectSetupText(t, model.View(), "Saved Client ID: 0123…cdef", "Client ID: _")
+	expectSetupText(t, model.View(), "Saved Client ID: 0123…cdef", "Client ID: [_]")
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("confirming the saved Client ID should start authorization")
@@ -1115,7 +1179,7 @@ func TestSetupRestoreFailureWithoutClientIDShowsInstructions(t *testing.T) {
 	if cmd != nil || authorized {
 		t.Fatal("authorization started without a stored Client ID")
 	}
-	expectSetupText(t, model.View(), "Connect Spotify", "Client ID: _", "Waiting for the Client ID")
+	expectSetupText(t, model.View(), "Connect Spotify", "Client ID: [_]", "Waiting for the Client ID")
 }
 
 func TestSetupRestoreIgnoresIncompleteResult(t *testing.T) {

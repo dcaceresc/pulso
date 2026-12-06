@@ -64,11 +64,11 @@ type coverSlotCase struct {
 	slot          artSlot
 }
 
-// TestCoverSlotMetrics fija la ranura de cada banda y que un solo dibujo sirva
-// para las dos: seis filas de doce medios bloques en amplia y media
-// y cuatro filas de siete en compacta, con color de 24 bits, nada dibujado
-// fuera de la ranura, cada fila del ancho exacto de la ventana y una única
-// descarga para todas las vistas.
+// TestCoverSlotMetrics fija la ranura de la escena guiada —siempre la
+// compacta— y que un solo dibujo sirva para todos sus tamaños: cuatro filas de
+// siete medios bloques con color de 24 bits, nada dibujado fuera de la ranura,
+// cada fila del ancho exacto de la ventana y una única descarga para todas las
+// vistas. La banda compacta del respaldo clásico usa la misma ranura.
 func TestCoverSlotMetrics(t *testing.T) {
 	profile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -77,10 +77,12 @@ func TestCoverSlotMetrics(t *testing.T) {
 	fetch := coverSlotSolid(t)
 	m := coverSlotPlayer(t, coverFixtureURL, fetch)
 	for _, tt := range []coverSlotCase{
-		{120, 40, playerArtWide},
-		{120, 34, playerArtWide},
-		{100, 30, playerArtWide},
+		{120, 40, playerArtCompact},
+		{120, 34, playerArtCompact},
+		{100, 30, playerArtCompact},
 		{80, 24, playerArtCompact},
+		{120, 21, playerArtCompact},
+		{80, 20, playerArtCompact},
 	} {
 		rows := playerViewRows(t, m, tt.width, tt.height)
 		slot := make([]int, 0, tt.slot.rows)
@@ -125,9 +127,11 @@ func TestCoverSlotMetrics(t *testing.T) {
 	}
 }
 
-// El progreso queda después de la última fila real en los tres modos.
+// El progreso queda después de la última fila real en los tres modos. Las
+// ventanas usan la banda compacta del respaldo clásico, que sigue gastando la
+// ranura de 7×4.
 func TestCoverProgressBelowActualArtwork(t *testing.T) {
-	for _, size := range [][2]int{{120, 34}, {100, 30}, {80, 24}, {180, 50}} {
+	for _, size := range [][2]int{{120, 21}, {100, 21}, {80, 20}, {180, 21}} {
 		for _, mode := range []string{"blocks", "initials", "sixel"} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size[0], size[1], mode), func(t *testing.T) {
 				m := coverSixelPlayer(t, size[0], size[1])
@@ -165,7 +169,7 @@ func TestCoverProgressBelowActualArtwork(t *testing.T) {
 						t.Fatal(err)
 					}
 					first = row - 1
-					last = first + playerArtSlot(size[0], size[1]).rows - 1
+					last = first + playerSceneArtSlot(size[0], size[1]).rows - 1
 					if col != 4 {
 						t.Fatalf("image column = %d, want 4", col)
 					}
@@ -211,34 +215,45 @@ func TestCoverFailedDownloadMatchesNoCoverView(t *testing.T) {
 	}
 }
 
-// TestCoverSlotThreshold fija qué ranura da cada banda: la amplia y la media la
-// grande, la compacta la pequeña, y la mínima ninguna por muchas filas que su
-// caja recortada conserve. Una ventana baja nunca hereda la carátula de la banda
-// a la que no pertenece.
+// TestCoverSlotThreshold fija qué ranura declara el respaldo clásico y cuál
+// dibuja la escena: la amplia y la media conservan la grande para el código
+// clásico, la compacta la pequeña, la mínima ninguna; las escenas guiadas usan
+// siempre la compacta, también por encima de las 108 columnas y por debajo de
+// las 80.
 func TestCoverSlotThreshold(t *testing.T) {
 	m := coverSlotPlayer(t, coverFixtureURL, coverSlotSolid(t))
 	for _, tt := range []struct {
-		width, height int
-		slot          artSlot
+		width, height  int
+		classic, scene artSlot
 	}{
-		{120, 40, playerArtWide}, {120, 34, playerArtWide}, {100, 30, playerArtWide},
-		{80, 24, playerArtCompact}, {100, 25, playerArtCompact},
-		{120, 17, artSlot{}}, {120, 16, artSlot{}}, {40, 12, artSlot{}}, {79, 40, artSlot{}},
+		{120, 40, playerArtWide, playerArtCompact},
+		{120, 34, playerArtWide, playerArtCompact},
+		{100, 30, playerArtWide, playerArtCompact},
+		{80, 24, playerArtCompact, playerArtCompact},
+		{100, 25, playerArtCompact, playerArtCompact},
+		{120, 21, playerArtCompact, playerArtCompact},
+		{79, 40, artSlot{}, playerArtCompact},
+		{120, 17, artSlot{}, artSlot{}},
+		{120, 16, artSlot{}, artSlot{}},
+		{40, 12, artSlot{}, artSlot{}},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", tt.width, tt.height), func(t *testing.T) {
 			rows := playerViewRows(t, m, tt.width, tt.height)
 			view := strings.Join(rows, "\n")
-			if got := playerArtSlot(tt.width, tt.height); got != tt.slot {
-				t.Fatalf("playerArtSlot(%d, %d) = %+v, want %+v", tt.width, tt.height, got, tt.slot)
+			if got := playerArtSlot(tt.width, tt.height); got != tt.classic {
+				t.Fatalf("playerArtSlot(%d, %d) = %+v, want %+v", tt.width, tt.height, got, tt.classic)
+			}
+			if got := playerSceneArtSlot(tt.width, tt.height); got != tt.scene {
+				t.Fatalf("playerSceneArtSlot(%d, %d) = %+v, want %+v", tt.width, tt.height, got, tt.scene)
 			}
 			art := coverSlotRows(rows, coverUpperHalf)
 			switch {
-			case !tt.slot.ok() && len(art) != 0:
+			case !tt.scene.ok() && len(art) != 0:
 				t.Fatalf("%dx%d draws %d cover rows without a slot:\n%s", tt.width, tt.height, len(art), view)
-			case !tt.slot.ok() && strings.Contains(view, "┌"+strings.Repeat("─", playerArtCompact.columns-2)+"┐"):
+			case !tt.scene.ok() && strings.Contains(view, "┌"+strings.Repeat("─", playerArtCompact.columns-2)+"┐"):
 				t.Fatalf("%dx%d draws the initials block without a slot:\n%s", tt.width, tt.height, view)
-			case tt.slot.ok() && len(art) != tt.slot.rows:
-				t.Fatalf("%dx%d draws %d cover rows, want the %d of its slot:\n%s", tt.width, tt.height, len(art), tt.slot.rows, view)
+			case tt.scene.ok() && len(art) != tt.scene.rows:
+				t.Fatalf("%dx%d draws %d cover rows, want the %d of its slot:\n%s", tt.width, tt.height, len(art), tt.scene.rows, view)
 			}
 		})
 	}
@@ -256,11 +271,10 @@ func coverSlotRows(rows []string, glyph string) []int {
 	return drawn
 }
 
-// TestCoverRequestFollowsTheBand fija la corrección del refutador: la ranura la
-// decide la banda resuelta y no las filas que una ventana baja deja a la caja. A
-// 120×17 y a 120×16 —banda mínima— la petición no se programa y no se descarga
-// nada; en las bandas con ranura se pide una sola imagen y se dibuja el tamaño de
-// esa banda.
+// TestCoverRequestFollowsTheBand fija que la escena pida la ranura que dibuja:
+// las escenas guiadas usan la compacta y el respaldo clásico conserva la regla
+// de su banda, incluida la mínima sin ranura. Una ventana sin ranura no
+// descarga nada; con ranura se pide una sola imagen y se dibuja su tamaño.
 func TestCoverRequestFollowsTheBand(t *testing.T) {
 	for _, tt := range []struct {
 		width, height int
@@ -269,11 +283,14 @@ func TestCoverRequestFollowsTheBand(t *testing.T) {
 		{120, 17, artSlot{}},
 		{120, 16, artSlot{}},
 		{40, 12, artSlot{}},
-		{79, 40, artSlot{}},
+		{59, 30, artSlot{}},
+		{79, 40, playerArtCompact},
 		{80, 24, playerArtCompact},
 		{100, 25, playerArtCompact},
-		{120, 34, playerArtWide},
-		{100, 30, playerArtWide},
+		{120, 34, playerArtCompact},
+		{100, 30, playerArtCompact},
+		{120, 21, playerArtCompact},
+		{80, 20, playerArtCompact},
 	} {
 		t.Run(fmt.Sprintf("%dx%d", tt.width, tt.height), func(t *testing.T) {
 			fetch := coverSlotSolid(t)

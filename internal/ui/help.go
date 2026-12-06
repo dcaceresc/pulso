@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -78,6 +79,28 @@ func (m *playerModel) handleHelpKey(key tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
+// helpStateRows muestra el estado real de la sesión que la escena local no
+// escribe en su composición: estado, dispositivo remoto, aleatorio, repetición y
+// volumen. Solo la escena sin catálogo lo omite; el catálogo ya lo escribe en su
+// línea de estado, así que la ayuda no añade filas donde no faltan.
+func (m *playerModel) helpStateRows(styles playerStyles) []string {
+	if m.library == nil || m.library.source != nil {
+		return nil
+	}
+	status, _ := m.guidedPlaybackStatus(guidedPlayerStyles(styles, m.preferences.Theme))
+	line := status
+	if device := playerRemoteDevice(m.state.Device); device != "" {
+		line += " · " + device
+	}
+	modes := "⇄ " + m.shuffleMode() + " · ↻ " + m.repeatMode()
+	volume := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), playerVolume(m.state.Volume))
+	return []string{
+		playerRenderRow(playerRow{text: m.text("Session", "Sesión"), style: styles.label}, m.width),
+		playerRenderRow(playerRow{text: "  " + line, style: styles.muted}, m.width),
+		playerRenderRow(playerRow{text: "  " + modes + " · " + volume, style: styles.muted}, m.width),
+	}
+}
+
 // helpView es la ayuda a pantalla completa. Reemplaza el espacio de trabajo,
 // mantiene la disciplina de glifos de un solo ancho del resto del cromo y nunca
 // dibuja más allá de la ventana.
@@ -97,6 +120,7 @@ func (m *playerModel) helpView() string {
 			style: styles.banner,
 		}, m.width),
 	}
+	rows = append(rows, m.helpStateRows(styles)...)
 	for _, section := range sections {
 		rows = append(rows, playerRenderRow(playerRow{text: section.title, style: styles.label}, m.width))
 		for _, entry := range section.entries {

@@ -25,7 +25,12 @@ func expectSetupView(t *testing.T, model tea.Model, body, hints string) {
 	t.Helper()
 	got := model.View()
 	expectSetupBounds(t, got, 80, 24)
-	expectSetupText(t, got, "Welcome to Pulso", hints)
+	expectSetupText(t, got, "Required ", hints)
+	for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]"} {
+		if strings.Contains(got, banned) {
+			t.Fatalf("narrow setup duplicated the orientation with %q:\n%s", banned, got)
+		}
+	}
 	for _, line := range strings.Split(body, "\n") {
 		if strings.HasPrefix(line, "Key: ") {
 			found := false
@@ -160,20 +165,21 @@ func TestLocalSetupPairingAuthHandoff(t *testing.T) {
 			wantConnections := int32(1)
 			if scenario != "already paired" {
 				wantConnections++
-				expectSetupText(t, model.View(), "Waiting for pairing", "pulso-<host> or your existing Soloist device name")
+				expectSetupText(t, strings.Join(strings.Fields(model.View()), " "), "Waiting for pairing", "Device name: unknown.", "Select the Soloist entry Spotify lists; if you started Soloist yourself, use the name you gave it.")
 				if *players != 0 {
 					t.Fatal("probe opened the player before pairing")
 				}
 				model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
 				if scenario == "watch sees false then true" {
 					view := model.View()
-					expectSetupText(t, view, "Waiting for pairing", "Device: Sala 音", "Enter: recheck | b: back to the key | Esc: quit")
+					expectSetupText(t, view, "Waiting for pairing", "│ Sala 音", "b: back to the key", "Esc: quit")
+					expectSetupText(t, strings.Join(strings.Fields(view), " "), "▶ Check again Enter")
 					if strings.ContainsAny(view, "\x1b\u202e") || *players != 0 {
 						t.Fatal("unsafe advertised name or premature player handoff")
 					}
 					close(showRenamed)
 					model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
-					expectSetupText(t, model.View(), "Waiting for pairing", "Device: Kitchen")
+					expectSetupText(t, model.View(), "Waiting for pairing", "│ Kitchen")
 					if *players != 0 {
 						t.Fatal("an unrelated event must not confirm pairing")
 					}
@@ -236,13 +242,15 @@ func TestLocalSetupPairingReinspectsAfterDisconnect(t *testing.T) {
 			started := time.Now()
 			close(drop)
 			model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
-			expectSetupText(t, model.View(), "Reconnecting to Soloist", "Enter: recheck | b: back to the key | Esc: quit")
+			expectSetupText(t, model.View(), "Reconnecting to Soloist", "b: back to the key", "Esc: quit")
+			expectSetupText(t, strings.Join(strings.Fields(model.View()), " "), "▶ Check again Enter")
 			model, cmd = model.Update(setupPairMessage(t, ctx, cmd))
 			if elapsed := time.Since(started); elapsed < 250*time.Millisecond || oldCount.Load() != 2 || *players != 0 {
 				t.Fatalf("retry: elapsed=%v old connections=%d player calls=%d", elapsed, oldCount.Load(), *players)
 			}
 			if stopped {
-				expectSetupView(t, model, "Soloist stopped. Start it again, then press Enter to recheck.", "Enter: recheck | b: back to the key | Esc: quit")
+				expectSetupView(t, model, "Soloist stopped. Start it again, then press Enter to recheck.", "Esc: quit")
+				expectSetupText(t, strings.Join(strings.Fields(model.View()), " "), "▶ Check again Enter", "b: back to the key")
 				if cmd != nil {
 					t.Fatal("stopped daemon kept retrying")
 				}

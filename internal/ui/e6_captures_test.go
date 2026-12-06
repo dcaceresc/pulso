@@ -59,7 +59,7 @@ func TestE6SnapshotEncoding(t *testing.T) {
 		}
 	}
 	for _, mutation := range []struct {
-		name string
+		name             string
 		recorded, actual []string
 	}{
 		{"visible glyph", []string{"│   │", "", "└───┘"}, actual},
@@ -78,15 +78,21 @@ func TestE6SnapshotEncoding(t *testing.T) {
 	}
 }
 
-// e6Captures lee los bloques cercados de `## Capturas de E6` en su orden: antes
-// 120, antes 80, después 120, después 80 y la de carátula.
-func e6Captures(t *testing.T) [][]string {
+// e6Record lee el registro de E6 completo.
+func e6Record(t *testing.T) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "odd", "tasks", "tui-reformulation.md"))
 	if err != nil {
 		t.Fatalf("no se pudo leer el registro de E6: %v", err)
 	}
-	lines := strings.Split(string(data), "\n")
+	return data
+}
+
+// e6Captures lee los bloques cercados de `## Capturas de E6` en su orden: antes
+// 120, antes 80, después 120, después 80 y la de carátula.
+func e6Captures(t *testing.T) [][]string {
+	t.Helper()
+	lines := strings.Split(string(e6Record(t)), "\n")
 	var blocks [][]string
 	for i := 0; i < len(lines); i++ {
 		if !strings.HasPrefix(lines[i], "## Capturas de E6") {
@@ -137,11 +143,12 @@ func e6DeclaredWorkspace(t *testing.T) tea.Model {
 	return librarySettle(t, next, cmd)
 }
 
-// TestE6CapturesMatchTheRecord fija la verificación visual: cada captura mide el
-// ancho de su banda, las dos actuales del después coinciden con la vista y las
-// dos históricas del antes se conservan, y la quinta es la carátula
-// dibujada y no el bloque de iniciales.
-func TestE6CapturesMatchTheRecord(t *testing.T) {
+// TestE6CapturesKeepTheirRecord conserva la verificación visual histórica: cada
+// captura mide el ancho y el alto que declara, la quinta dibuja la carátula y no
+// el bloque de iniciales, y el registro declara que dejaron de ser actuales
+// cuando la escena guiada tomó 120×34 y 80×24. Ya no se comparan con la vista:
+// su sustitución está cubierta por las capturas vigentes de docs/UI-PLAN.md.
+func TestE6CapturesKeepTheirRecord(t *testing.T) {
 	blocks := e6Captures(t)
 	for i, block := range blocks {
 		width := 120
@@ -163,25 +170,18 @@ func TestE6CapturesMatchTheRecord(t *testing.T) {
 		}
 	}
 
-	m := e6DeclaredWorkspace(t)
-	for i, size := range []struct{ width, height int }{{120, 34}, {80, 24}} {
-		actual := playerViewRows(t, m, size.width, size.height)
-		if err := e6CompareRows(blocks[2+i], actual, size.width, size.height); err != nil {
-			t.Errorf("capture %dx%d: %v\n--- record\n%s\n--- view\n%s", size.width, size.height, err,
-				strings.Join(blocks[2+i], "\n"), strings.Join(actual, "\n"))
-		}
+	record := string(e6Record(t))
+	if !strings.Contains(record, "Las cinco capturas son históricas") {
+		t.Fatal("el registro no declara históricas las capturas de E6")
 	}
 }
 
-// TestE6CoverCaptureDrawsTheCover fija que la quinta captura muestra la imagen y
-// no las iniciales: seis filas de doce medios bloques con color de 24 bits.
+// TestE6CoverCaptureDrawsTheCover fija que la quinta captura histórica muestra
+// la imagen y no las iniciales: seis filas de doce medios bloques con color de
+// 24 bits. Ya no se compara con la vista actual, donde la escena guiada usa la
+// ranura compacta.
 func TestE6CoverCaptureDrawsTheCover(t *testing.T) {
 	block := e6Captures(t)[4]
-	m := coverSlotPlayer(t, coverFixtureURL, coverSlotSolid(t))
-	actual := playerViewRows(t, m, 120, 34)
-	if err := e6CompareRows(block, actual, 120, 34); err != nil {
-		t.Fatalf("delivered cover capture: %v\n%s", err, strings.Join(actual, "\n"))
-	}
 	initials := "┌" + strings.Repeat("─", playerArtWide.columns-2) + "┐"
 	rows := 0
 	for _, line := range block {

@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulso · Propuesta B: navegador y tarea</title>
+<style>
+/* Página de revisión; dentro de la terminal solo hay celdas, color y glifos. */
+:root{
+  color-scheme:dark;
+  --page:#090d13;
+  --term:#111720;
+  --text:#e7eef8;
+  --muted:#98a5b8;
+  --dim:#7b8a9f;
+  --line:#344052;
+  --accent:#62d6ee;
+  --accent-2:#a4ecfa;
+  --ok:#7ed9a0;
+  --warn:#e8c56f;
+  --bad:#ef8f8f;
+  --fs:clamp(10.5px, 1.1vw, 13.2px);
+  --lh:1.4;
+}
+*{box-sizing:border-box}
+html{background:var(--page)}
+body{
+  margin:0;background:var(--page);color:var(--text);
+  font-family:ui-monospace,"SFMono-Regular","Cascadia Mono","DejaVu Sans Mono",Menlo,Consolas,monospace;
+  font-size:15px;line-height:1.55;
+}
+.stage-head,.stage,.notes{width:min(1180px,100%);margin-inline:auto;padding-inline:24px}
+.stage-head{padding-top:22px;padding-bottom:14px}
+.kicker{margin:0 0 4px;color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+h1{margin:0;font-size:clamp(20px,2.4vw,27px);line-height:1.2;letter-spacing:-.01em}
+.lede{max-width:88ch;margin:8px 0 16px;color:var(--muted);font-size:13px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-start;margin:0 0 10px}
+.scene-switcher,.mode-switch{display:flex;flex-wrap:wrap;gap:6px}
+.scene-switcher button,.mode-switch button{
+  font:inherit;font-size:12.5px;line-height:1.2;color:var(--text);
+  background:transparent;border:1px solid var(--line);padding:5px 9px;border-radius:0;cursor:pointer;
+}
+.mode-switch{align-items:center;margin-left:auto}
+.mode-switch .label{color:var(--dim);font-size:12px}
+.scene-switcher button:hover,.mode-switch button:hover{color:var(--accent-2);border-color:var(--accent)}
+.scene-switcher button[aria-pressed="true"],.mode-switch button[aria-pressed="true"]{
+  color:#04171f;background:var(--accent);border-color:var(--accent);font-weight:700;
+}
+button:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid var(--accent-2);outline-offset:2px}
+.stage-note{margin:0;color:var(--dim);font-size:12px;line-height:1.5}
+.stage-note strong{color:var(--muted);font-weight:700}
+.stage-note .state{color:var(--accent-2)}
+.stage{padding-bottom:8px}
+.terminal{
+  width:min(100%,900px);margin-inline:auto;
+  background:var(--term);border:1px solid var(--line);
+  font-size:var(--fs);line-height:var(--lh);
+  transition:max-width .18s ease;
+}
+.terminal[data-mode="narrow"]{max-width:545px}
+.term-bar{
+  display:flex;justify-content:space-between;gap:16px;padding:2px 14px;
+  background:var(--accent);color:#04171f;font-weight:700;white-space:nowrap;overflow:hidden;
+}
+.term-bar span:last-child{color:#063342;font-weight:400}
+.term-body{padding:14px 16px 12px;overflow:auto}
+#screen{
+  width:max-content;min-width:100%;margin:0;
+  font:inherit;font-size:var(--fs);line-height:var(--lh);
+  white-space:pre;tab-size:2;color:var(--text);
+}
+#screen .accent{color:var(--accent)}
+#screen .accent2{color:var(--accent-2)}
+#screen .strong{font-weight:700}
+#screen .muted{color:var(--muted)}
+#screen .dim{color:var(--dim)}
+#screen .ok{color:var(--ok)}
+#screen .warn{color:var(--warn)}
+#screen .bad{color:var(--bad)}
+#screen .key{color:var(--accent-2);font-weight:700}
+#screen .reverse{background:var(--accent);color:#04171f;font-weight:700}
+#screen .blink{animation:pulse 1.5s steps(2,start) infinite}
+@keyframes pulse{to{opacity:.3}}
+.notes{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;
+  padding-top:12px;padding-bottom:30px;
+}
+.notes section{border-top:1px solid var(--line);padding-top:8px}
+.notes h2{margin:0 0 5px;color:var(--accent);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.notes p{margin:0 0 7px;color:var(--muted);font-size:12.5px;line-height:1.55}
+.notes ul{margin:0;padding-left:1.2em;color:var(--muted);font-size:12.5px;line-height:1.55}
+.notes li{margin:0 0 3px}
+.notes code{color:var(--text);font:inherit}
+@media (max-width:900px){
+  .stage-head,.stage,.notes{padding-inline:16px}
+  .notes{grid-template-columns:1fr}
+  .mode-switch{margin-left:0}
+}
+@media (max-width:620px){
+  :root{--fs:10.5px}
+  .term-body{padding:10px}
+  .scene-switcher button,.mode-switch button{padding:5px 7px}
+}
+@media (prefers-reduced-motion:reduce){
+  #screen .blink{animation:none}
+  .terminal{transition:none}
+}
+</style>
+</head>
+<body>
+<header class="stage-head">
+  <p class="kicker">Propuesta B · configuración inicial</p>
+  <h1>Navegador y tarea</h1>
+  <p class="lede">Navegador persistente de la ruta a la izquierda y tarea actual a la derecha. Lo requerido y lo opcional se separan; en ancho corto, la ruta se resume en una línea y el panel de tarea conserva el ancho completo.</p>
+  <div class="controls">
+    <div class="scene-switcher" id="scenes" role="group" aria-label="Escenas de la vista previa"></div>
+    <div class="mode-switch" id="modes" role="group" aria-label="Ancho de la terminal">
+      <span class="label">Ancho:</span>
+      <button type="button" data-mode="wide" aria-pressed="true">Panorámico</button>
+      <button type="button" data-mode="narrow" aria-pressed="false">Estrecho</button>
+    </div>
+  </div>
+  <p class="stage-note"><strong>Controles de vista, fuera de la terminal.</strong> No descargan, no conectan y no escriben archivos. Datos de ejemplo; atajos ilustrativos, no interactivos. Dos vistas de reproductor: sin y con catálogo. El botón Estrecho colapsa el navegador, no es un atajo de Pulso. <span class="state" id="scene-state" aria-live="polite"></span></p>
+</header>
+
+<main class="stage">
+  <div class="terminal" id="terminal" data-mode="wide" aria-label="Vista previa de la propuesta Navegador y tarea">
+    <div class="term-bar"><span>Pulso</span><span id="bar-context">configuración</span></div>
+    <div class="term-body">
+      <pre id="screen" tabindex="0" aria-label="Instalar Soloist. Vista de diseño sin operaciones reales."></pre>
+    </div>
+  </div>
+</main>
+
+<section class="notes" aria-label="Notas de evaluación">
+  <section>
+    <h2>Qué resuelve</h2>
+    <p>La ruta completa deja de ser una frase escondida en la cabecera: se ve como navegador, con estados escritos (<code>hecho</code>, <code>ahora</code>, <code>pendiente</code>, <code>omitido</code>). El catálogo queda fuera del grupo requerido.</p>
+    <ul>
+      <li>La tarea actual tiene un panel propio y no compite con el historial.</li>
+      <li>En estrecho, el navegador no se encoge: se convierte en un resumen de una línea.</li>
+      <li>El jugador sin catálogo ocupa todo el ancho; el de catálogo recupera tres zonas: biblioteca, pistas y cola.</li>
+      <li>En estrecho, el reproductor con catálogo no comprime esas zonas: las convierte en contexto de biblioteca, lista, reproducción y resumen de cola.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Qué sacrifica</h2>
+    <p>El navegador consume 27 columnas en terminales panorámicas. En 80 columnas el panel de tarea aún respira, pero por debajo del modo estrecho conviene priorizar el contenido antes que la lista completa.</p>
+    <p>La información de estado se repite entre navegador y tarea: es deliberado para que el resumen estrecho no obligue a memorizar la ruta.</p>
+    <p>El reproductor con catálogo gana biblioteca, lista y cola, pero añade densidad; el reproductor sin catálogo conserva la vista mínima de reproducción local.</p>
+  </section>
+  <section>
+    <h2>Cómo evaluar</h2>
+    <ul>
+      <li>Activa <code>Estrecho</code> y comprueba que la lista desaparece por completo, no que se reduce de tamaño.</li>
+      <li>Recorre Clave y Vincular: el estado <code>hecho</code> y el actual deben distinguirse sin mirar solo el color.</li>
+      <li>En Catálogo, confirma que <code>OPCIONAL</code> y <code>F4</code> estén antes de cualquier sensación de obligación.</li>
+      <li>En Continuar, la configuración se omite en próximos inicios; no se añade un paso extra.</li>
+      <li>Compara Reproductor sin catálogo y Reproductor con catálogo: ambos usan el mismo arte de portada en celdas y la misma altura por preset (23/22 filas); el foco de la lista va en vídeo inverso y la pista que suena solo se marca con <code>▶</code> y <code>sonando</code>.</li>
+      <li>Pistas, artistas y tiempos son inventados. Los atajos son ilustrativos y no se capturan; los únicos controles activos son los de esta página.</li>
+    </ul>
+  </section>
+</section>
+
+<noscript>Esta vista previa necesita JavaScript local para cambiar de escena. No realiza operaciones de red.</noscript>
+
+<script>
+'use strict';
+
+const SW = 108;
+const NAV_W = 27;
+const WORK_W = 78;
+const BODY_ROWS = 18;
+const NARROW = 64;
+
+const SCENES = [
+  { id:'install',    label:'Instalar',     context:'configuración', title:'Instalar Soloist',           aria:'Instalar Soloist en panel de tarea con navegador de ruta.' },
+  { id:'working',    label:'Instalando',   context:'configuración', title:'Instalando Soloist',         aria:'Instalación en curso; el navegador mantiene la posición del paso.' },
+  { id:'error',      label:'Error',        context:'configuración', title:'Error de instalación',       aria:'Error de instalación con reintento.' },
+  { id:'key',        label:'Clave',        context:'configuración', title:'Clave de Soloist',           aria:'Clave enmascarada con datos de ejemplo.' },
+  { id:'pairing',    label:'Vincular',     context:'configuración', title:'Vincular con Spotify',       aria:'Vinculación con pulso-portatil; diagnóstico aparte.' },
+  { id:'diagnosis',  label:'Diagnóstico',  context:'configuración', title:'Diagnóstico de vinculación', aria:'Diagnóstico de solo lectura con dispositivo aún no visible.' },
+  { id:'catalog',    label:'Catálogo',     context:'configuración', title:'Catálogo de Spotify',        aria:'Catálogo opcional, con F4 para continuar sin él.' },
+  { id:'pending',    label:'Aprobación',  context:'configuración', title:'Aprobación en el navegador', aria:'Aprobación pendiente en el navegador, sin enlace copiado.' },
+  { id:'handoff',    label:'Continuar',   context:'listo',         title:'Todo listo',                 aria:'Resumen de contexto; la configuración se omite en próximos inicios.' },
+  { id:'player',     label:'Reproductor sin catálogo', context:'reproductor',   title:'Reproductor sin catálogo', aria:'Reproductor local de ejemplo, sin catálogo ni búsqueda.' },
+  { id:'player-catalog', label:'Reproductor con catálogo', context:'reproductor · catálogo', title:'Reproductor con catálogo', aria:'Reproductor conectado con biblioteca, pistas, foco y cola de ejemplo. Portada abstracta de Mapa de sal.' }
+];
+
+const NAV_STATES = {
+  install:   ['ahora','pendiente','pendiente','pendiente'],
+  working:   ['ahora','pendiente','pendiente','pendiente'],
+  error:     ['ahora','pendiente','pendiente','pendiente'],
+  key:       ['hecho','ahora','pendiente','pendiente'],
+  pairing:   ['hecho','hecho','ahora','pendiente'],
+  diagnosis: ['hecho','hecho','ahora','pendiente'],
+  catalog:   ['hecho','hecho','hecho','ahora'],
+  pending:   ['hecho','hecho','hecho','ahora'],
+  handoff:   ['hecho','hecho','hecho','omitido'],
+  player:    ['hecho','hecho','hecho','omitido']
+};
+
+const esc = value => String(value)
+  .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const seg = (text, cls) => ({ text:String(text), cls:cls || '' });
+const vis = line => line.reduce((total, part) => total + [...part.text].length, 0);
+const padText = (text, size) => {
+  const n = [...text].length;
+  return n >= size ? text : text + ' '.repeat(size - n);
+};
+const padLine = (line, size) => {
+  const missing = size - vis(line);
+  return missing > 0 ? line.concat([seg(' '.repeat(missing))]) : line;
+};
+const toHtml = line => line.map(part => part.cls
+  ? '<span class="' + part.cls + '">' + esc(part.text) + '</span>'
+  : esc(part.text)).join('');
+
+function wrap(text, size){
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const out = [];
+  let current = '';
+  for (const word of words){
+    const next = current ? current + ' ' + word : word;
+    if ([...next].length <= size || !current){
+      current = next;
+    }else{
+      out.push(current);
+      current = word;
+    }
+  }
+  if (current) out.push(current);
+  return out.length ? out : [''];
+}
+
+const B = {
+  title: (text, tone='accent') => ({ type:'title', text, tone }),
+  tag: (text, tone='dim') => ({ type:'tag', text, tone }),
+  summary: text => ({ type:'summary', text }),
+  status: (text, tone='accent', blink=false) => ({ type:'status', text, tone, blink }),
+  facts: rows => ({ type:'facts', rows }),
+  device: name => ({ type:'device', name }),
+  input: (label, value) => ({ type:'input', label, value }),
+  progress: pct => ({ type:'progress', pct }),
+  action: (text, key='Enter') => ({ type:'action', text, key }),
+  secondary: (key, label) => ({ type:'secondary', key, label }),
+  details: text => ({ type:'details', text }),
+  note: text => ({ type:'note', text }),
+  check: (text, tone='ok', mark='✓') => ({ type:'check', text, tone, mark }),
+  gap: () => ({ type:'gap' })
+};
+
+const CONTENT = {
+  install: [
+    B.title('Instalar Soloist'),
+    B.tag('PASO 1 DE 3 · REQUERIDO'),
+    B.gap(),
+    B.summary('Pulso reproduce audio con el cliente oficial de Spotify.'),
+    B.gap(),
+    B.status('Listo para empezar'),
+    B.gap(),
+    B.facts([
+      ['Origen','compilación oficial de Spotify'],
+      ['Destino','~/.config/pulso/bin/soloist'],
+      ['Permisos','solo tu carpeta de usuario']
+    ]),
+    B.gap(),
+    B.action('Instalar Soloist'),
+    B.secondary('Esc','Salir'),
+    B.gap(),
+    B.details('Detalles · verificación, PATH y desinstalación')
+  ],
+  working: [
+    B.title('Instalando Soloist'),
+    B.tag('PASO 1 DE 3 · REQUERIDO'),
+    B.gap(),
+    B.summary('La descarga está en curso.'),
+    B.gap(),
+    B.progress(48),
+    B.gap(),
+    B.status('Descargando la compilación oficial', 'accent', true),
+    B.note('No cierres esta ventana.'),
+    B.gap(),
+    B.facts([
+      ['Origen','compilación oficial de Spotify'],
+      ['Destino','~/.config/pulso/bin/soloist']
+    ]),
+    B.gap(),
+    B.secondary('Esc','Cancelar')
+  ],
+  error: [
+    B.title('No se pudo instalar', 'bad'),
+    B.tag('PASO 1 DE 3 · REQUERIDO'),
+    B.gap(),
+    B.status('La descarga se interrumpió antes de terminar.'),
+    B.gap(),
+    B.facts([
+      ['Origen','compilación oficial de Spotify'],
+      ['Destino','~/.config/pulso/bin/soloist']
+    ]),
+    B.gap(),
+    B.action('Reintentar'),
+    B.secondary('Esc','Salir'),
+    B.gap(),
+    B.details('Detalles · mensaje técnico de la descarga')
+  ],
+  key: [
+    B.title('Clave de Soloist'),
+    B.tag('PASO 2 DE 3 · REQUERIDO'),
+    B.gap(),
+    B.summary('Crea una clave y pégala aquí; no la compartas.'),
+    B.gap(),
+    B.status('Esperando clave'),
+    B.gap(),
+    B.input('Clave','••••••••••••••••▏'),
+    B.note('La clave queda oculta en pantalla.'),
+    B.gap(),
+    B.action('Continuar'),
+    B.secondary('Esc','Salir'),
+    B.gap(),
+    B.details('Detalles · cómo se guarda la clave')
+  ],
+  pairing: [
+    B.title('Vincula Spotify con este equipo'),
+    B.tag('PASO 3 DE 3 · REQUERIDO'),
+    B.gap(),
+    B.status('Esperando vinculación'),
+    B.gap(),
+    B.device('pulso-portatil'),
+    B.gap(),
+    B.summary('En el teléfono, abre Spotify y elige «pulso-portatil» en «Conectar a un dispositivo».'),
+    B.gap(),
+    B.action('Comprobar de nuevo'),
+    B.secondary('Esc','Salir'),
+    B.gap(),
+    B.details('Diagnóstico de vinculación · no es un paso')
+  ],
+  diagnosis: [
+    B.title('Diagnóstico de vinculación'),
+    B.tag('NO ES UN PASO · DIAGNÓSTICO', 'warn'),
+    B.gap(),
+    B.status('Aún no se ve pulso-portatil', 'warn'),
+    B.summary('Spotify todavía no anuncia este equipo.'),
+    B.gap(),
+    B.facts([
+      ['Red local','disponible'],
+      ['Interfaz','virtual detectada'],
+      ['Cambios','ninguno']
+    ]),
+    B.gap(),
+    B.note('No hay cambios que hacer en este equipo. Comprueba que ambos están en la misma red.'),
+    B.gap(),
+    B.action('Volver a comprobar'),
+    B.secondary('Esc','Volver a la vinculación'),
+    B.gap(),
+    B.details('Detalles · qué comprueba este diagnóstico')
+  ],
+  catalog: [
+    B.title('Catálogo de Spotify'),
+    B.tag('OPCIONAL · PUEDES OMITIRLO', 'warn'),
+    B.gap(),
+    B.summary('La reproducción ya funciona sin el catálogo. Añade búsqueda, listas y edición cuando quieras.'),
+    B.gap(),
+    B.status('Esperando Client ID'),
+    B.gap(),
+    B.input('Client ID','pega el Client ID▏'),
+    B.note('32 caracteres hexadecimales · no es la clave de Soloist.'),
+    B.gap(),
+    B.action('Conectar catálogo'),
+    B.secondary('F4','Continuar sin catálogo'),
+    B.gap(),
+    B.note('Sin catálogo: reproducción y control. Sin búsqueda ni listas.'),
+    B.gap(),
+    B.details('Detalles · qué se guarda y cómo revocar')
+  ],
+  pending: [
+    B.title('Aprobación en el navegador'),
+    B.tag('OPCIONAL · PENDIENTE', 'warn'),
+    B.gap(),
+    B.status('Esperando aprobación en el navegador', 'accent', true),
+    B.summary('Completa la autorización en la ventana abierta. Esta pantalla se actualiza sola.'),
+    B.gap(),
+    B.action('Comprobar de nuevo'),
+    B.secondary('F4','Continuar sin catálogo'),
+    B.secondary('e','Editar Client ID'),
+    B.gap(),
+    B.note('Si no se abrió, revisa las ventanas del navegador.'),
+    B.gap(),
+    B.details('Detalles · qué ocurre en el navegador')
+  ],
+  handoff: [
+    B.title('Todo listo'),
+    B.tag('CONTEXTO · NO ES UN PASO'),
+    B.gap(),
+    B.summary('La configuración se omite en próximos inicios si todo está listo.'),
+    B.gap(),
+    B.check('Soloist instalado'),
+    B.check('Clave guardada'),
+    B.check('pulso-portatil vinculado'),
+    B.check('Catálogo omitido · reproducción local', 'warn', '–'),
+    B.gap(),
+    B.status('Abriendo el reproductor…', 'accent', true),
+    B.note('La reproducción local ya está disponible.')
+  ]
+};
+
+function renderBlocks(blocks, innerWidth){
+  const lines = [];
+  const factLabelWidth = 9;
+  for (const block of blocks){
+    if (block.type === 'gap'){
+      lines.push([]);
+      continue;
+    }
+    if (block.type === 'title'){
+      lines.push([seg(block.text, block.tone + ' strong')]);
+      continue;
+    }
+    if (block.type === 'tag'){
+      lines.push([seg(block.text, block.tone)]);
+      continue;
+    }
+    if (block.type === 'summary'){
+      for (const part of wrap(block.text, innerWidth)) lines.push([seg(part)]);
+      continue;
+    }
+    if (block.type === 'status'){
+      const dotClass = block.tone + (block.blink ? ' blink' : '');
+      lines.push([seg('  '), seg('●', dotClass), seg('  ' + block.text)]);
+      continue;
+    }
+    if (block.type === 'facts'){
+      for (const pair of block.rows){
+        const label = padText(pair[0], factLabelWidth);
+        const prefix = '  ' + label + '  ';
+        const available = Math.max(8, innerWidth - [...prefix].length);
+        const parts = wrap(pair[1], available);
+        parts.forEach((part, index) => {
+          lines.push(index === 0
+            ? [seg('  '), seg(label, 'dim'), seg('  ' + part)]
+            : [seg(' '.repeat([...prefix].length)), seg(part)]);
+        });
+      }
+      continue;
+    }
+    if (block.type === 'device'){
+      const boxWidth = Math.min(36, innerWidth - 4);
+      const label = 'DISPOSITIVO';
+      const rest = '─'.repeat(Math.max(0, boxWidth - label.length - 5));
+      lines.push([seg('  ┌─ ', 'dim'), seg(label, 'dim'), seg(' ' + rest + '┐', 'dim')]);
+      lines.push([seg('  │ ', 'dim'), seg(padText(block.name, boxWidth - 4), 'accent strong'), seg(' │', 'dim')]);
+      lines.push([seg('  └' + '─'.repeat(boxWidth - 2) + '┘', 'dim')]);
+      continue;
+    }
+    if (block.type === 'input'){
+      lines.push([
+        seg('  '), seg(block.label, 'muted'), seg('   '),
+        seg('[', 'dim'), seg(block.value), seg(']', 'dim')
+      ]);
+      continue;
+    }
+    if (block.type === 'progress'){
+      const cells = Math.min(28, Math.max(12, innerWidth - 14));
+      const filled = Math.round(cells * block.pct / 100);
+      lines.push([
+        seg('  '), seg('█'.repeat(filled), 'ok'),
+        seg('░'.repeat(cells - filled), 'dim'),
+        seg('  ' + block.pct + '%', 'muted')
+      ]);
+      continue;
+    }
+    if (block.type === 'action'){
+      const left = '  ▶  ' + block.text;
+      const right = block.key + ' ';
+      const spacing = Math.max(1, innerWidth - [...left].length - [...right].length);
+      const raw = padText(left + ' '.repeat(spacing) + right, innerWidth);
+      lines.push([seg(raw.slice(0, innerWidth), 'reverse')]);
+      continue;
+    }
+    if (block.type === 'secondary'){
+      lines.push([seg('  '), seg(block.key, 'key'), seg('   ' + block.label, 'muted')]);
+      continue;
+    }
+    if (block.type === 'details'){
+      const parts = wrap(block.text, Math.max(10, innerWidth - 8));
+      parts.forEach((part, index) => {
+        lines.push(index === 0
+          ? [seg('  '), seg('d', 'key'), seg('  ▸ ', 'accent'), seg(part, 'muted')]
+          : [seg('        '), seg(part, 'muted')]);
+      });
+      continue;
+    }
+    if (block.type === 'note'){
+      for (const part of wrap(block.text, Math.max(10, innerWidth - 2))){
+        lines.push([seg('  ' + part, 'muted')]);
+      }
+      continue;
+    }
+    if (block.type === 'check'){
+      lines.push([
+        seg('  '), seg(block.mark, block.tone),
+        seg('  ' + block.text, block.tone === 'warn' ? 'muted' : '')
+      ]);
+    }
+  }
+  return lines;
+}
+
+function navRow(label, status){
+  const current = status === 'ahora';
+  const done = status === 'hecho';
+  const omitted = status === 'omitido';
+  const marker = done ? '✓' : omitted ? '–' : current ? '▸' : '○';
+  const markerCls = done ? 'ok' : current ? 'accent' : 'dim';
+  const labelCls = current ? 'accent strong' : omitted ? 'muted' : 'muted';
+  const statusCls = done ? 'ok' : current ? 'accent strong' : 'dim';
+  const left = '  ' + marker + ' ' + label;
+  const gap = Math.max(1, NAV_W - [...left].length - [...status].length);
+  return [
+    seg('  '), seg(marker, markerCls), seg(' ' + label, labelCls),
+    seg(' '.repeat(gap)), seg(status, statusCls)
+  ];
+}
+
+function navLines(sceneId){
+  const states = NAV_STATES[sceneId] || NAV_STATES.install;
+  const requiredDone = states.slice(0, 3).filter(value => value === 'hecho').length;
+  const lines = [];
+  lines.push([seg('CONFIGURACIÓN', 'accent strong')]);
+  lines.push([seg('Ruta de esta sesión', 'dim')]);
+  lines.push([]);
+  lines.push([seg('REQUERIDO', 'muted')]);
+  lines.push([seg('─────────', 'dim')]);
+  lines.push(navRow('Instalar', states[0]));
+  lines.push(navRow('Clave', states[1]));
+  lines.push(navRow('Vincular', states[2]));
+  lines.push([]);
+  lines.push([seg('OPCIONAL', 'muted')]);
+  lines.push([seg('────────', 'dim')]);
+  lines.push(navRow('Catálogo', states[3]));
+  lines.push([]);
+  lines.push([seg('─'.repeat(NAV_W - 2), 'dim')]);
+  lines.push([seg('Requerido ' + requiredDone + '/3', 'dim')]);
+  lines.push([seg('Opcional 1', 'dim')]);
+  return lines;
+}
+
+function narrowLabel(sceneId){
+  const states = NAV_STATES[sceneId] || NAV_STATES.install;
+  const done = states.slice(0, 3).filter(value => value === 'hecho').length;
+  const base = [seg('Requerido ' + done + '/3', 'muted'), seg(' · ', 'dim')];
+  if (sceneId === 'catalog'){
+    return [seg('Requerido 3/3', 'muted'), seg(' · ', 'dim'), seg('ahora: Catálogo (opcional)', 'accent strong')];
+  }
+  if (sceneId === 'pending'){
+    return [seg('Requerido 3/3', 'muted'), seg(' · ', 'dim'), seg('ahora: Catálogo (pendiente)', 'accent strong')];
+  }
+  if (sceneId === 'handoff' || sceneId === 'player'){
+    return [seg('Requerido 3/3', 'muted'), seg(' · ', 'dim'), seg('catálogo omitido', 'dim'), seg(' · ', 'dim'), seg('listo', 'ok')];
+  }
+  if (sceneId === 'diagnosis'){
+    return [seg('Requerido 2/3', 'muted'), seg(' · ', 'dim'), seg('ahora: Vincular', 'accent strong'), seg(' · ', 'dim'), seg('diagnóstico abierto', 'warn')];
+  }
+  const current = states[0] === 'ahora' ? 'Instalar' : states[1] === 'ahora' ? 'Clave' : 'Vincular';
+  return base.concat([
+    seg('ahora: ' + current, 'accent strong'),
+    seg(' · ', 'dim'),
+    seg('opcional: catálogo', 'dim')
+  ]);
+}
+
+function footerLine(sceneId, totalWidth){
+  const left = sceneId === 'working' ? '  Esc  Cancelar' : sceneId === 'diagnosis' ? '  Esc  Volver' : '  Esc  Salir';
+  const right = 'F2 Idioma  ·  F3 Tema  ';
+  const gap = totalWidth - [...left].length - [...right].length;
+  return [seg(left, 'muted'), seg(' '.repeat(Math.max(1, gap))), seg(right, 'dim')];
+}
+
+function playerPanel(){
+  const inner = 94;
+  const rows = [];
+  rows.push([]);
+  rows.push([seg('  ┌──────┐   Pista de ejemplo')]);
+  rows.push([seg('  │▚▞▚▞▚ │   Artista local')]);
+  rows.push([seg('  └──────┘   Álbum de prueba · demo local')]);
+  rows.push([]);
+  rows.push([seg('  '), seg('●', 'ok blink'), seg('  Reproduciendo'), seg('                              sin catálogo · reproducción local', 'muted')]);
+  rows.push([]);
+  rows.push([
+    seg('  01:20   '), seg('━'.repeat(14), 'accent'),
+    seg('─'.repeat(20), 'dim'), seg('  03:18   '), seg('volumen 40%', 'muted')
+  ]);
+  rows.push([]);
+  rows.push([seg('  ── COLA LOCAL ' + '─'.repeat(inner - 17), 'dim')]);
+  rows.push([seg('  1  Pista de ejemplo · demo local')]);
+  rows.push([seg('  2  Otra pista local · demo local')]);
+  rows.push([]);
+  rows.push([seg('  Catálogo omitido: búsqueda, listas y edición no disponibles.', 'muted')]);
+  rows.push([]);
+  while (rows.length < 16) rows.push([]);
+
+  const title = 'REPRODUCIENDO · SIN CATÁLOGO';
+  const rest = '─'.repeat(Math.max(0, inner + 2 - [...title].length - 5));
+  const panel = [[seg('┌─ ', 'dim'), seg(title, 'accent'), seg(' ' + rest + '┐', 'dim')]];
+  for (const line of rows.slice(0, 16)){
+    panel.push([seg('│', 'dim'), ...padLine(line, inner), seg('│', 'dim')]);
+  }
+  panel.push([seg('└' + '─'.repeat(inner) + '┘', 'dim')]);
+  return panel;
+}
+
+function playerWide(){
+  const lines = [];
+  lines.push([seg('  Configuración completa · se omite en próximos inicios', 'muted')]);
+  lines.push([seg('─'.repeat(SW), 'dim')]);
+  lines.push([]);
+  const panel = playerPanel();
+  const indent = ' '.repeat(Math.floor((SW - 96) / 2));
+  for (const line of panel) lines.push([seg(indent), ...line]);
+  while (lines.length < BODY_ROWS) lines.push([]);
+  lines.push([seg('─'.repeat(SW), 'dim')]);
+  const left = '  Espacio  Pausa   ·   ← → 10 s';
+  const right = 'Esc  Salir  ';
+  lines.push([seg(left, 'muted'), seg(' '.repeat(Math.max(1, SW - [...left].length - [...right].length))), seg(right, 'dim')]);
+  return lines;
+}
+
+function playerNarrow(){
+  const inner = 58;
+  const lines = [];
+  lines.push([seg('Configuración completa · se omite en próximos inicios', 'muted')]);
+  lines.push([seg('─'.repeat(NARROW), 'dim')]);
+  lines.push([seg('REPRODUCIENDO · SIN CATÁLOGO', 'accent strong')]);
+  lines.push([]);
+  lines.push([seg('  ┌──────┐  Pista de ejemplo')]);
+  lines.push([seg('  │▚▞▚▞▚ │  Artista local')]);
+  lines.push([seg('  └──────┘  Álbum de prueba · demo')]);
+  lines.push([]);
+  lines.push([seg('  '), seg('●', 'ok blink'), seg('  Reproduciendo')]);
+  lines.push([]);
+  lines.push([seg('  01:20  '), seg('━'.repeat(10), 'accent'), seg('─'.repeat(12), 'dim'), seg('  03:18   volumen 40%', 'muted')]);
+  lines.push([]);
+  lines.push([seg('  COLA LOCAL', 'dim')]);
+  lines.push([seg('  1  Pista de ejemplo')]);
+  lines.push([seg('  2  Otra pista local')]);
+  lines.push([]);
+  lines.push([seg('  Catálogo omitido: reproducción local', 'muted')]);
+  lines.push([seg('  disponible; búsqueda y listas no.', 'muted')]);
+  while (lines.length < 20) lines.push([]);
+  lines.push([seg('─'.repeat(NARROW), 'dim')]);
+  const left = 'Espacio Pausa · ← → 10 s';
+  const right = 'Esc Salir';
+  lines.push([seg(left, 'muted'), seg(' '.repeat(Math.max(1, NARROW - [...left].length - [...right].length))), seg(right, 'dim')]);
+  return lines;
+}
+
+function connectedCover(width){
+  const rows = [
+    [seg('  ┌──────┐  '), seg('AHORA', 'dim'), seg('  '), seg('Luz de invierno', 'accent strong'), seg(' · '), seg('Aurora Boreal', 'muted')],
+    [seg('  │▚▞▚▞▚ │  '), seg('Mapa de sal', 'muted')],
+    [seg('  └──────┘  '), seg('01:20  '), seg('━'.repeat(9), 'accent'), seg('─'.repeat(12), 'dim'), seg('  03:18   '), seg('volumen 40%', 'muted')]
+  ];
+  return rows.map(line => padLine(line, width));
+}
+
+function catalogWide(){
+  const leftWidth = 22;
+  const middleWidth = 55;
+  const rightWidth = 25;
+  const spread = (leftLine, rightLine) => {
+    const gap = Math.max(1, SW - vis(leftLine) - vis(rightLine));
+    return [...leftLine, seg(' '.repeat(gap)), ...rightLine];
+  };
+  const row = (left, middle, right) => [
+    ...padLine(left, leftWidth),
+    seg(' │ ', 'dim'),
+    ...padLine(middle, middleWidth),
+    seg(' │ ', 'dim'),
+    ...padLine(right, rightWidth)
+  ];
+  const track = (marker, title, artist, duration, status, markerTone, statusTone, focused) => {
+    const raw = '  ' + marker + '  ' + padText(title, 16) + '  ' + padText(artist, 13) + '  ' + padText(duration, 4) + '  ' + status;
+    if (focused) return [seg(padText(raw, middleWidth), 'reverse')];
+    return [
+      seg('  '), seg(marker, markerTone), seg('  '),
+      seg(padText(title, 16)), seg('  '),
+      seg(padText(artist, 13), 'muted'), seg('  '),
+      seg(padText(duration, 4), 'dim'), seg('  '),
+      seg(status, statusTone)
+    ];
+  };
+  const lines = [];
+  lines.push(spread(
+    [seg('  '), seg('●', 'ok'), seg('  Conectado a Spotify · pulso-portatil')],
+    [seg('catálogo activo', 'muted')]
+  ));
+  lines.push(spread(
+    [seg('  Buscar: escribe para buscar', 'muted')],
+    [seg('Ruta nocturna · 5 pistas', 'dim')]
+  ));
+  lines.push([seg('─'.repeat(SW), 'dim')]);
+  lines.push(row([seg('  BIBLIOTECA', 'muted')], [seg('PISTAS · Ruta nocturna', 'accent')], [seg('COLA', 'muted')]));
+  lines.push(row([seg('─'.repeat(leftWidth), 'dim')], [seg('─'.repeat(middleWidth), 'dim')], [seg('─'.repeat(rightWidth), 'dim')]));
+  lines.push(row([seg('  Listas', 'muted')], track('▶', 'Luz de invierno', 'Aurora Boreal', '3:18', 'sonando', 'ok', 'ok', false), [seg('1  Marea lenta  2:47')]));
+  lines.push(row([seg('  ▸ Ruta nocturna', 'accent strong')], track('›', 'Ciudad dormida', 'Horizonte', '4:02', 'en foco', 'dim', '', true), [seg('2  Noche en calma 3:36')]));
+  lines.push(row([seg('    Canciones', 'muted')], track('·', 'Marea lenta', 'Trío Azul', '2:47', '', 'dim', '', false), [seg('3  Cinta vieja 5:10')]));
+  lines.push(row([seg('    Álbumes', 'muted')], track('·', 'Cinta vieja', 'Solista Norte', '5:10', '', 'dim', '', false), []));
+  lines.push(row([seg('    Artistas', 'muted')], track('·', 'Noche en calma', 'Conjunto Sur', '3:36', '', 'dim', '', false), []));
+  lines.push(row([], [], [seg('CONTEXTO', 'dim')]));
+  lines.push(row([], [], [seg('Ruta nocturna', 'muted')]));
+  lines.push(row([], [], [seg('5 pistas', 'muted')]));
+  lines.push(row([], [], [seg('3 en cola', 'muted')]));
+  for (let index = 0; index < 3; index++) lines.push(row([], [], []));
+  lines.push([seg('─'.repeat(SW), 'dim')]);
+  lines.push(...connectedCover(SW));
+  lines.push([seg('─'.repeat(SW), 'dim')]);
+  const footerLeft = '  Espacio Pausa  ·  ← → 10 s';
+  const footerRight = 'Esc Salir  ';
+  lines.push([seg(footerLeft, 'muted'), seg(' '.repeat(Math.max(1, SW - [...footerLeft].length - [...footerRight].length))), seg(footerRight, 'dim')]);
+  return lines;
+}
+
+function catalogNarrow(){
+  const track = (marker, title, artist, duration, status, markerTone, statusTone, focused) => {
+    const raw = '  ' + marker + '  ' + padText(title, 16) + '  ' + padText(artist, 13) + '  ' + padText(duration, 4) + '  ' + status;
+    if (focused) return [seg(padText(raw, NARROW), 'reverse')];
+    return [
+      seg('  '), seg(marker, markerTone), seg('  '),
+      seg(padText(title, 16)), seg('  '),
+      seg(padText(artist, 13), 'muted'), seg('  '),
+      seg(padText(duration, 4), 'dim'), seg('  '),
+      seg(status, statusTone)
+    ];
+  };
+  const lines = [];
+  lines.push([seg('  '), seg('●', 'ok'), seg('  Conectado a Spotify · pulso-portatil · catálogo activo')]);
+  lines.push([seg('  Biblioteca · Ruta nocturna', 'muted'), seg('  ·  5 pistas', 'dim')]);
+  lines.push([seg('  Buscar: escribe para buscar', 'muted')]);
+  lines.push([seg('─'.repeat(NARROW), 'dim')]);
+  lines.push([seg('  PISTAS · Ruta nocturna', 'accent')]);
+  lines.push(track('▶', 'Luz de invierno', 'Aurora Boreal', '3:18', 'sonando', 'ok', 'ok', false));
+  lines.push(track('›', 'Ciudad dormida', 'Horizonte', '4:02', 'en foco', 'dim', '', true));
+  lines.push(track('·', 'Marea lenta', 'Trío Azul', '2:47', '', 'dim', '', false));
+  lines.push(track('·', 'Cinta vieja', 'Solista Norte', '5:10', '', 'dim', '', false));
+  lines.push(track('·', 'Noche en calma', 'Conjunto Sur', '3:36', '', 'dim', '', false));
+  for (let index = 0; index < 4; index++) lines.push([]);
+  lines.push([seg('─'.repeat(NARROW), 'dim')]);
+  lines.push(...connectedCover(NARROW));
+  lines.push([seg('  COLA  ', 'dim'), seg('Marea lenta', 'muted'), seg(' · '), seg('Noche en calma', 'muted')]);
+  lines.push([seg('        '), seg('Cinta vieja', 'muted'), seg(' · 5:10', 'dim')]);
+  lines.push([seg('─'.repeat(NARROW), 'dim')]);
+  const left = 'Espacio Pausa · ← → 10 s';
+  const right = 'Esc Salir';
+  lines.push([seg(left, 'muted'), seg(' '.repeat(Math.max(1, NARROW - [...left].length - [...right].length))), seg(right, 'dim')]);
+  return lines;
+}
+
+function renderWide(scene){
+  if (scene.id === 'player') return playerWide();
+  if (scene.id === 'player-catalog') return catalogWide();
+
+  const nav = navLines(scene.id);
+  const workRaw = renderBlocks(CONTENT[scene.id] || CONTENT.install, WORK_W - 2);
+  const work = workRaw.map(line => [seg(' '), ...padLine(line, WORK_W - 2), seg(' ')]);
+  while (nav.length < BODY_ROWS) nav.push([]);
+  while (work.length < BODY_ROWS) work.push([]);
+
+  const lines = [];
+  const rows = Math.max(BODY_ROWS, nav.length, work.length, 21);
+  for (let index = 0; index < rows; index++){
+    const navLine = padLine(nav[index] || [], NAV_W);
+    const workLine = padLine(work[index] || [], WORK_W);
+    lines.push([...navLine, seg(' '), seg('│', 'dim'), seg(' '), ...workLine]);
+  }
+  lines.push([seg('─'.repeat(SW), 'dim')]);
+  lines.push(footerLine(scene.id, SW));
+  return lines;
+}
+
+function renderNarrow(scene){
+  if (scene.id === 'player') return playerNarrow();
+  if (scene.id === 'player-catalog') return catalogNarrow();
+
+  const label = padLine(narrowLabel(scene.id), NARROW);
+  const workRaw = renderBlocks(CONTENT[scene.id] || CONTENT.install, NARROW - 4);
+  const work = workRaw.map(line => [seg(' '), ...padLine(line, NARROW - 2), seg(' ')]);
+  while (work.length < BODY_ROWS) work.push([]);
+  const lines = [label, [seg('─'.repeat(NARROW), 'dim')]];
+  for (const line of work){
+    const body = line.length ? line.slice(1, -1) : padLine([], NARROW - 2);
+    lines.push([seg(' '), ...body, seg(' ')]);
+  }
+  lines.push([seg('─'.repeat(NARROW), 'dim')]);
+  const left = scene.id === 'working'
+    ? 'Esc Cancelar · F2 Idioma'
+    : scene.id === 'diagnosis'
+      ? 'Esc Volver · F2 Idioma'
+      : 'F2 Idioma · F3 Tema';
+  const right = scene.id === 'working' || scene.id === 'diagnosis' ? 'F3 Tema' : 'Esc Salir';
+  lines.push([seg(left, 'muted'), seg(' '.repeat(Math.max(1, NARROW - [...left].length - [...right].length))), seg(right, 'dim')]);
+  return lines;
+}
+
+function render(sceneId){
+  const scene = SCENES.find(item => item.id === sceneId) || SCENES[0];
+  const lines = mode === 'narrow' ? renderNarrow(scene) : renderWide(scene);
+  const screen = document.getElementById('screen');
+  screen.innerHTML = lines.map(toHtml).join('\n');
+  screen.setAttribute('aria-label', scene.aria + (mode === 'narrow' ? ' Vista estrecha.' : ' Vista panorámica.'));
+  document.getElementById('bar-context').textContent = scene.context;
+  document.getElementById('scene-state').textContent = 'Escena: ' + scene.label + ' · ' + (mode === 'narrow' ? 'ancho estrecho.' : 'ancho panorámico.');
+  document.getElementById('terminal').setAttribute('data-mode', mode);
+}
+
+let current = 'install';
+const requestedMode = new URLSearchParams(location.search).get('mode');
+let mode = requestedMode === 'narrow' || requestedMode === 'wide'
+  ? requestedMode
+  : (window.innerWidth < 860 ? 'narrow' : 'wide');
+
+function updateModeButtons(){
+  for (const button of document.querySelectorAll('#modes button[data-mode]')){
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  }
+}
+
+function selectScene(sceneId, updateHash){
+  current = SCENES.some(scene => scene.id === sceneId) ? sceneId : 'install';
+  for (const button of document.querySelectorAll('#scenes button[data-scene]')){
+    button.setAttribute('aria-pressed', String(button.dataset.scene === current));
+  }
+  if (updateHash && history.replaceState){
+    try { history.replaceState(null, '', location.pathname + location.search + '#' + current); } catch (error) { /* La vista sigue sin cambiar la URL. */ }
+  }
+  render(current);
+}
+
+function selectMode(next){
+  mode = next === 'narrow' ? 'narrow' : 'wide';
+  updateModeButtons();
+  render(current);
+}
+
+function buildControls(){
+  const holder = document.getElementById('scenes');
+  for (const scene of SCENES){
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.scene = scene.id;
+    button.textContent = scene.label;
+    button.setAttribute('aria-pressed', 'false');
+    holder.appendChild(button);
+  }
+  holder.addEventListener('click', event => {
+    const button = event.target.closest('button[data-scene]');
+    if (button) selectScene(button.dataset.scene, true);
+  });
+  document.getElementById('modes').addEventListener('click', event => {
+    const button = event.target.closest('button[data-mode]');
+    if (button) selectMode(button.dataset.mode);
+  });
+}
+
+buildControls();
+updateModeButtons();
+const requested = location.hash.replace('#','');
+selectScene(SCENES.some(scene => scene.id === requested) ? requested : 'install', false);
+</script>
+</body>
+</html>

@@ -115,7 +115,7 @@ func TestPlayerUnknownModesRenderNeutral(t *testing.T) {
 	defer cancel()
 	states := make(chan playerState, 2)
 	states <- playerState{Connected: true, SessionID: 1, Track: playerTrack{Title: "Song", DurationMS: 1000}}
-	m := NewPlayerModel(ctx, states, nil, 120, 40)
+	m := NewPlayerModel(ctx, states, nil, 120, 21)
 	m, _ = m.Update(playerViewRun(t, m.Init()))
 	view := ansi.Strip(m.View())
 	if strings.Contains(view, "⇄ off") || strings.Contains(view, "↻ off") {
@@ -131,15 +131,14 @@ func TestPlayerUnknownModesRenderNeutral(t *testing.T) {
 }
 
 func TestPlayerShowsConfirmedPlaylistContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	states := make(chan playerState, 1)
 	state := playingState()
 	state.PlaylistContext = "Focus Mix"
-	states <- state
-	m := NewPlayerModel(ctx, states, nil, 120, 40)
-	m, _ = m.Update(playerViewRun(t, m.Init()))
+	state.Queue = []playerTrack{{Title: "Next", DurationMS: 1000}}
+	source := &libraryFake{playlists: libraryPlaylistsFixture()}
+	m, _, _ := libraryNewPlayer(t, 120, 30, preferences{}, state, source, nil, "")
 
+	// La columna de la cola del reparto guiado conserva el contexto confirmado
+	// en las dos lenguas.
 	for _, want := range []string{"Focus Mix", "Focus Mix"} {
 		if view := ansi.Strip(m.View()); !strings.Contains(view, want) {
 			t.Fatalf("missing %q in:\n%s", want, view)

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "02-guided-split.html",
+  "handoffs": {
+    "02-guided-split.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-05T16:23:16.515Z",
+      "startedAt": "2026-12-05T17:44:43.506Z",
+      "implementedAt": null,
+      "note": "Corrigiendo las diferencias visuales enumeradas en la auditoría: cabecera, paleta, acciones, progreso y reproductor. La aceptación ahora incluye comparación visual, además de pruebas funcionales."
+    }
+  }
+}
