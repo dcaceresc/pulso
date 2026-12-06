@@ -121,7 +121,7 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 		}
 	}
 	step := func(n int) {
-		t.wrap(2, p.dim, fmt.Sprintf(m.text("Step %d of 3 · required", "Paso %d de 3 · requerido"), n))
+		t.wrap(2, p.dim, fmt.Sprintf(m.text("Step %d of 4 · required", "Paso %d de 4 · requerido"), n))
 	}
 	gap := func() { t.add(6, "") }
 	action := func(label, keys string) { t.add(1, m.guidedAction(width, label, keys)) }
@@ -229,15 +229,13 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 			t.wrap(4, tone, ansi.Strip(screen.summary))
 		}
 	case setupSpotify:
+		// El catálogo es el paso 4 requerido: sin omisión, con el motivo a la
+		// vista y `e` como única salida fuera del campo (S5).
 		if m.spotify == setupSpotifyPending {
 			screen.heading = m.text("Browser approval", "Aprobación en el navegador")
 		}
 		heading(screen.heading, p.focus)
-		tag := m.text("Optional · you can skip it", "Opcional · puedes omitirlo")
-		if m.spotify == setupSpotifyPending {
-			tag = m.text("Optional · pending", "Opcional · pendiente")
-		}
-		t.wrap(2, p.warn, tag)
+		t.wrap(2, p.dim, m.catalogTag())
 		gap()
 		tone := p.focus
 		if m.spotify == setupSpotifyFailed {
@@ -245,9 +243,8 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 		}
 		status(screen.status, tone)
 		t.wrap(1, p.warn, screen.reason)
-		skip := m.text("Continue without catalog", "Continuar sin catálogo")
 		if m.spotify == setupSpotifyClientID {
-			wrap(2, m.catalogOptionalLine())
+			wrap(2, m.catalogRequiredSummary())
 			note := m.catalogPrivacyNote()
 			wrap(4, strings.TrimSuffix(screen.action, " "+note))
 			t.add(4, guidedTint(m.catalogSavedIDRows(width, ""), p.muted)...)
@@ -255,9 +252,13 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 			t.wrap(4, p.muted, note)
 			gap()
 			action(m.text("Connect catalog", "Conectar catálogo"), "Enter")
+			t.wrap(2, p.muted, m.catalogRequiredNote())
 		}
 		if m.spotify == setupSpotifyFailed {
+			wrap(2, m.catalogRequiredSummary())
 			wrap(3, screen.action)
+			t.wrap(2, p.muted, m.catalogRequiredNote())
+			gap()
 			action(m.text("Retry authorization", "Reintentar autorización"), "Enter")
 		}
 		if m.spotify == setupSpotifyPending {
@@ -266,17 +267,9 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 			} else {
 				t.variants(1, 3, p.text, m.catalogLinkVariants(screen.link, width, "")...)
 			}
-			gap()
-			action(skip, "F4")
-			secondary(m.text("s: skip", "s: omitir"))
-		} else {
-			secondary(m.text("F4: continue without the catalog", "F4: continuar sin el catálogo"))
 		}
 		if m.spotify != setupSpotifyClientID {
 			secondary(m.text("e: edit Client ID", "e: cambiar Client ID"))
-		}
-		if m.spotify == setupSpotifyFailed {
-			secondary(m.text("s: skip", "s: omitir"))
 		}
 	default:
 		title := screen.heading

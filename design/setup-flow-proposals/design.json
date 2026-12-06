@@ -1,25 +1,12 @@
 {
-  "title": "Pulso: propuestas para la configuración inicial",
-  "brief": "Tres direcciones para el flujo de configuración observado en las capturas: el texto deja de amontonarse arriba a la izquierda y cada propuesta separa tarea, estado, acción y recuperación. Incluye dos vistas comparables de reproductor: sin catálogo (reproducción local) y con catálogo (biblioteca, foco, cola). Ambas comparten altura de terminal por preset y portada de celdas. Las vistas usan datos ficticios (pulso-portatil, Ruta nocturna, Luz de invierno) y no ejecutan descargas, accesos, cambios de red ni escrituras. Evalúa la velocidad para identificar la acción, la lectura de la ruta requerido/opcional, el comportamiento en ancho estrecho y la claridad de los estados de instalación, error, diagnóstico y catálogo pendiente. La escena inicial es Instalar en las tres; los controles de escena (y el selector de ancho en B y C) están fuera del marco de terminal; los atajos interiores son ilustrativos.",
+  "title": "Pulso: configuración inicial y reproductor guiado",
+  "brief": "Dirección definitiva del flujo de configuración observado en las capturas: navegador de la ruta a la izquierda y tarea actual a la derecha, sin texto amontonado arriba a la izquierda. Desde el 6 de diciembre el catálogo es un paso requerido, no opcional: la ruta tiene cuatro pasos (Instalar, Clave, Vincular, Catálogo) y el reproductor sin catálogo ya no existe como vista de respaldo. Las propuestas 01 y 03 se eliminaron cuando esta quedó elegida. La vista usa datos ficticios (pulso-portatil, Ruta nocturna, Luz de invierno) y no ejecuta descargas, accesos, cambios de red ni escrituras. Evalúa la velocidad para identificar la acción, la lectura de la ruta cuando todos los pasos son requeridos, el comportamiento en ancho estrecho y la claridad de los estados de instalación, error, diagnóstico y autorización pendiente. La escena inicial es Instalar; los controles de escena y de ancho están fuera del marco de terminal; los atajos interiores son ilustrativos.",
+  "feature": "odd/tasks/guided-split-fidelity.md",
   "artboards": [
-    {
-      "file": "01-focused-step.html",
-      "title": "Paso a foco",
-      "tradeoff": "El panel centrado reduce el contexto simultáneo: la ruta se resume en un contador y quedan márgenes deliberados. A cambio, la acción única y la barra de comandos fija se leen sin competir con la lista de pasos. El reproductor con catálogo usa 26 filas y la misma portada de celdas que el local, con héroe + exploración dentro del mismo panel: el foco va en vídeo inverso y la pista que suena solo en verde; sin catálogo, el panel vuelve a la reproducción local mínima.",
-      "width": 1280,
-      "height": 900
-    },
     {
       "file": "02-guided-split.html",
       "title": "Navegador y tarea",
-      "tradeoff": "El navegador ocupa 27 columnas y repite el estado que también aparece en la tarea; esa duplicación permite que, en ancho estrecho, la lista desaparezca y se sustituya por un resumen de una línea, no por una versión escalada. Los reproductores comparten altura por preset (23/22 filas) y portada de celdas; el sin catálogo usa todo el ancho; el de catálogo recupera biblioteca, pistas y cola en columnas, y en estrecho las reorganiza como contexto + lista + reproducción + resumen de cola.",
-      "width": 1280,
-      "height": 900
-    },
-    {
-      "file": "03-command-sheet.html",
-      "title": "Hoja de comandos",
-      "tradeoff": "La acción queda arriba y la ayuda en una banda independiente, con la leyenda fija al pie y limitada a las teclas disponibles en la escena. Los reproductores comparten altura por preset (24/30 filas) y portada de celdas; el con catálogo pasa a una tabla densa con acción, selección, cola y comandos en una franja inferior; sin catálogo conserva la hoja mínima. En panorámico la ayuda ocupa altura que antes quedaba vacía; en estrecho se apila y la leyenda pasa a dos líneas, lo que deja menos filas para la tarea.",
+      "tradeoff": "El navegador ocupa 27 columnas y repite el estado que también aparece en la tarea; esa duplicación permite que, en ancho estrecho, la lista desaparezca y se sustituya por un resumen de una línea, no por una versión escalada. Los cuatro pasos cuentan como requeridos, así que el navegador deja de separar REQUERIDO de OPCIONAL y muestra Requerido n/4. Queda una sola vista de reproductor, la de catálogo: biblioteca, pistas y cola en columnas y, en estrecho, contexto + lista + reproducción + resumen de cola. Se pierde la vista mínima de reproducción local y el reproductor gana densidad sin respaldo.",
       "width": 1280,
       "height": 900
     }

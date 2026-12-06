@@ -79,7 +79,7 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 		{
 			name:        "english",
 			prefs:       preferences{},
-			orientation: "Required 0/3 · now: Install",
+			orientation: "Required 0/4 · now: Install",
 			heading:     "Install Soloist",
 			purpose:     "Pulso needs Soloist to play audio through the official Spotify client.",
 			scope:       "No administrator rights are needed and PATH is not modified.",
@@ -90,7 +90,7 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 		{
 			name:        "spanish",
 			prefs:       preferences{Language: "es"},
-			orientation: "Requerido 0/3 · ahora: Instalar",
+			orientation: "Requerido 0/4 · ahora: Instalar",
 			heading:     "Instalar Soloist",
 			purpose:     "Pulso necesita Soloist para reproducir audio con el cliente oficial de Spotify.",
 			scope:       "No necesita permisos de administrador y no modifica el PATH.",

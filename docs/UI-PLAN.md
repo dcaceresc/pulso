@@ -6,12 +6,12 @@ The workspace as it ships: one screen with library, track list and queue, and th
 
 From the shared floor of **60 columns by 22 rows** the player is the guided scene: a full-width banner, the playback status, the library selection in the stacked form, the catalog search row and a rule, then the body and the adjacent four-row playback strip, separated from the body by its own rule, with the contextual legend on the last row. Below that floor the classic fallback keeps the previous composition: two header rows, one rule, its zones and the player box. Every row measures the window width exactly; the table is the only part that gives up rows.
 
-- **Banner:** in the guided scenes, `Pulso` on the left of the accent bar and the player context on the right. With a catalog the right side adds `catalog`; the local scene keeps only `player` and puts its truthful local context on the next row. The fallback keeps the session word on the right instead.
-- **Status and search:** the guided catalog writes the real playback connection and `catalog active`, then the stacked library selection and `/ Search:`; the guided local scene has neither idle search nor account chrome and offers its connection action inside the panel. The fallback keeps the `Search:` field with its cursor or placeholder and the Spotify account label (`@name`) until it does not fit.
+- **Banner:** in the guided scenes, `Pulso` on the left of the accent bar and the player context on the right, always as `player · catalog` because the catalog scene is the only one. The fallback keeps the session word on the right instead.
+- **Status and search:** the guided catalog writes the real playback connection and `catalog active` — or `catalog not connected` when the session has no catalog source — then the stacked library selection and `/ Search:`, and the library row offers its connection call to action until the catalog connects. The fallback keeps the `Search:` field with its cursor or placeholder and the Spotify account label (`@name`) until it does not fit.
 - **Zones:** the guided split composes library, track list and queue as columns separated by ` │ `; the guided stack puts the one-row library switcher and the search row above the rule, then the track heading and the list, with the queue summary below the playback strip. The fallback keeps the classic boxes: each one has its title on the top border and an accented whole frame, including heading and horizontal runs, while it has the focus; inactive frames and headings are muted gray. The library lists playlists with the owner when the name leaves room; the table names what it shows — the open playlist and its total, the submitted query and its total, or `Playback` with the queue length — and the queue ends with the `CONTEXT` block.
-- **Player strip:** the guided catalog scene always draws the same four unboxed rows, one per compact 7×4 cover row: the real status, shuffle and repeat and the remote device beside the artwork, then the title and artist, the album, and the time line `elapsed / total (remaining)` with the bar and volume. The strip has no outer frame; its own rule separates it from the body. The local scene has its own composition with a standalone status row, progress, numbered queue, note and connection action; its 96-column panel has 18 rows at 108×23 and 17 at the 22-row floor. The fallback player box keeps its own band-resolved interior and border. The player never takes the focus.
+- **Player strip:** the guided catalog scene always draws the same four unboxed rows, one per compact 7×4 cover row: the real status, shuffle and repeat and the remote device beside the artwork, then the title and artist, the album, and the time line `elapsed / total (remaining)` with the bar and volume. The strip has no outer frame; its own rule separates it from the body, and it is the only player composition. The fallback player box keeps its own band-resolved interior and border. The player never takes the focus.
 
-In the guided panoramic layout, a session sentence too long for its column — such as a confirmation or permission notice — moves above the playback strip's rule at full width, and the column keeps only its state mark. The guided layout caps exceptional multi-row notices to leave space for playback and navigation; the local scene keeps an ordinary notice row. In both guided layouts the destructive remove confirmation is wrapped by words at the window width and promoted above the playback strip's rule: Enter never acts on clipped text. If it cannot be shown completely, the existing removal-failure notice is used and nothing is removed. A window resize dismisses a pending removal confirmation in the guided scenes, so Enter cannot execute a prompt that was drawn for another size; classic layouts keep their resize behavior. Below the floor the fallback keeps its own promotion and clipping rules.
+In the guided panoramic layout, a session sentence too long for its column — such as a confirmation or permission notice — moves above the playback strip's rule at full width, and the column keeps only its state mark. The guided layout caps exceptional multi-row notices to leave space for playback and navigation. In both guided layouts the destructive remove confirmation is wrapped by words at the window width and promoted above the playback strip's rule: Enter never acts on clipped text. If it cannot be shown completely, the existing removal-failure notice is used and nothing is removed. A window resize dismisses a pending removal confirmation in the guided scenes, so Enter cannot execute a prompt that was drawn for another size; classic layouts keep their resize behavior. Below the floor the fallback keeps its own promotion and clipping rules.
 
 The mockups below are the app's own render at the size each heading names, not a drawing of an intended screen. Current Markdown snapshots omit trailing blank cells; an empty line still represents one full blank row. Tests restore only that final padding to the declared width, reject overwide records, independently require exact dimensions of the actual Go View, and compare decoded expected rows byte-for-byte. Visible text, internal alignment and row counts are never normalized.
 
@@ -115,11 +115,11 @@ BIBLIOTECA: ♪ Rock Chileno  l biblioteca
 The two player presets in `02-guided-split.html` (108×23 panoramic and 64×22 narrow) are the reference sizes of the guided scene. These address audit items **1–2 and 14–17** in [the visual audit](auditoria-visual-navegador-y-tarea.md).
 
 - **1–2: Header and palette.** `Pulso` sits on a full-width cyan bar with the localized player context on the right. In Standard, the guide supplies charcoal `#111720`, text `#e7eef8`, secondary `#98a5b8`, dim `#7b8a9f`, rules `#344052`, cyan `#62d6ee`, inverse selection `#a4ecfa`, and green/yellow/red status roles `#7ed9a0`, `#e8c56f`, `#ef8f8f`. Light and Dark take the same per-theme guided palette from a single source shared with the setup wizard — Light `#f8fafc` surface with `#1d4ed8` accent, Dark `#111720` surface with `#60a5fa` accent — so surface, rules and status roles agree between both surfaces; the other layouts are unchanged.
-- **14: Now playing and keys.** The catalog modes use an unboxed four-row strip, one row per compact cover row. Playback status and modes sit on its first row beside the artwork; title and artist, album, and elapsed/total/remaining with the proportionate bar and actual volume follow on the next three rows. The local scene keeps the compact cover but moves the status to its own row below the artwork, before progress. The footer points to live bindings; when editing search, `Esc` backs out and `Ctrl+C` quits. The full key reference is still `?`.
+- **14: Now playing and keys.** The catalog modes use an unboxed four-row strip, one row per compact cover row. Playback status and modes sit on its first row beside the artwork; title and artist, album, and elapsed/total/remaining with the proportionate bar and actual volume follow on the next three rows, in the catalog scene that is now the only one. The footer points to live bindings; when editing search, `Esc` backs out and `Ctrl+C` quits. The full key reference is still `?`.
 - **15–16: Catalog.** From 108 columns, library/tracks/queue use **22/55/25** cells at 108 columns, separated by ` │ `; extra width goes to tracks. Queue entries show order and known duration; context shows the actual playback playlist if Soloist names it, and the queue count. From 60 to 107 columns, the library selection, the search row and its rule sit above the track list. The summary below the strip shows up to two titles on the first line, then a third with its known duration and the remaining count if present. A track is marked as playing by the live URI, never by title. The focused row is separately inverse and can also be the playing row. `l`, `/`, `c` and the existing cursor keep their behavior.
-- **17: Local player.** The local scene is its own composition in both presets. The shared accent banner (`Pulso` / localized player context) opens it, followed by a truthful context line — “Local playback · catalog optional” — and a full rule; no setup-complete message is claimed. From 96 columns the artboard panel is centered at 96 columns; below that the outer frame disappears and the narrow scene keeps only the artwork box. The rule sits directly above the panel because its optional blank is deferred before any data row. The heading, cover and metadata, standalone playback status, progress, simple numbered local queue, unavailable-feature note and real connection action follow the artboard order, with the note tucked under the queue rather than after a large void. Only the panoramic status row repeats the local playback note on the right; no device, shuffle or repeat segment is drawn. There is no idle library, account or search chrome. When connection is supported, `l` then `Enter` uses the existing catalog connection action; it does not interrupt local transport.
+- **17: Local player.** The local scene no longer exists: the decision of 6 December makes the catalog a required step and the player keeps a single catalog layout. When the session has no catalog source, the same catalog scene renders with the library's connection call to action and the transport strip keeps working.
 
-**Retained native differences:** The player uses the real 7×4 slot rather than the prototype's 8×3 texture: the Sixel image starts on the first artwork row of the scene — the catalog strip anchor, the centered local panel's own column and row, or the borderless local margin — and the existing half-block or initials fallback occupies exactly the same row and column. The catalog strip shares its last artwork row with progress, so a progress change redraws those four text rows after the image; the local scene keeps progress outside its artwork rows. Progress shares the strip's last row beside the artwork, never over its cells. Native playback state, device, volume and durations replace demo values; there is no invented setup-complete message, named Spotify account, fixed playlist categories (songs/albums/artists), or fabricated queue context. Catalog availability does not certify a live Spotify connection; the status line describes the playback connection. A queue with no duration leaves it off. The local title reflects actual play/pause/disconnection rather than always saying it is playing. The mock's `Esc` exit is not adopted; it would contradict the live bindings. Terminals without truecolor can approximate the Standard colors.
+**Retained native differences:** The player uses the real 7×4 slot rather than the prototype's 8×3 texture: the Sixel image starts on the first artwork row of the catalog strip, and the existing half-block or initials fallback occupies exactly the same row and column. The catalog strip shares its last artwork row with progress, so a progress change redraws those four text rows after the image. Progress shares the strip's last row beside the artwork, never over its cells. Native playback state, device, volume and durations replace demo values; there is no invented setup-complete message, named Spotify account, fixed playlist categories (songs/albums/artists), or fabricated queue context. Catalog availability does not certify a live Spotify connection; the status line describes the playback connection. A queue with no duration leaves it off. The mock's `Esc` exit is not adopted; it would contradict the live bindings. Terminals without truecolor can approximate the Standard colors.
 
 Deterministic native frame captures: `go test ./internal/ui -run '^TestPlayerGuidedSplitPresets$' -count=1 -v` renders the four frames from fake state without invoking the player or network.
 
@@ -153,34 +153,6 @@ BIBLIOTECA             │ PISTAS · Rock Chileno · 42 canciones               
 Espacio Pausa · ← → 10 s  ·  l biblioteca · / buscar · c cola                              ? ayuda · q salir
 ```
 
-#### 108×23 — local playback
-
-```text
-Pulso                                                                                            reproductor
-Reproducción local · catálogo opcional
-────────────────────────────────────────────────────────────────────────────────────────────────────────────
-      ┌─ REPRODUCIENDO · SIN CATÁLOGO ───────────────────────────────────────────────────────────────┐
-      │                                                                                              │
-      │  ┌─────┐  Estrechez de Corazón                                                               │
-      │  │     │  Los Prisioneros                                                                    │
-      │  │ EC  │  La Cultura de la Basura                                                            │
-      │  └─────┘                                                                                     │
-      │                                                                                              │
-      │  ● Reproduciendo                                            sin catálogo · reproducción local│
-      │                                                                                              │
-      │  1:02 / 6:21 (-5:19)  ━━━━━╸────────────────────────────  Volumen 37%                        │
-      │                                                                                              │
-      │  ── COLA LOCAL ──────────────────────────────────────────────────────────────────────────────│
-      │  ›  1  Huelga de Dolores · Los Miserables                                                4:18│
-      │  ·  2  Mañana en el puerto · Cuarteto Mistral                                            3:36│
-      │                                                                                              │
-      │  Sin catálogo: búsqueda, listas y edición no disponibles.                                    │
-      │  Conectar catálogo · l luego Enter                                                           │
-      └──────────────────────────────────────────────────────────────────────────────────────────────┘
-────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Espacio Pausa · ← → 10 s                                                                   ? ayuda · q salir
-```
-
 #### 64×22 — catalog
 
 ```text
@@ -208,33 +180,6 @@ COLA  Huelga de Dolores · Mañana en el puerto
 Espacio Pausa · ← → 10 s  ·  c cola            ? ayuda · q salir
 ```
 
-#### 64×22 — local playback
-
-```text
-Pulso                                                reproductor
-Reproducción local · catálogo opcional
-────────────────────────────────────────────────────────────────
-REPRODUCIENDO · SIN CATÁLOGO
-
-  ┌─────┐  Estrechez de Corazón
-  │     │  Los Prisioneros
-  │ EC  │  La Cultura de la Basura
-  └─────┘
-
-  ● Reproduciendo
-
-  1:02 / 6:21 (-5:19)  ━━━╸──────────────────  Volumen 37%
-
-  COLA LOCAL
-  ›  1  Huelga de Dolores · Los Miserables                  4:18
-  ·  2  Mañana en el puerto · Cuarteto Mistral              3:36
-
-  Sin catálogo: búsqueda, listas y edición no disponibles.
-  Conectar catálogo · l luego Enter
-────────────────────────────────────────────────────────────────
-Espacio Pausa · ← → 10 s                       ? ayuda · q salir
-```
-
 <!-- /guided-player-captures -->
 
 ### Insufficient band
@@ -248,12 +193,12 @@ The guided scene takes over from 60 columns and 22 rows; below that floor the cl
 | Band | Condition | Zones | Player box | Cover | Proof |
 | --- | --- | --- | --- | --- | --- |
 | Guided panoramic | width ≥ 108 and height ≥ 22 | library, track list and queue/context columns | 4 rows | yes (7×4) | 108×23, 120×30 |
-| Guided narrow | width ≥ 60 and width ≤ 107 and height ≥ 22 | catalog below 108 columns: library switcher, search, track list and queue summary below the strip; the local scene uses the 96-column panel from 96 columns and is borderless only below 96 | 4 rows (the local scene grows with its queue) | yes (7×4) | 64×22, 80×24 |
+| Guided narrow | width ≥ 60 and width ≤ 107 and height ≥ 22 | library switcher, search, track list and queue summary below the strip | 4 rows | yes (7×4) | 64×22, 80×24 |
 | Compact | width ≥ 80 and height ≥ 20 and height ≤ 21 | library switcher + table | 5 interior rows | yes (7×4) | 80×20 |
 | Minimum | width ≥ 40 and height ≥ 12 outside the rows above | library switcher and the player box, and the table when the height leaves rows for its header | 6 interior rows at 40×12 | no | 40×12 |
 | Insufficient | width < 40 or height < 12 | size message, no frame | — | — | 39×11 |
 
-In the guided scene the catalog playback strip always has four rows, one per compact cover row: status with modes, title and artist, album, and progress. The local scene keeps the compact 7×4 cover but puts the status on its own row below the artwork; its panoramic panel is 18 rows at 108×23 and 17 at the 22-row floor, while the borderless form applies only below 96 columns. Its cover is always the compact 7×4 slot. Below the floor, the compact fallback keeps five interior rows and the same compact slot; the minimum fallback keeps six interior rows at 40×12 and no slot. Playback status, volume and times use bold normal terminal foreground; the strip's rules, secondary modes, separators and bar stay muted. The player never takes focus. The table cedes rows first; no row overflows the width.
+In the guided scene the catalog playback strip always has four rows, one per compact cover row: status with modes, title and artist, album, and progress. Its cover is always the compact 7×4 slot. Below the floor, the compact fallback keeps five interior rows and the same compact slot; the minimum fallback keeps six interior rows at 40×12 and no slot. Playback status, volume and times use bold normal terminal foreground; the strip's rules, secondary modes, separators and bar stay muted. The player never takes focus. The table cedes rows first; no row overflows the width.
 
 ## Controls (one key, one action)
 
@@ -279,7 +224,7 @@ In the guided scene the catalog playback strip always has four rows, one per com
 | Table | `j` / `k`, `Enter` | Move the cursor, play the row |
 | Table | `a` / `x` | Save the playing track / remove the highlighted row |
 
-`?` opens the full-screen help, which groups every control by scope — global, zones, library, table, search — and shows the real session state: status, remote device, shuffle, repeat and volume, including in the local guided scene that deliberately keeps them out of the player. `?` or `Esc` closes help. Focus has no cycle. The guided layouts supplement help with a short, contextual legend; classic layouts still omit it. `s` outside the library is shuffle for the current playback; in the library it plays the selected playlist shuffled.
+`?` opens the full-screen help, which groups every control by scope — global, zones, library, table, search. The real session state — status, remote device, shuffle, repeat and volume — is drawn by the single guided strip beside the artwork, so the help no longer adds session rows. `?` or `Esc` closes help. Focus has no cycle. The guided layouts supplement help with a short, contextual legend; classic layouts still omit it. `s` outside the library is shuffle for the current playback; in the library it plays the selected playlist shuffled.
 
 ## Cover
 

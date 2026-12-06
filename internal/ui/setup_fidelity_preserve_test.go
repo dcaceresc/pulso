@@ -87,9 +87,9 @@ func TestSetupPreservedNativeFrames(t *testing.T) {
 			case "catalog":
 				model, cmd := model.Update(enter)
 				model, cmd = runSetupCmd(t, model, cmd)
-				capture(scene+"/pending", model, 40, 16, "F4")
+				capture(scene+"/pending", model, 40, 16, exit)
 				model, _ = runSetupCmd(t, model, cmd)
-				capture(scene+"/failed", model, 40, 16, "F4")
+				capture(scene+"/failed", model, 40, 16, exit)
 			}
 		}
 	}

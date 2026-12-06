@@ -3,12 +3,13 @@
   "chosen": "02-guided-split.html",
   "handoffs": {
     "02-guided-split.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
-      "sentAt": "2026-12-05T16:23:16.515Z",
-      "startedAt": "2026-12-05T17:44:43.506Z",
-      "implementedAt": null,
-      "note": "Corrigiendo las diferencias visuales enumeradas en la auditoría: cabecera, paleta, acciones, progreso y reproductor. La aceptación ahora incluye comparación visual, además de pruebas funcionales."
+      "sentAt": "2026-12-06T03:51:13.448Z",
+      "startedAt": "2026-12-06T03:51:23.819Z",
+      "implementedAt": "2026-12-06T05:16:58.016Z",
+      "feature": "odd/tasks/guided-split-fidelity.md",
+      "note": "Implementado y verificado en Go/Bubble Tea: catálogo requerido como 4.º paso (Requerido n/4, sin F4), escena única de reproductor con biblioteca, pistas y cola, y pruebas de regresión. Suite, vet y build en verde; commits locales 8f64620, 8a31069 y c89f43c."
     }
   }
 }

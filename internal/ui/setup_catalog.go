@@ -6,9 +6,9 @@ import (
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
 
-// El catálogo de la Web API es opcional: la reproducción ya funciona cuando el
-// asistente llega aquí. Esta vista lo dice en una sola columna y deja salir con
-// una tecla que no es texto, así el campo nunca se traga el atajo (S3).
+// El catálogo de la Web API es el cuarto paso requerido del asistente (S5):
+// sin él no hay búsqueda, listas ni cola, así que el paso no se puede omitir.
+// Esta vista lo dice en una sola columna con la misma prioridad de siempre.
 
 // catalogPhase acota la columna única al paso del catálogo. Las etapas ya
 // aprobadas conservan su propia vista.
@@ -21,10 +21,22 @@ func (m *setupModel) catalogHeading() string {
 	return m.text("Spotify catalog", "Catálogo de Spotify")
 }
 
-// catalogOptionalLine marca la decisión desde la primera pantalla: este paso
-// solo añade el catálogo, nunca la reproducción (S3).
-func (m *setupModel) catalogOptionalLine() string {
-	return m.text("Optional. Playback already works.", "Opcional. La reproducción ya funciona.")
+// catalogTag marca el paso como requerido, igual que el artboard (S5).
+func (m *setupModel) catalogTag() string {
+	return m.text("STEP 4 OF 4 · REQUIRED", "PASO 4 DE 4 · REQUERIDO")
+}
+
+// catalogRequiredSummary explica por qué el catálogo es obligatorio y dónde
+// queda la autorización: es el motivo honesto del paso (S5).
+func (m *setupModel) catalogRequiredSummary() string {
+	return m.text("Without the catalog, Pulso cannot search, see your playlists or build the queue. The authorization is stored on this computer.",
+		"Sin catálogo, Pulso no puede buscar, ver tus listas ni armar la cola. La autorización se guarda en este equipo.")
+}
+
+// catalogRequiredNote avisa de que el asistente no termina sin el catálogo.
+func (m *setupModel) catalogRequiredNote() string {
+	return m.text("Setup does not finish until the catalog is connected.",
+		"La configuración no termina hasta conectar el catálogo.")
 }
 
 func (m *setupModel) catalogPrivacyNote() string {
@@ -53,15 +65,15 @@ func (m *setupModel) catalogScreen() setupScreen {
 				"El Client ID de Spotify tiene 32 caracteres hexadecimales (0-9, a-f); la clave de Soloist es distinta.")
 		}
 	case setupSpotifyFailed:
-		screen.action = m.text("Spotify authorization did not finish. Retry, or continue without search and playlists.",
-			"La autorización de Spotify no se completó. Reintenta o continúa sin búsqueda ni listas.")
+		screen.action = m.text("Spotify authorization did not finish. Try again.",
+			"La autorización de Spotify no se completó. Inténtalo de nuevo.")
 		screen.status = m.text("Retry needed", "Reintento necesario")
 	default: // setupSpotifyPending
 		screen.status = m.text("Waiting for Spotify authorization", "Esperando autorización de Spotify")
 		screen.link = m.spotifyURL
 		if m.spotifyURL == "" {
-			screen.action = m.text("Pulso is asking your system to open the approval page in your browser. Playback works without it; the exact link appears here as soon as there is one.",
-				"Pulso está pidiendo a tu sistema que abra la página de aprobación en tu navegador. La reproducción funciona sin esto; el enlace exacto aparece aquí en cuanto haya uno.")
+			screen.action = m.text("Pulso is asking your system to open the approval page in your browser. The exact link appears here as soon as there is one.",
+				"Pulso está pidiendo a tu sistema que abra la página de aprobación en tu navegador. El enlace exacto aparece aquí en cuanto haya uno.")
 		}
 	}
 	if m.saveFailed {
@@ -70,21 +82,19 @@ func (m *setupModel) catalogScreen() setupScreen {
 	return screen
 }
 
-// catalogHints devuelve las teclas del paso y el subconjunto compacto. El
-// catálogo se omite con F4 en los tres estados; `s` sigue valiendo fuera del
-// campo, y dentro del campo es texto (S3).
+// catalogHints devuelve las teclas del paso y el subconjunto compacto. Ya no
+// existe ninguna omisión: en la espera y en el fallo solo quedan `e` y la
+// salida; dentro del campo las letras son texto (S5).
 func (m *setupModel) catalogHints() (core, compact []string) {
 	exit := m.text("Esc: quit", "Esc: salir")
-	skip := m.text("F4: continue without the catalog", "F4: continuar sin el catálogo")
-	alias := m.text("F4 / s: skip", "F4 / s: omitir")
 	edit := m.text("e: edit Client ID", "e: cambiar Client ID")
 	switch m.spotify {
 	case setupSpotifyClientID:
-		return []string{m.text("Enter: connect", "Enter: conectar"), skip, exit}, []string{skip, exit}
+		return []string{m.text("Enter: connect", "Enter: conectar"), exit}, []string{exit}
 	case setupSpotifyFailed:
-		return []string{m.text("Enter: retry", "Enter: reintentar"), edit, alias, exit}, []string{alias, exit}
+		return []string{m.text("Enter: retry", "Enter: reintentar"), edit, exit}, []string{exit}
 	default:
-		return []string{alias, edit, exit}, []string{alias, exit}
+		return []string{edit, exit}, []string{exit}
 	}
 }
 
@@ -94,8 +104,8 @@ func (m *setupModel) catalogFieldRows(width int, indent string) []string {
 }
 
 // catalogSavedIDRows es la pista del ID guardado, nunca contenido editable. Se
-// reserva después del aviso de opcional, el campo y las salidas: en un terminal
-// bajo se omite antes que ellos (S2, S3).
+// reserva después de la marca de requerido, el campo y las salidas: en un
+// terminal bajo se omite antes que ellos (S2, S5).
 func (m *setupModel) catalogSavedIDRows(width int, indent string) []string {
 	stored := strings.TrimSpace(m.service.ClientID)
 	if stored == "" || len(stored) <= 8 || len(m.clientID) != 0 {
@@ -130,8 +140,8 @@ func (m *setupModel) catalogLinkNoticeRows(width int, indent string) []string {
 func (m *setupModel) catalogLinkVariants(link string, width int, indent string) [][]string {
 	urlRows := m.catalogLinkRows(link, width, indent)
 	label := m.text("Authorization link:", "Enlace de autorización:")
-	guide := m.text("Approval happens in your browser. Playback works without it. If the browser did not open, use this exact link:",
-		"La aprobación ocurre en tu navegador. La reproducción funciona sin esto. Si el navegador no se abrió, usa este enlace exacto:")
+	guide := m.text("Approval happens in your browser. If the browser did not open, use this exact link:",
+		"La aprobación ocurre en tu navegador. Si el navegador no se abrió, usa este enlace exacto:")
 	if len(urlRows) > 1 {
 		join := m.text("Join the rows without spaces or line breaks:", "Une las filas sin espacios ni saltos de línea:")
 		label = strings.TrimSuffix(label, ":") + ". " + join
@@ -142,10 +152,10 @@ func (m *setupModel) catalogLinkVariants(link string, width int, indent string) 
 	return [][]string{m.catalogLinkNoticeRows(width, indent), compact, full}
 }
 
-// catalogView dibuja marca, tarea, estado, aviso de opcional, ayuda, motivo,
+// catalogView dibuja marca, tarea, estado, motivo de requerido, ayuda, motivo,
 // campo o enlace y teclas en ese orden de lectura. El orden de reserva está en
 // la prioridad de cada bloque, así el campo, el motivo, el enlace y las salidas
-// sobreviven a un terminal bajo (S2, S3).
+// sobreviven a un terminal bajo (S2, S5).
 func (m *setupModel) catalogView() string {
 	if m.phase == setupQuit || m.width < 1 || m.height < 1 {
 		return ""
@@ -181,15 +191,20 @@ func (m *setupModel) catalogBlocks(screen setupScreen, width int, indent string)
 	switch m.spotify {
 	case setupSpotifyClientID:
 		add(m.assistantStatusRows(screen.status, width, indent), 4)
-		add(wrap(m.catalogOptionalLine()), 3)
+		add(wrap(m.catalogTag()), 3)
+		add(wrap(m.catalogRequiredSummary()), 3)
 		add(wrap(screen.action), 6)
 		add(wrap(screen.reason), 2)
+		add(wrap(m.catalogRequiredNote()), 3)
 		add(m.catalogSavedIDRows(width, indent), 5)
 		add(m.catalogFieldRows(width, indent), 1)
 	case setupSpotifyFailed:
 		add(m.assistantStatusRows(screen.status, width, indent), 1)
 		add(wrap(screen.reason), 2)
+		add(wrap(m.catalogTag()), 3)
+		add(wrap(m.catalogRequiredSummary()), 3)
 		add(wrap(screen.action), 4)
+		add(wrap(m.catalogRequiredNote()), 3)
 	default: // setupSpotifyPending
 		add(m.assistantStatusRows(screen.status, width, indent), 4)
 		if screen.link != "" {

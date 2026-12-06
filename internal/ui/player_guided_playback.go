@@ -156,13 +156,8 @@ func (m *playerModel) guidedStripStatus(styles playerStyles, width int) (string,
 	return base, reflow
 }
 
-// guidedProgress dibuja el progreso del panel local con el ancho de siempre.
-func (m *playerModel) guidedProgress(styles playerStyles) string {
-	return m.guidedProgressAt(styles, m.width-10)
-}
-
 // guidedStripProgress reserva el ancho que deja la carátula en la franja y las
-// dos separaciones de la barra, sin cambiar el progreso del panel local.
+// dos separaciones de la barra.
 func (m *playerModel) guidedStripProgress(styles playerStyles, width int) string {
 	return m.guidedProgressAt(styles, width-4)
 }

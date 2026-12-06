@@ -395,9 +395,9 @@ func NewPlayerModel(ctx context.Context, states <-chan soloist.State, commands c
 	return NewPlayerModelWithPreferences(ctx, states, commands, width, height, config.DefaultPreferences(), nil, "", nil)
 }
 
-// NewPlayerModelWithPreferences builds the playback workspace. The Spotify
-// catalog is optional: without authorize, the library explains the connection
-// instead, and playback still works.
+// NewPlayerModelWithPreferences construye el espacio de reproducción. El
+// catálogo de Spotify es obligatorio: mientras no está conectado, la biblioteca
+// explica la conexión y la reproducción sigue funcionando (S5, S6).
 func NewPlayerModelWithPreferences(ctx context.Context, states <-chan soloist.State, commands chan<- soloist.Command, width, height int, p config.Preferences, save func(config.Preferences) error, clientID string, authorize func(context.Context, string, func(string)) (CatalogAPI, error)) tea.Model {
 	return NewPlayerModelWithCatalog(ctx, states, commands, width, height, p, save, nil, authorize, clientID)
 }
@@ -2052,8 +2052,7 @@ func playerGuidedEligible(width, height int) bool {
 
 // playerGuidedNarrow es la composición apilada del rango guiado: usa todo el
 // ancho mientras no haya columnas para el reparto panorámico. No depende del
-// catálogo, porque el contexto y la lista usan el ancho completo en ambos
-// caminos.
+// catálogo, porque el contexto y la lista usan el ancho completo.
 func playerGuidedNarrow(width, height int) bool {
 	return playerGuidedEligible(width, height) && width < playerSplitWideWidth
 }
@@ -2854,8 +2853,7 @@ func (m *playerModel) zoneComposition() (zones, queue bool) {
 }
 
 // guidedNarrow es la composición vertical del preset estrecho; no depende del
-// catálogo, porque el contexto y la lista usan el ancho completo en ambos
-// caminos.
+// catálogo, porque el contexto y la lista usan el ancho completo.
 func (m *playerModel) guidedNarrow() bool {
 	return playerGuidedNarrow(m.width, m.height)
 }
@@ -3137,14 +3135,44 @@ func (m *playerModel) librarySelection() string {
 }
 
 // librarySwitcher is the stacked one-line sidebar: it names the current
-// selection and the zone key that changes it.
+// selection and the zone key that changes it. Una frase de estado más larga que
+// la línea usa su variante breve y, si aun así no cabe, la tecla corta: el
+// aviso nunca se corta a mitad de palabra (S6).
 func (m *playerModel) librarySwitcher(width int) string {
 	left := m.text("LIBRARY: ", "BIBLIOTECA: ") + m.librarySelection()
 	change := m.text("l library", "l biblioteca")
 	if width < playerSwitcherKey {
 		change = "l"
 	}
+	if lipgloss.Width(left)+lipgloss.Width(change) >= width {
+		if compact := m.libraryCompactSelection(); compact != m.librarySelection() {
+			left = m.text("LIBRARY: ", "BIBLIOTECA: ") + compact
+		}
+	}
+	if lipgloss.Width(left)+lipgloss.Width(change) >= width {
+		change = "l"
+	}
 	return playerSpread(left, change, width)
+}
+
+// libraryCompactSelection es la variante de una línea del estado sin catálogo:
+// los fallos de autorización se abrevian para el selector estrecho, que no
+// envuelve. La columna panorámica sigue envolviendo la frase completa, con la
+// garantía de que la reproducción funciona (S6).
+func (m *playerModel) libraryCompactSelection() string {
+	library := m.library
+	if !library.canAuthorize() {
+		return m.librarySelection()
+	}
+	switch library.notice {
+	case libraryNoticeAuthFailed:
+		return playerMarked(playerMarkFailure, m.text("Spotify unavailable. Enter: retry.",
+			"Spotify no disponible. Enter: reintentar."))
+	case libraryNoticeClientID:
+		return playerMarked(playerMarkFailure, m.text("Restart Pulso: finish the Spotify step.",
+			"Reinicia Pulso: falta el paso de Spotify."))
+	}
+	return m.librarySelection()
 }
 
 // sidebarRows lista una barra lateral que ninguna banda dibuja ya: solo la usan

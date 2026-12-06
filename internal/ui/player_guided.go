@@ -54,10 +54,11 @@ func guidedPlayerCell(row playerRow, width int, styles playerStyles) string {
 }
 
 func (m *playerModel) guidedPlayerView(styles playerStyles) string {
+	// S5: el catálogo es obligatorio y la escena es única. Sin fuente, la misma
+	// composición del catálogo sigue dibujándose con la llamada de conexión de
+	// la biblioteca y la franja de transporte operativa; nunca vuelve la escena
+	// local retirada (S6).
 	styles = guidedPlayerStyles(styles, m.preferences.Theme)
-	if m.library.source == nil {
-		return m.guidedLocalPlayerView(styles)
-	}
 	w, h := m.width, m.height
 	context := m.text("player", "reproductor") + m.text(" · catalog", " · catálogo")
 	rows := []string{styles.banner.Render(playerSpread("Pulso", context, w))}
@@ -135,16 +136,6 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	return strings.Join(rows, "\n")
 }
 
-// guidedSurfacePad devuelve espacios con la superficie del tema ya pintada,
-// para que el margen del panel centrado pertenezca a la escena y no al
-// terminal. Un margen vacío no se pinta para no emitir secuencias inútiles.
-func guidedSurfacePad(styles playerStyles, width int) string {
-	if width <= 0 || styles.guided == nil {
-		return ""
-	}
-	return styles.guided.surface.Render(strings.Repeat(" ", width))
-}
-
 func (m *playerModel) guidedCatalogStatus(styles playerStyles) playerRow {
 	status, tone := m.guidedPlaybackStatus(styles)
 	if m.playerBoxCondition() == playerBoxLive {
@@ -154,6 +145,11 @@ func (m *playerModel) guidedCatalogStatus(styles playerStyles) playerRow {
 		}
 	}
 	label := m.text("catalog active", "catálogo activo")
+	if m.library.source == nil {
+		// Sin fuente la única escena sigue honesta: el catálogo aún no está
+		// conectado, aunque la reproducción siga funcionando (S6).
+		label = m.text("catalog not connected", "catálogo no conectado")
+	}
 	left := playerEllipsis("● "+status, m.width-lipgloss.Width(label)-2)
 	return playerRow{text: tone.Render(left) + styles.muted.Render(playerPad("", m.width-lipgloss.Width(left)-lipgloss.Width(label))+label), painted: true}
 }

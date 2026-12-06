@@ -101,7 +101,8 @@ func TestPlayerViewLifecycle(t *testing.T) {
 	states := make(chan playerState, 1)
 	out := make(chan playerCommand, 1)
 	m := NewPlayerModel(ctx, states, out, 80, 24)
-	playerViewText(t, m, "Local playback", "Loading")
+	// Sin catálogo la única escena nombra el estado y la conexión pendiente (S6).
+	playerViewText(t, m, "Pulso", "Loading", "catalog not connected")
 	playerViewNoFooter(t, m)
 	next := m.Init()
 	if m.Init() != nil {
@@ -180,21 +181,14 @@ func TestPlayerViewResponsiveAndSafeMetadata(t *testing.T) {
 			guided := playerGuidedEligible(size.width, size.height)
 			status := "playing"
 			if guided {
-				// La escena guiada escribe su estado con mayúscula inicial y no
-				// dibuja la cuenta, el dispositivo local ni el encabezado clásico.
+				// La única escena escribe su estado con mayúscula inicial y no
+				// dibuja la cuenta ni el encabezado clásico.
 				status = "Playing"
 			}
-			header := "Pulso"
-			if guided {
-				header = "Local playback"
-			}
-			playerViewText(t, m, header, status, "Good news", "Title", "Volume 37%")
+			playerViewText(t, m, "Pulso", status, "Good news", "Title", "Volume 37%")
 			if size.width >= 60 {
-				want := []string{"Artist", "彩虹 Title", "1:02", "3:07"}
-				if !guided {
-					want = append(want, "Desk Device")
-				}
-				playerViewText(t, m, want...)
+				// La franja de la única escena también escribe el dispositivo real.
+				playerViewText(t, m, "Artist", "彩虹 Title", "1:02", "3:07", "Desk Device")
 			}
 			// El encabezado de la tabla solo existe en las bandas clásicas que
 			// dibujan la tabla; el guiado nombra las pistas sin columnas.
@@ -221,17 +215,18 @@ func TestPlayerViewWorkspaceBounds(t *testing.T) {
 		absent        []string
 	}{
 		{120, 40, []string{
-			"Pulso", "player", "Local playback", "LOCAL QUEUE", "Estrechez de Corazón", "Tren al Sur",
-			"Llueve sobre la Ciudad", "1:02", "6:21", "Volume 37%", "┌─", "└",
-		}, []string{"Search:", "LIBRARY", "#", "Title", "Artist", "Duration", "Device Desk",
-			"UP NEXT", "CONTEXT"}},
+			"Pulso", "player · catalog", "NOW PLAYING", "Playback · 2 tracks", "LIBRARY", "QUEUE", "CONTEXT",
+			"Nothing here yet", "Estrechez de Corazón", "Tren al Sur", "Llueve sobre la Ciudad",
+			"1:02", "6:21", "Volume 37%", "/ Search: ", "Desk",
+		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title", "Artist", "Duration", "UP NEXT"}},
 		{100, 30, []string{
-			"Pulso", "player", "Local playback", "LOCAL QUEUE", "Estrechez de Corazón", "1:02", "6:21",
-			"Volume 37%", "┌─", "└",
-		}, []string{"Search:", "LIBRARY", "#", "Title", "Device Desk", "UP NEXT", "CONTEXT"}},
+			"Pulso", "player · catalog", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
+			"Estrechez de Corazón", "1:02", "6:21", "Volume 37%", "/ Search: ", "Desk",
+		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title", "UP NEXT"}},
 		{80, 24, []string{
-			"Pulso", "player", "Local playback", "LOCAL QUEUE", "Estrechez de Corazón", "Volume 37%", "┌─────┐",
-		}, []string{"LIBRARY:", "#", "Title", "Device Desk"}},
+			"Pulso", "player · catalog", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
+			"Estrechez de Corazón", "Volume 37%", "LIBRARY: ", "/ Search: ", "Desk",
+		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title"}},
 		{60, 20, []string{
 			"Pulso", "LIBRARY:", "Nothing here yet", "#", "Title", "Artist", "Duration",
 			"Estrechez de Corazón", "Volume 37%",
@@ -266,11 +261,11 @@ func TestPlayerViewWorkspaceBounds(t *testing.T) {
 
 func TestPlayerViewWorkspaceLocalized(t *testing.T) {
 	m := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, preferences{Language: "es", Theme: "standard"}, nil, "", nil)
-	// La escena local guiada conserva su propia composición y su aviso
-	// localizado; el rescate clásico por debajo del piso mantiene la barra con
-	// búsqueda y la tabla con sus columnas.
-	playerViewText(t, m, "Reproducción local · catálogo opcional", "SIN CATÁLOGO", "COLA LOCAL",
-		"Sin catálogo: búsqueda, listas y edición no disponibles.")
+	// La única escena conserva su composición del catálogo y su estado veraz
+	// con la conexión pendiente; el rescate clásico por debajo del piso mantiene
+	// la barra con búsqueda y la tabla con sus columnas.
+	playerViewText(t, m, "reproductor · catálogo", "catálogo no conectado", "Aún no hay nada",
+		"BIBLIOTECA", "AHORA", "Cargando")
 	playerViewNoFooter(t, m)
 	rows := playerViewRows(t, m, 120, 21)
 	view := strings.Join(rows, "\n")
@@ -2403,10 +2398,14 @@ func TestPlayerGuidedSplitPresets(t *testing.T) {
 				}
 				playerViewExactWidth(t, rows, w)
 				if !catalog {
-					play := playerViewFindRow(rows, "REPRODUCIENDO · SIN CATÁLOGO")
-					queue := playerViewFindRow(rows, "COLA LOCAL")
-					if play < 0 || queue != play+11 {
-						t.Fatalf("the local queue must follow the artboard blocks: %d, %d", play, queue)
+					// Sin fuente la misma escena es honesta: el estado nombra el
+					// catálogo por conectar y la copia de la escena retirada no
+					// puede volver (S5, S6).
+					if !strings.Contains(strings.Join(rows, "\n"), "catálogo no conectado") {
+						t.Fatal("the honest catalog status is missing")
+					}
+					if playerViewFindRow(rows, "SIN CATÁLOGO", "COLA LOCAL", "Reproducción local") >= 0 {
+						t.Fatal("the removed local scene copy survived")
 					}
 					return
 				}
@@ -2712,14 +2711,14 @@ func TestPlayerViewPromotesOverflowSentence(t *testing.T) {
 			}
 		})
 	}
-	// Sin catálogo no hay columna que promover: la escena local ofrece la
-	// conexión dentro de su panel.
+	// Sin catálogo no hay columna que promover: la biblioteca ofrece la conexión
+	// en su fila de estado, dentro de la única escena.
 	authorize := func(context.Context, string, func(string)) (CatalogAPI, error) {
 		return nil, errors.New("offline fixture")
 	}
 	unauthorized, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true}, nil, authorize, "fixture-client")
-	if view := ansi.Strip(unauthorized.View()); !strings.Contains(view, "Connect catalog · l then Enter") {
-		t.Fatalf("the local panel lost its connection action:\n%s", view)
+	if view := ansi.Strip(unauthorized.View()); !strings.Contains(view, "No Spotify. Enter: connect") {
+		t.Fatalf("the library lost its connection action:\n%s", view)
 	}
 }
 

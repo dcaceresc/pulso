@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,7 +19,9 @@ func TestPlayerFidelityPresets(t *testing.T) {
 	profile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-	for _, size := range [][2]int{{108, 23}, {64, 22}} {
+	// El piso de 60×22 entra en el recorrido: la única escena debe sostenerse
+	// también en el tamaño admitido más pequeño (S6).
+	for _, size := range [][2]int{{108, 23}, {64, 22}, {60, 22}} {
 		w, h := size[0], size[1]
 		for _, catalog := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%dx%d/catalog=%t", w, h, catalog), func(t *testing.T) {
@@ -32,16 +36,11 @@ func TestPlayerFidelityPresets(t *testing.T) {
 					t.Fatalf("height = %d, want %d", len(rows), h)
 				}
 				playerViewExactWidth(t, rows, w)
-				if catalog {
-					if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "reproductor · catálogo") ||
-						!strings.Contains(raw[0], ";48;2;97;214;238m") || !strings.Contains(raw[1], ";48;2;17;23;32m") {
-						t.Errorf("guided header/palette: %q / %q", raw[0], raw[1])
-					}
-				} else if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "reproductor") ||
-					strings.TrimSpace(rows[1]) != "Reproducción local · catálogo opcional" ||
-					strings.TrimSpace(rows[2]) != strings.Repeat("─", w) ||
-					!strings.Contains(raw[0], ";48;2;97;214;238m") || !strings.Contains(raw[2], ";48;2;17;23;32m") {
-					t.Errorf("local banner/context/palette: %q / %q / %q", raw[0], raw[1], raw[2])
+				// Las dos variantes comparten la única escena: el mismo banner con
+				// el contexto del catálogo y la paleta del asistente (S5, S6).
+				if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "reproductor · catálogo") ||
+					!strings.Contains(raw[0], ";48;2;97;214;238m") || !strings.Contains(raw[1], ";48;2;17;23;32m") {
+					t.Errorf("guided header/palette: %q / %q", raw[0], raw[1])
 				}
 				// Lipgloss/termenv redondea algunos canales al emitir TrueColor.
 				for _, tone := range []string{"38;2;231;238;248;", "38;2;152;165;184;", "38;2;123;138;159;", "38;2;52;64;81;"} {
@@ -83,13 +82,24 @@ func TestPlayerFidelityPresets(t *testing.T) {
 						t.Fatal("Esc did not restore table focus and the ordinary legend")
 					}
 				} else {
-					for _, absent := range []string{"Buscar:", "BIBLIOTECA", "@usuario"} {
-						if strings.Contains(view, absent) {
-							t.Errorf("inactive chrome: %q", absent)
+					// Sin fuente la única escena es honesta: el estado nombra el
+					// catálogo por conectar, la biblioteca ofrece la conexión y no
+					// hay pista, cuenta, lista ni copia de la escena retirada.
+					for _, want := range []string{"catálogo no conectado", "Sin Spotify. Enter: conectar"} {
+						if !strings.Contains(view, want) {
+							t.Errorf("missing the honest catalog state %q", want)
 						}
 					}
-					if strings.Count(view, "Huelga de Dolores") != 1 || !strings.Contains(view, "COLA LOCAL") || !strings.Contains(view, "l luego Enter") {
-						t.Error("local queue or explicit connect path missing")
+					for _, absent := range []string{"@usuario", "catálogo activo", "PISTAS ·", "Jazz",
+						"COLA LOCAL", "SIN CATÁLOGO", "Reproducción local"} {
+						if strings.Contains(view, absent) {
+							t.Errorf("invented or removed copy: %q", absent)
+						}
+					}
+					// Sin lista abierta la tabla muestra la cola real, que también
+					// se resume en su zona: basta con que se liste.
+					if strings.Count(view, "Huelga de Dolores") < 1 {
+						t.Error("the real queue is not listed")
 					}
 				}
 			})
@@ -97,8 +107,12 @@ func TestPlayerFidelityPresets(t *testing.T) {
 	}
 }
 
-func TestPlayerFidelityLocalTransportAndConnect(t *testing.T) {
-	for _, size := range [][2]int{{108, 23}, {64, 22}} {
+// TestPlayerFidelityCatalogLayoutWithoutASource fija la única escena (S6): un
+// reproductor construido sin catálogo dibuja la composición del catálogo con la
+// llamada de conexión en la biblioteca y una franja de transporte operativa, en
+// los dos presets y en el piso de 60×22, sin copia de la escena retirada.
+func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
+	for _, size := range [][2]int{{108, 23}, {64, 22}, {60, 22}} {
 		w, h := size[0], size[1]
 		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
 			calls := 0
@@ -107,16 +121,34 @@ func TestPlayerFidelityLocalTransportAndConnect(t *testing.T) {
 				return nil, errors.New("fixture refused the connection")
 			}
 			m, commands, _ := libraryNewPlayer(t, w, h, preferences{Language: "en"}, guidedSplitState(""), nil, fake, "fixture-client")
-			if view := ansi.Strip(m.View()); !strings.Contains(view, "Connect catalog · l then Enter") {
-				t.Fatal("no way to discover catalog connection")
+			view := ansi.Strip(m.View())
+			rows := strings.Split(view, "\n")
+			// La única escena: banner del catálogo y franja real de transporte.
+			if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "player · catalog") {
+				t.Fatalf("the catalog layout lost its banner: %q", rows[0])
 			}
-			m, cmd := m.Update(playerViewKey("l"))
-			if cmd != nil || !strings.Contains(ansi.Strip(m.View()), "› Connect catalog · Enter") {
-				t.Fatal("l does not focus the connect action")
+			if playerViewFindRow(rows, "NOW PLAYING", "● Playing") < 0 || playerViewFindRow(rows, "1:02 / 6:21 (-5:19)", "37%") < 0 {
+				t.Fatalf("the transport strip is missing or mute:\n%s", view)
 			}
-			m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			for _, gone := range []string{"ithout catalog", "in catálogo", "Local playback", "Reproducción local",
+				"LOCAL QUEUE", "COLA LOCAL", "Connect catalog · l then Enter", "Conectar catálogo · l"} {
+				if strings.Contains(view, gone) {
+					t.Fatalf("removed scene copy survived: %q:\n%s", gone, view)
+				}
+			}
+			if !strings.Contains(view, "catalog not connected") || !strings.Contains(view, "No Spotify. Enter: connect") {
+				t.Fatalf("the honest catalog state is missing:\n%s", view)
+			}
+			m, _ = m.Update(playerViewKey("l"))
+			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
-			if calls != 1 || !strings.Contains(ansi.Strip(m.View()), "Spotify unavailable; playback works. Enter: retry.") {
+			// La columna panorámica envuelve la frase completa con su garantía; el
+			// selector estrecho usa la variante breve que cabe sin cortar palabras.
+			retry := "Spotify unavailable; playback works."
+			if w < playerSplitWideWidth {
+				retry = "Spotify unavailable. Enter: retry."
+			}
+			if calls != 1 || !strings.Contains(ansi.Strip(m.View()), retry) {
 				t.Fatalf("connect action did not preserve the retry (%d calls):\n%s", calls, ansi.Strip(m.View()))
 			}
 			for _, step := range []struct {
@@ -147,6 +179,42 @@ func TestPlayerFidelityLocalTransportAndConnect(t *testing.T) {
 			m, cmd = m.Update(playerViewKey("q"))
 			if cmd == nil || m.View() != "" {
 				t.Fatal("q advertised in the legend did not quit")
+			}
+		})
+	}
+}
+
+// TestPlayerFidelityEmptySessionWithoutSource fija que una sesión sin catálogo
+// ni cola no deja huecos ni pánico en la única escena, tampoco en el tamaño
+// admitido más pequeño (S6): la franja, el estado honesto y la llamada de
+// conexión siguen ahí y no se inventa ninguna pista.
+func TestPlayerFidelityEmptySessionWithoutSource(t *testing.T) {
+	for _, size := range [][2]int{{108, 23}, {64, 22}, {60, 22}} {
+		w, h := size[0], size[1]
+		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
+			state := guidedSplitState("")
+			state.Queue = nil
+			state.PlaylistContext = ""
+			// La entrega del asistente conserva la autorización pendiente: la
+			// llamada de conexión vive en la biblioteca aunque no haya catálogo.
+			authorize := func(context.Context, string, func(string)) (CatalogAPI, error) {
+				return nil, errors.New("offline fixture")
+			}
+			m, _, _ := libraryNewPlayer(t, w, h, preferences{Language: "en"}, state, nil, authorize, "fixture-client")
+			rows := playerViewRows(t, m, w, h)
+			view := strings.Join(rows, "\n")
+			if playerViewFindRow(rows, "NOW PLAYING") < 0 || playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") < 0 {
+				t.Fatalf("the transport strip disappeared without a queue:\n%s", view)
+			}
+			for _, want := range []string{"catalog not connected", "No Spotify. Enter: connect"} {
+				if !strings.Contains(view, want) {
+					t.Errorf("missing %q in the empty session:\n%s", want, view)
+				}
+			}
+			for _, gone := range []string{"ithout catalog", "LOCAL QUEUE", "Connect catalog · l then Enter"} {
+				if strings.Contains(view, gone) {
+					t.Errorf("removed scene copy survived: %q:\n%s", gone, view)
+				}
 			}
 		})
 	}
@@ -222,181 +290,32 @@ func TestPlayerFidelityPauseAndDisconnect(t *testing.T) {
 
 func TestPlayerFidelitySixelPlacement(t *testing.T) {
 	for _, size := range [][2]int{{108, 23}, {64, 22}} {
-		for _, catalog := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%dx%d/catalog=%t", size[0], size[1], catalog), func(t *testing.T) {
-				m := coverSixelPlayer(t, size[0], size[1])
-				label := "PLAYING · WITHOUT CATALOG"
-				row, column := 3, 4
-				if catalog {
-					m.library.source = &libraryFake{playlists: libraryPlaylistsFixture()}
-					label, row = "NOW PLAYING", 1
-				} else if size[0] >= guidedLocalPanelWidth {
-					column = coverSixelColumn + (size[0]-guidedLocalPanelWidth)/2
-				} else {
-					column = guidedLocalMargin + 1
-				}
-				view := m.View()
-				rows := strings.Split(ansi.Strip(view), "\n")
-				playerViewExactWidth(t, rows, size[0])
-				top := playerViewFindRow(rows, label)
-				last := coverSixelLastLine(view)
-				if top < 0 || coverSixelImages(view) != 1 || !strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+row, column)) ||
-					!strings.Contains(last, `"1;1;70;80`) || strings.Contains(view, coverInitialsTop(playerArtCompact)) {
-					t.Fatalf("incorrect guided cover placement/raster at top %d: %q", top, last)
-				}
-				before := m.sixel.damage
-				m.state.PositionMS += 30000
-				updated := m.View()
-				if updated == view {
-					t.Fatal("the progress did not change the view")
-				}
-				if catalog {
-					// La franja comparte la última fila de la carátula con el
-					// progreso: el texto de esa fila también debe repintarse.
-					if m.sixel.damage == before || !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21") {
-						t.Fatal("the strip damage did not follow its progress row")
-					}
-				} else if m.sixel.damage != before {
-					t.Fatal("the local progress must update outside the Sixel damage rows")
-				}
-			})
-		}
-	}
-}
-
-// TestPlayerGuidedLocalPanelScene fija la composición propia de la escena sin
-// catálogo (S1, S2): contexto veraz y regla, panel del artboard centrado en 96
-// columnas cuando cabe y escena sin marco por debajo, con estado, progreso y
-// cola real en el orden del artboard; la escena con catálogo conserva su
-// banner, su leyenda y sus columnas.
-func TestPlayerGuidedLocalPanelScene(t *testing.T) {
-	for _, size := range [][2]int{{108, 23}, {64, 22}} {
-		w, h := size[0], size[1]
-		for _, language := range []string{"es", "en"} {
-			t.Run(fmt.Sprintf("%dx%d/%s", w, h, language), func(t *testing.T) {
-				local, catalog := guidedSplitModel(t, w, h, language, false, ""), guidedSplitModel(t, w, h, language, true, "")
-				localRows := strings.Split(ansi.Strip(local.View()), "\n")
-				catalogRows := strings.Split(ansi.Strip(catalog.View()), "\n")
-				if len(localRows) != h || len(catalogRows) != h {
-					t.Fatalf("height %d/%d, want %d", len(localRows), len(catalogRows), h)
-				}
-				playerViewExactWidth(t, localRows, w)
-				playerViewExactWidth(t, catalogRows, w)
-				localView, catalogView := strings.Join(localRows, "\n"), strings.Join(catalogRows, "\n")
-				want := map[string]struct {
-					context, status, heading, queue, note, connect, player, suffix, nav string
-				}{
-					"es": {"Reproducción local · catálogo opcional", "sin catálogo · reproducción local",
-						"REPRODUCIENDO · SIN CATÁLOGO", "COLA LOCAL", "Sin catálogo: búsqueda, listas y edición no disponibles.",
-						"Conectar catálogo", "reproductor", " · catálogo", "l biblioteca · / buscar · c cola"},
-					"en": {"Local playback · catalog optional", "without catalog · local playback",
-						"PLAYING · WITHOUT CATALOG", "LOCAL QUEUE", "Without catalog: search, playlists and editing unavailable.",
-						"Connect catalog", "player", " · catalog", "l library · / search · c queue"},
-				}[language]
-				// La franja del asistente conserva Pulso y el contexto localizado;
-				// debajo van la línea veraz y su regla, sin el sufijo del catálogo.
-				if !strings.HasPrefix(localRows[0], "Pulso") ||
-					!strings.HasSuffix(strings.TrimRight(localRows[0], " "), want.player) {
-					t.Fatalf("local banner %q, want Pulso … %s", localRows[0], want.player)
-				}
-				if strings.TrimSpace(localRows[1]) != want.context {
-					t.Fatalf("local context %q, want %q", localRows[1], want.context)
-				}
-				if strings.TrimSpace(localRows[2]) != strings.Repeat("─", w) {
-					t.Fatalf("the local context is not separated by a rule: %q", localRows[2])
-				}
-				// El estado va debajo de la carátula; solo el panel panorámico
-				// repite el modo local a la derecha.
-				statusRow := playerViewFindRow(localRows, "● ")
-				if statusRow < 0 {
-					t.Fatalf("missing the local playback status:\n%s", localView)
-				}
-				if w >= guidedLocalPanelWidth {
-					if !strings.HasSuffix(strings.TrimRight(localRows[statusRow], " "), want.status+"│") {
-						t.Fatalf("the local status is not the right edge of the panel: %q", localRows[statusRow])
-					}
-				} else if strings.Contains(localRows[statusRow], want.status) {
-					t.Fatalf("the borderless status repeats the local mode: %q", localRows[statusRow])
-				}
-				for _, absent := range []string{"⇄", "↻"} {
-					if strings.Contains(localView, absent) {
-						t.Fatalf("device or repeat segment in the local scene: %q", absent)
-					}
-				}
-				top := playerViewFindRow(localRows, want.heading)
-				if top < 0 {
-					t.Fatalf("missing the local heading:\n%s", localView)
-				}
-				if w >= guidedLocalPanelWidth {
-					if !strings.HasPrefix(localRows[top], strings.Repeat(" ", (w-guidedLocalPanelWidth)/2)+"┌─ ") {
-						t.Fatalf("the panel is not centered at %d: %q", w, localRows[top])
-					}
-				} else if strings.Contains(localRows[top], "┌") || strings.Contains(localRows[top], "│") {
-					t.Fatalf("the narrow heading keeps an outer frame: %q", localRows[top])
-				}
-				// Orden del artboard: carátula y metadatos, estado, progreso,
-				// cola, nota y conexión.
-				cover := guidedLocalCoverTop(t, localRows)
-				progress := playerViewFindRow(localRows, "1:02 / 6:21 (-5:19)", "37%")
-				queue := playerViewFindRow(localRows, want.queue)
-				note := playerViewFindRow(localRows, want.note)
-				connect := playerViewFindRow(localRows, want.connect)
-				if cover <= top || statusRow <= cover+3 || progress <= statusRow || queue <= progress ||
-					note <= queue || connect <= note {
-					t.Fatalf("local section order is wrong: heading %d, cover %d, status %d, progress %d, queue %d, note %d, connect %d",
-						top, cover, statusRow, progress, queue, note, connect)
-				}
-				if !strings.Contains(localView, "Huelga de Dolores") {
-					t.Fatal("the local queue lost the real session queue")
-				}
-				if w >= guidedLocalPanelWidth {
-					bottomRow := -1
-					for i, row := range localRows {
-						if strings.Contains(row, "└") && strings.Contains(row, "┘") && !strings.Contains(row, "└─────┘") {
-							bottomRow = i
-						}
-					}
-					if bottomRow <= connect || queue > bottomRow || note > bottomRow {
-						t.Fatalf("queue, note and connect must live inside the panel: queue %d, note %d, connect %d, bottom %d",
-							queue, note, connect, bottomRow)
-					}
-				} else {
-					for _, row := range localRows {
-						if strings.HasPrefix(row, "┌─") || strings.HasPrefix(row, "└") {
-							t.Fatalf("the narrow local scene drew an enclosing box: %q", row)
-						}
-					}
-				}
-				legend := map[string]string{"es": "c cola", "en": "c queue"}[language]
-				if strings.Contains(localRows[h-1], legend) || strings.Contains(localRows[h-1], want.nav) {
-					t.Fatalf("the local legend carries catalog navigation: %q", localRows[h-1])
-				}
-				// La escena con catálogo conserva banner, leyenda y columnas.
-				if got := strings.TrimRight(catalogRows[0], " "); !strings.HasSuffix(got, want.player+want.suffix) {
-					t.Fatalf("catalog banner context %q", catalogRows[0])
-				}
-				nav := want.nav
-				if w == 64 {
-					nav = legend
-				}
-				if !strings.Contains(catalogRows[h-1], nav) {
-					t.Fatalf("catalog legend lost the navigation: %q", catalogRows[h-1])
-				}
-				if w >= 96 && !strings.Contains(catalogView, " │ ") {
-					t.Fatal("the catalog scene lost its columns")
-				}
-				// Las dos escenas no comparten marco: difieren en más que el título.
-				differ := 0
-				for i := 1; i < h-1; i++ {
-					if localRows[i] != catalogRows[i] {
-						differ++
-					}
-				}
-				if differ < 3 {
-					t.Fatalf("the scenes share the same frame beyond the heading: %d differing rows", differ)
-				}
-			})
-		}
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			// Sin catálogo la franja conserva la misma geometría: la imagen se
+			// ancla en la primera fila real de la franja (S6).
+			m := coverSixelPlayer(t, size[0], size[1])
+			label, row, column := "NOW PLAYING", 1, coverSixelColumn
+			view := m.View()
+			rows := strings.Split(ansi.Strip(view), "\n")
+			playerViewExactWidth(t, rows, size[0])
+			top := playerViewFindRow(rows, label)
+			last := coverSixelLastLine(view)
+			if top < 0 || coverSixelImages(view) != 1 || !strings.Contains(last, fmt.Sprintf("\x1b[%d;%dH", top+row, column)) ||
+				!strings.Contains(last, `"1;1;70;80`) || strings.Contains(view, coverInitialsTop(playerArtCompact)) {
+				t.Fatalf("incorrect guided cover placement/raster at top %d: %q", top, last)
+			}
+			before := m.sixel.damage
+			m.state.PositionMS += 30000
+			updated := m.View()
+			if updated == view {
+				t.Fatal("the progress did not change the view")
+			}
+			// La franja comparte la última fila de la carátula con el progreso: el
+			// texto de esa fila también debe repintarse.
+			if m.sixel.damage == before || !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21") {
+				t.Fatal("the strip damage did not follow its progress row")
+			}
+		})
 	}
 }
 
@@ -465,16 +384,15 @@ func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
 	}
 }
 
-// TestGuidedLocalPanelPaintsWholeSurface fija que la escena local cubra todo el
-// ancho con la superficie del tema. Si los márgenes del panel centrado quedaran
-// sin pintar, la tarjeta flotaría sobre el fondo del terminal en claro y oscuro
-// (S2) y la escena local dejaría de compartir la superficie con la configuración.
-func TestGuidedLocalPanelPaintsWholeSurface(t *testing.T) {
+// TestGuidedCatalogLayoutPaintsWholeSurface fija que la única escena cubra
+// todo el ancho con la superficie del tema, también sin catálogo: ninguna fila
+// puede flotar sobre el fondo del terminal en claro y oscuro (S2, S6).
+func TestGuidedCatalogLayoutPaintsWholeSurface(t *testing.T) {
 	profile := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, theme := range []string{"standard", "dark", "light"} {
-		for _, width := range []int{108, 116, 64} {
+		for _, width := range []int{108, 116, 64, 60} {
 			m := guidedSplitModel(t, width, 23, "es", false, "")
 			m.preferences.Theme = theme
 			for i, row := range strings.Split(m.View(), "\n") {
@@ -487,27 +405,30 @@ func TestGuidedLocalPanelPaintsWholeSurface(t *testing.T) {
 	}
 }
 
-// TestGuidedLocalStatusLabelNeverTruncated fija que el modo local se nombre
-// entero en todo el rango guiado: sin marco, la cabecera lleva el texto
-// completo; con panel, la fila de estado usa la variante breve antes que cortar
-// una palabra (S1, S2).
-func TestGuidedLocalStatusLabelNeverTruncated(t *testing.T) {
-	for width := 60; width <= 107; width++ {
-		for _, height := range []int{22, 25} {
-			m := guidedSplitModel(t, width, height, "es", false, "")
-			rows := strings.Split(ansi.Strip(m.View()), "\n")
-			heading := playerViewFindRow(rows, "REPRODUCIENDO · SIN CATÁLOGO")
-			if heading < 0 || strings.Contains(rows[heading], "…") {
-				t.Errorf("%dx%d no nombra entero el modo local en la cabecera: %q", width, height, rows[max(0, heading)])
+// TestPlayerViewKeepsNoLocalSceneCopy fija que la copia de la escena sin
+// catálogo no sobreviva en ningún archivo que dibuja el reproductor (S5): los
+// textos retirados ya no existen en el código de la única escena.
+func TestPlayerViewKeepsNoLocalSceneCopy(t *testing.T) {
+	files := []string{
+		"player.go", "player_guided.go", "player_guided_catalog.go",
+		"player_guided_playback.go", "help.go", "library.go",
+	}
+	for _, gone := range []string{
+		"Local playback · catalog optional", "Reproducción local · catálogo opcional",
+		"without catalog · local playback", "sin catálogo · reproducción local",
+		"without catalog · local", "sin catálogo · local",
+		"WITHOUT CATALOG", "SIN CATÁLOGO", "LOCAL QUEUE", "COLA LOCAL",
+		"Without catalog: search", "Sin catálogo: búsqueda",
+		"Connect catalog · l then Enter", "Conectar catálogo · l luego Enter",
+		"guidedLocalPanel", "guidedLocalPlayerView",
+	} {
+		for _, file := range files {
+			data, err := os.ReadFile(filepath.Join(".", file))
+			if err != nil {
+				t.Fatalf("reading %s: %v", file, err)
 			}
-			if width < guidedLocalPanelWidth {
-				continue
-			}
-			status := playerViewFindRow(rows, "● Reproduciendo")
-			named := status >= 0 && (strings.Contains(rows[status], "sin catálogo · reproducción local") ||
-				strings.Contains(rows[status], "sin catálogo · local"))
-			if !named || strings.Contains(rows[status], "…") {
-				t.Errorf("%dx%d recorta o corta el modo local en el panel: %q", width, height, rows[max(0, status)])
+			if strings.Contains(string(data), gone) {
+				t.Errorf("%s still carries the removed copy %q", file, gone)
 			}
 		}
 	}

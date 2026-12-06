@@ -452,7 +452,7 @@ func TestSetupResponsiveWorkspace(t *testing.T) {
 					t.Fatalf("split view duplicated the orientation:\n%s", view)
 				}
 			case narrow:
-				expectSetupText(t, view, "Required 1/3 · now: Key")
+				expectSetupText(t, view, "Required 1/4 · now: Key")
 				for _, banned := range []string{"Welcome to Pulso", "[ SETUP ]", "│"} {
 					if strings.Contains(view, banned) {
 						t.Fatalf("narrow view kept %q:\n%s", banned, view)
@@ -605,7 +605,7 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("language shortcut scheduled setup work")
 	}
-	expectSetupText(t, model.View(), "Required 1/3 · now: Key", "Key: ["+mask+"]", "Esc: quit", "F2: language (English)")
+	expectSetupText(t, model.View(), "Required 1/4 · now: Key", "Key: ["+mask+"]", "Esc: quit", "F2: language (English)")
 	expectSetupAction(t, model.View(), "Continue", "Enter")
 	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF2})
 	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -998,31 +998,9 @@ func TestSetupSpotifySignInAfterKey(t *testing.T) {
 	}
 }
 
-func TestSetupSpotifySkipKeepsPlayback(t *testing.T) {
-	service := SetupService{
-		Inspect:   func(context.Context) (SetupState, error) { return SetupReady, nil },
-		Authorize: func(context.Context, string, func(string)) (CatalogAPI, error) { return nil, errors.New("offline") },
-		PlayerWithPreferences: func(width, height int, p preferences, got CatalogAPI) tea.Model {
-			if got != nil {
-				t.Fatal("skipping should not hand an authorization")
-			}
-			return setupTestPlayer{}
-		},
-	}
-	model := NewSetupModelWithPreferences(context.Background(), service, preferences{}, nil)
-	model, _ = runSetupCmd(t, model, model.Init())
-	model, _ = model.Update(setupRunes("0123456789abcdef0123456789abcdef"))
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	model, cmd = runSetupCmd(t, model, cmd)
-	if cmd != nil {
-		t.Fatal("a failed authorization should not keep waiting")
-	}
-	expectSetupText(t, model.View(), "did not finish", "s: skip")
-	model, cmd = model.Update(setupRunes("s"))
-	if cmd == nil || cmd() != "player initialized" {
-		t.Fatalf("skip did not open the Player: %q", model.View())
-	}
-}
+// El catálogo es un paso requerido: sin autorización no hay traspaso al
+// reproductor, así que un fallo deja al asistente en el paso (S5). La cobertura
+// de F4 y `s` vive en setup_catalog_test.go.
 
 func TestSetupRejectsNonSpotifyClientID(t *testing.T) {
 	authorized := false

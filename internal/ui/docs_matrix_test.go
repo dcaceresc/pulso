@@ -77,7 +77,9 @@ func TestDocsCurrentExamplesMatchView(t *testing.T) {
 }
 
 // Las capturas guiadas tienen su propio bloque; no se alteran los ejemplos
-// clásicos ni se relajan sus comprobaciones de ancho y alto.
+// clásicos ni se relajan sus comprobaciones de ancho y alto. Desde S5 la escena
+// es única y con catálogo, así que las capturas comparan solo los dos tamaños
+// de esa escena.
 func TestDocsGuidedPlayerCapturesMatchView(t *testing.T) {
 	_, section, ok := strings.Cut(docsText(t, docsPlan), "<!-- guided-player-captures -->")
 	section, _, closed := strings.Cut(section, "<!-- /guided-player-captures -->")
@@ -86,17 +88,16 @@ func TestDocsGuidedPlayerCapturesMatchView(t *testing.T) {
 	}
 	blocks := regexp.MustCompile("(?s)```text\\n(.*?)\\n```").FindAllStringSubmatch(section, -1)
 	probes := []struct {
-		w, h    int
-		catalog bool
-	}{{108, 23, true}, {108, 23, false}, {64, 22, true}, {64, 22, false}}
+		w, h int
+	}{{108, 23}, {64, 22}}
 	if len(blocks) != len(probes) {
 		t.Fatalf("guided captures %d, want %d", len(blocks), len(probes))
 	}
 	for i, probe := range probes {
-		m := guidedSplitModel(t, probe.w, probe.h, "es", probe.catalog, "")
+		m := guidedSplitModel(t, probe.w, probe.h, "es", true, "")
 		actual := playerViewRows(t, m, probe.w, probe.h)
 		if err := e6CompareRows(strings.Split(blocks[i][1], "\n"), actual, probe.w, probe.h); err != nil {
-			t.Errorf("%s example %dx%d catalog=%t: %v", docsPlan, probe.w, probe.h, probe.catalog, err)
+			t.Errorf("%s example %dx%d: %v", docsPlan, probe.w, probe.h, err)
 		}
 	}
 }
