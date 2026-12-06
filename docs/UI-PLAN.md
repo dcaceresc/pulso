@@ -6,7 +6,7 @@ The workspace as it ships: one screen with library, track list and queue, and th
 
 From the shared floor of **60 columns by 22 rows** the player is the guided scene: a full-width banner, the playback status, the library selection in the stacked form, the catalog search row and a rule, then the body and the adjacent four-row playback strip, separated from the body by its own rule, with the contextual legend on the last row. Below that floor the classic fallback keeps the previous composition: two header rows, one rule, its zones and the player box. Every row measures the window width exactly; the table is the only part that gives up rows.
 
-- **Banner:** in the guided scenes, `Pulso` on the left of the accent bar and the player context on the right, always as `player · catalog` because the catalog scene is the only one. The fallback keeps the session word on the right instead.
+- **Banner:** in the guided scenes, `Pulso` on the left of the accent bar and the focused zone on the right, always as `player | zone` — `Library`, `Tracks`, `Queue` or `Search` in English, `Biblioteca`, `Pistas`, `Cola` or `Búsqueda` in Spanish — because naming where the focus is matters more than naming the catalog. The table reports the content it shows: the queue when the queue is back, `Search` while its results are listed, and `Tracks` with the open playlist. The fallback keeps the session word on the right instead.
 - **Status and search:** the guided catalog writes the real playback connection and `catalog active` — or `catalog not connected` when the session has no catalog source — then the stacked library selection and `/ Search:`, and the library row offers its connection call to action until the catalog connects. The fallback keeps the `Search:` field with its cursor or placeholder and the Spotify account label (`@name`) until it does not fit.
 - **Zones:** the guided split composes library, track list and queue as columns separated by ` │ `; the guided stack puts the one-row library switcher and the search row above the rule, then the track heading and the list, with the queue summary below the playback strip. The fallback keeps the classic boxes: each one has its title on the top border and an accented whole frame, including heading and horizontal runs, while it has the focus; inactive frames and headings are muted gray. The library lists playlists with the owner when the name leaves room; the table names what it shows — the open playlist and its total, the submitted query and its total, or `Playback` with the queue length — and the queue ends with the `CONTEXT` block.
 - **Player strip:** the guided catalog scene always draws the same four unboxed rows, one per compact 7×4 cover row: the real status, shuffle and repeat and the remote device beside the artwork, then the title and artist, the album, and the time line `elapsed / total (remaining)` with the bar and volume. The strip has no outer frame; its own rule separates it from the body, and it is the only player composition. The fallback player box keeps its own band-resolved interior and border. The player never takes the focus.
@@ -20,7 +20,7 @@ The mockups below are the app's own render at the size each heading names, not a
 From 108 columns and 22 rows the guided catalog scene keeps three columns: the 22-column library, the track list and the 25-column queue with its real context. Extra width goes to the track list. The playback strip is the shared four rows with the compact 7×4 cover and no outer frame.
 
 ```
-Pulso                                                                                             reproductor · catálogo
+Pulso                                                                                               reproductor | Pistas
 ● Reproducción conectada                                                                                 catálogo activo
 / Buscar: escribe para buscar
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ With a catalog, between 60 and 107 columns the guided scene stacks: the one-row 
 The same stacked scene at the compact reference size. The playback strip keeps its compact 7×4 cover, the queue summary names the next titles and the legend points to `c queue`.
 
 ```
-Pulso                                                     reproductor · catálogo
+Pulso                                                       reproductor | Pistas
 ● Reproducción conectada                                         catálogo activo
 BIBLIOTECA: ♪ Rock Chileno                                          l biblioteca
 / Buscar: escribe para buscar
@@ -114,7 +114,7 @@ BIBLIOTECA: ♪ Rock Chileno  l biblioteca
 
 The two player presets in `02-guided-split.html` (108×23 panoramic and 64×22 narrow) are the reference sizes of the guided scene. These address audit items **1–2 and 14–17** in [the visual audit](auditoria-visual-navegador-y-tarea.md).
 
-- **1–2: Header and palette.** `Pulso` sits on a full-width cyan bar with the localized player context on the right. In Standard, the guide supplies charcoal `#111720`, text `#e7eef8`, secondary `#98a5b8`, dim `#7b8a9f`, rules `#344052`, cyan `#62d6ee`, inverse selection `#a4ecfa`, and green/yellow/red status roles `#7ed9a0`, `#e8c56f`, `#ef8f8f`. Light and Dark take the same per-theme guided palette from a single source shared with the setup wizard — Light `#f8fafc` surface with `#1d4ed8` accent, Dark `#111720` surface with `#60a5fa` accent — so surface, rules and status roles agree between both surfaces; the other layouts are unchanged.
+- **1–2: Header and palette.** `Pulso` sits on a full-width cyan bar with the focused zone named on the right: `reproductor | <zona>` in Spanish, `player | <zone>` in English. In Standard, the guide supplies charcoal `#111720`, text `#e7eef8`, secondary `#98a5b8`, dim `#7b8a9f`, rules `#344052`, cyan `#62d6ee`, inverse selection `#a4ecfa`, and green/yellow/red status roles `#7ed9a0`, `#e8c56f`, `#ef8f8f`. Light and Dark take the same per-theme guided palette from a single source shared with the setup wizard — Light `#f8fafc` surface with `#1d4ed8` accent, Dark `#111720` surface with `#60a5fa` accent — so surface, rules and status roles agree between both surfaces; the other layouts are unchanged.
 - **14: Now playing and keys.** The catalog modes use an unboxed four-row strip, one row per compact cover row. Playback status and modes sit on its first row beside the artwork; title and artist, album, and elapsed/total/remaining with the proportionate bar and actual volume follow on the next three rows, in the catalog scene that is now the only one. The footer points to live bindings; when editing search, `Esc` backs out and `Ctrl+C` quits. The full key reference is still `?`.
 - **15–16: Catalog.** From 108 columns, library/tracks/queue use **22/55/25** cells at 108 columns, separated by ` │ `; extra width goes to tracks. Queue entries show order and known duration; context shows the actual playback playlist if Soloist names it, and the queue count. From 60 to 107 columns, the library selection, the search row and its rule sit above the track list. The summary below the strip shows up to two titles on the first line, then a third with its known duration and the remaining count if present. A track is marked as playing by the live URI, never by title. The focused row is separately inverse and can also be the playing row. `l`, `/`, `c` and the existing cursor keep their behavior.
 - **17: Local player.** The local scene no longer exists: the decision of 6 December makes the catalog a required step and the player keeps a single catalog layout. When the session has no catalog source, the same catalog scene renders with the library's connection call to action and the transport strip keeps working.
@@ -128,7 +128,7 @@ Deterministic native frame captures: `go test ./internal/ui -run '^TestPlayerGui
 #### 108×23 — catalog
 
 ```text
-Pulso                                                                                 reproductor · catálogo
+Pulso                                                                                   reproductor | Pistas
 ● Reproducción conectada                                                                     catálogo activo
 / Buscar: escribe para buscar
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -156,7 +156,7 @@ Espacio Pausa · ← → 10 s  ·  l biblioteca · / buscar · c cola           
 #### 64×22 — catalog
 
 ```text
-Pulso                                     reproductor · catálogo
+Pulso                                       reproductor | Pistas
 ● Reproducción conectada                         catálogo activo
 BIBLIOTECA: ♪ Rock Chileno                          l biblioteca
 / Buscar: escribe para buscar

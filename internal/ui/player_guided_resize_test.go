@@ -12,13 +12,19 @@ import (
 )
 
 // guidedResizeBanner dice si la vista usa la escena guiada: su barra superior
-// termina en el contexto del catálogo, la única escena desde S5.
+// termina en el reproductor y la palabra de la zona con el foco (T2, S2), la
+// única escena desde S5.
 func guidedResizeBanner(rows []string) bool {
 	if len(rows) == 0 {
 		return false
 	}
 	line := strings.TrimRight(ansi.Strip(rows[0]), " ")
-	return strings.HasSuffix(line, "player · catalog") || strings.HasSuffix(line, "reproductor · catálogo")
+	for _, zone := range []string{"Pistas", "Cola", "Biblioteca", "Búsqueda", "Tracks", "Queue", "Library", "Search"} {
+		if strings.HasSuffix(line, "reproductor | "+zone) || strings.HasSuffix(line, "player | "+zone) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestPlayerGuidedResizeFollowsSharedFloor fija la regla compartida con
@@ -248,7 +254,7 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 			if len(uris) != 2 || uris[1] != "spotify:playlist:jazz" {
 				t.Fatalf("%dx%d opened %v, want the selected Jazz playlist", size[0], size[1], uris)
 			}
-			if view := ansi.Strip(m.View()); !strings.Contains(view, "Jazz") || !strings.Contains(view, "reproductor · catálogo") {
+			if view := ansi.Strip(m.View()); !strings.Contains(view, "Jazz") || !strings.Contains(view, "reproductor | Pistas") {
 				t.Fatalf("%dx%d lost the opened playlist or the guided banner:\n%s", size[0], size[1], view)
 			}
 
@@ -274,7 +280,9 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 				t.Fatalf("%dx%d does not draw the save chooser:\n%s", size[0], size[1], view)
 			}
 			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			if view := ansi.Strip(m.View()); strings.Contains(view, "Guardar en lista") || !strings.Contains(view, "reproductor · catálogo") {
+			// Tras `c` la cola es el contenido de la tabla: el banner la nombra,
+			// aunque la lista se haya abierto antes en la misma prueba.
+			if view := ansi.Strip(m.View()); strings.Contains(view, "Guardar en lista") || !strings.Contains(view, "reproductor | Cola") {
 				t.Fatalf("%dx%d did not cancel the save chooser:\n%s", size[0], size[1], view)
 			}
 		})

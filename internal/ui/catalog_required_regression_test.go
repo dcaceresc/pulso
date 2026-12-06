@@ -347,8 +347,8 @@ func TestGuidedPlayerWithoutCatalogKeepsOneScene(t *testing.T) {
 			m := guidedSplitModel(t, w, h, "es", false, "")
 			rows := playerViewRows(t, m, w, h)
 			view := strings.Join(rows, "\n")
-			if !strings.HasPrefix(rows[0], "Pulso") || !strings.Contains(rows[0], "reproductor · catálogo") {
-				t.Fatalf("la escena perdió la cabecera del catálogo: %q", rows[0])
+			if !strings.HasPrefix(rows[0], "Pulso") || !strings.Contains(rows[0], "reproductor | Cola") {
+				t.Fatalf("la escena perdió la cabecera con la zona enfocada: %q", rows[0])
 			}
 			for _, want := range []string{
 				"catálogo no conectado",

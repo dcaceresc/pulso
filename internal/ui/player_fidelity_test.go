@@ -37,8 +37,13 @@ func TestPlayerFidelityPresets(t *testing.T) {
 				}
 				playerViewExactWidth(t, rows, w)
 				// Las dos variantes comparten la única escena: el mismo banner con
-				// el contexto del catálogo y la paleta del asistente (S5, S6).
-				if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "reproductor · catálogo") ||
+				// la zona enfocada y la paleta del asistente (S5, S6). Con lista
+				// abierta la tabla muestra pistas; sin fuente, la cola real.
+				bannerZone := "reproductor | Cola"
+				if catalog {
+					bannerZone = "reproductor | Pistas"
+				}
+				if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), bannerZone) ||
 					!strings.Contains(raw[0], ";48;2;97;214;238m") || !strings.Contains(raw[1], ";48;2;17;23;32m") {
 					t.Errorf("guided header/palette: %q / %q", raw[0], raw[1])
 				}
@@ -123,9 +128,10 @@ func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
 			m, commands, _ := libraryNewPlayer(t, w, h, preferences{Language: "en"}, guidedSplitState(""), nil, fake, "fixture-client")
 			view := ansi.Strip(m.View())
 			rows := strings.Split(view, "\n")
-			// La única escena: banner del catálogo y franja real de transporte.
-			if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "player · catalog") {
-				t.Fatalf("the catalog layout lost its banner: %q", rows[0])
+			// La única escena: banner con la zona enfocada y franja real de
+			// transporte. Sin lista abierta la tabla muestra la cola.
+			if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "player | Queue") {
+				t.Fatalf("the guided layout lost its banner: %q", rows[0])
 			}
 			if playerViewFindRow(rows, "NOW PLAYING", "● Playing") < 0 || playerViewFindRow(rows, "1:02 / 6:21 (-5:19)", "37%") < 0 {
 				t.Fatalf("the transport strip is missing or mute:\n%s", view)
@@ -234,7 +240,7 @@ func TestPlayerFidelityThemesAndNarrowQueue(t *testing.T) {
 				rows := strings.Split(ansi.Strip(m.View()), "\n")
 				playerViewExactWidth(t, rows, size[0])
 				want := map[string]string{"standard": ";48;2;97;214;238m", "dark": ";48;2;96;165;250m", "light": ";48;2;29;78;216m"}[theme]
-				if !strings.Contains(raw[0], want) || !strings.HasSuffix(rows[0], "player · catalog") {
+				if !strings.Contains(raw[0], want) || !strings.HasSuffix(rows[0], "player | Tracks") {
 					t.Errorf("%s header does not use expected %s: %q", theme, want, raw[0])
 				}
 				if size[0] == 64 {

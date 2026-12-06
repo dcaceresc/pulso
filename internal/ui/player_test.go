@@ -215,16 +215,16 @@ func TestPlayerViewWorkspaceBounds(t *testing.T) {
 		absent        []string
 	}{
 		{120, 40, []string{
-			"Pulso", "player · catalog", "NOW PLAYING", "Playback · 2 tracks", "LIBRARY", "QUEUE", "CONTEXT",
+			"Pulso", "player | Queue", "NOW PLAYING", "Playback · 2 tracks", "LIBRARY", "QUEUE", "CONTEXT",
 			"Nothing here yet", "Estrechez de Corazón", "Tren al Sur", "Llueve sobre la Ciudad",
 			"1:02", "6:21", "Volume 37%", "/ Search: ", "Desk",
 		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title", "Artist", "Duration", "UP NEXT"}},
 		{100, 30, []string{
-			"Pulso", "player · catalog", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
+			"Pulso", "player | Queue", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
 			"Estrechez de Corazón", "1:02", "6:21", "Volume 37%", "/ Search: ", "Desk",
 		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title", "UP NEXT"}},
 		{80, 24, []string{
-			"Pulso", "player · catalog", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
+			"Pulso", "player | Queue", "NOW PLAYING", "Playback · 2 tracks", "Nothing here yet",
 			"Estrechez de Corazón", "Volume 37%", "LIBRARY: ", "/ Search: ", "Desk",
 		}, []string{"LOCAL QUEUE", "WITHOUT CATALOG", "#", "Title"}},
 		{60, 20, []string{
@@ -264,7 +264,7 @@ func TestPlayerViewWorkspaceLocalized(t *testing.T) {
 	// La única escena conserva su composición del catálogo y su estado veraz
 	// con la conexión pendiente; el rescate clásico por debajo del piso mantiene
 	// la barra con búsqueda y la tabla con sus columnas.
-	playerViewText(t, m, "reproductor · catálogo", "catálogo no conectado", "Aún no hay nada",
+	playerViewText(t, m, "reproductor | Cola", "catálogo no conectado", "Aún no hay nada",
 		"BIBLIOTECA", "AHORA", "Cargando")
 	playerViewNoFooter(t, m)
 	rows := playerViewRows(t, m, 120, 21)

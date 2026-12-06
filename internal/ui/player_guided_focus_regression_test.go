@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -26,6 +27,57 @@ func guidedFocusSource() *libraryFake {
 			return playlists, len(playlists), false, nil
 		},
 		items: libraryTracksFixture(42),
+	}
+}
+
+// TestPlayerGuidedBannerNamesFocusedZone fija el mapa del foco real a la
+// palabra del banner (T2, S2): la zona que el usuario mira, en los dos idiomas
+// y los dos presets, sin palabra del catálogo y sin recorte en el estrecho.
+// Cada paso nombra el estado que lo produce: la cola sin catálogo, la cola
+// devuelta por `c`, las pistas de la lista abierta, los resultados de la
+// búsqueda en la tabla, el campo de búsqueda enfocado y la biblioteca.
+func TestPlayerGuidedBannerNamesFocusedZone(t *testing.T) {
+	for _, size := range [][2]int{{108, 23}, {64, 22}} {
+		for _, language := range []string{"es", "en"} {
+			for _, step := range []struct {
+				name    string
+				catalog bool
+				focus   func(m *playerModel)
+				es, en  string
+			}{
+				{"queue without catalog", false, func(m *playerModel) {}, "reproductor | Cola", "player | Queue"},
+				{"queue after c", true, func(m *playerModel) { m.library.closePlaylist() }, "reproductor | Cola", "player | Queue"},
+				{"tracks of the open playlist", true, func(m *playerModel) {}, "reproductor | Pistas", "player | Tracks"},
+				{"search results in the table", true, func(m *playerModel) {
+					m.library.closePlaylist()
+					m.search.active = true
+				}, "reproductor | Búsqueda", "player | Search"},
+				{"focused search field", true, func(m *playerModel) { m.focus = playerFocusSearch }, "reproductor | Búsqueda", "player | Search"},
+				{"focused library", true, func(m *playerModel) { m.focus = playerFocusSidebar }, "reproductor | Biblioteca", "player | Library"},
+			} {
+				want := map[string]string{"es": step.es, "en": step.en}[language]
+				t.Run(fmt.Sprintf("%dx%d/%s/%s", size[0], size[1], language, step.name), func(t *testing.T) {
+					m := guidedSplitModel(t, size[0], size[1], language, step.catalog, "")
+					step.focus(m)
+					rows := playerViewRows(t, m, size[0], size[1])
+					banner := strings.TrimRight(ansi.Strip(rows[0]), " ")
+					if lipgloss.Width(ansi.Strip(rows[0])) != size[0] {
+						t.Fatalf("banner measures %d cells, want %d: %q", lipgloss.Width(ansi.Strip(rows[0])), size[0], rows[0])
+					}
+					if !strings.HasPrefix(banner, "Pulso") {
+						t.Fatalf("banner lost Pulso: %q", banner)
+					}
+					if !strings.HasSuffix(banner, want) {
+						t.Fatalf("banner does not name the focused zone: %q, want suffix %q", banner, want)
+					}
+					for _, gone := range []string{"catálogo", "catalog", " · "} {
+						if strings.Contains(banner, gone) {
+							t.Fatalf("banner still carries %q: %q", gone, banner)
+						}
+					}
+				})
+			}
+		}
 	}
 }
 

@@ -53,6 +53,27 @@ func guidedPlayerCell(row playerRow, width int, styles playerStyles) string {
 	return playerRenderRow(playerRow{text: row.text, style: row.style.Inherit(styles.guided.surface)}, width)
 }
 
+// guidedZone nombra la zona con el foco real para el contexto del banner
+// (T2, S2): la misma fuente de verdad que la tabla y su acento de cola usan
+// (m.focus, la búsqueda activa y la lista abierta), no una adivinanza. La
+// tabla con cola dice cola, porque es lo que el usuario está mirando; con
+// resultados de búsqueda dice búsqueda aunque el foco vuelva a la tabla.
+func (m *playerModel) guidedZone() string {
+	switch m.focus {
+	case playerFocusSidebar:
+		return m.text("player | Library", "reproductor | Biblioteca")
+	case playerFocusSearch:
+		return m.text("player | Search", "reproductor | Búsqueda")
+	}
+	if m.search.active {
+		return m.text("player | Search", "reproductor | Búsqueda")
+	}
+	if m.library.open() {
+		return m.text("player | Tracks", "reproductor | Pistas")
+	}
+	return m.text("player | Queue", "reproductor | Cola")
+}
+
 func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	// S5: el catálogo es obligatorio y la escena es única. Sin fuente, la misma
 	// composición del catálogo sigue dibujándose con la llamada de conexión de
@@ -60,8 +81,7 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	// local retirada (S6).
 	styles = guidedPlayerStyles(styles, m.preferences.Theme)
 	w, h := m.width, m.height
-	context := m.text("player", "reproductor") + m.text(" · catalog", " · catálogo")
-	rows := []string{styles.banner.Render(playerSpread("Pulso", context, w))}
+	rows := []string{styles.banner.Render(playerSpread("Pulso", m.guidedZone(), w))}
 	rule := styles.guided.rule.Render(strings.Repeat("─", w))
 	appendRows := func(content []playerRow) {
 		for _, row := range content {
