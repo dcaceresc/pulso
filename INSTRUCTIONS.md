@@ -40,7 +40,7 @@ Al ejecutar `pulso` sin argumentos aparece un inicio breve a pantalla completa. 
 2. Si falta, explica para qué lo necesita, que la compilación es oficial de Spotify y en qué ruta de tu usuario la instalará. Nada se descarga sin que lo pidas: elige **Instalar Soloist** con `Enter` o `Y`. Mientras descarga, la tarea muestra bajo la línea de estado un pulso que recorre una barra indeterminada, sin etiqueta ni porcentaje: el instalador solo informa del resultado final, así que la animación se detiene en cuanto la descarga termina, falla o se cancela. Si la instalación falla, la pantalla mantiene el motivo: `r` reintenta la instalación y `c` vuelve a comprobar. `Enter` y `Y` no repiten la descarga tras un fallo. Las instrucciones manuales y el enlace oficial de descargas aparecen cuando caben, sin recortes.
 3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo. Cuando la clave arranca Soloist, se guarda automáticamente en el almacén del sistema y se reutiliza en los siguientes arranques; si el guardado falla, la pantalla de emparejamiento lo avisa y la próxima vez tendrás que escribirla de nuevo.
 4. Si la sesión de Spotify está guardada y vigente, entra directo al reproductor.
-5. Si no hay una sesión guardada, pide conectar el catálogo de Spotify para buscar, ver listas y agregar o quitar canciones. Es un paso requerido: sin catálogo no hay búsqueda ni cola, y el asistente no continúa hasta conectarlo. `Enter` con el campo vacío reutiliza el Client ID guardado, como hasta ahora.
+5. Si no hay una sesión guardada, pide conectar el catálogo de Spotify para buscar, ver listas y agregar o quitar canciones. Es un paso requerido: sin catálogo no hay búsqueda ni cola, y el asistente no continúa hasta conectarlo. Si ya hay un Client ID guardado, el paso 4 ofrece **Continuar** con `Enter` o **Editar ID** con `e`.
 
 Durante las comprobaciones automáticas solo se muestran PULSO en grande y un icono de pulso, centrados y adaptados al tamaño de la terminal. No hay menú, botones ni progreso por etapas: en cuanto todo está listo, se abre el reproductor automáticamente, sin una espera añadida. El asistente solo muestra las etapas cuando hace falta tu intervención (instalar Soloist, escribir la clave, emparejar o autorizar Spotify).
 
@@ -48,7 +48,7 @@ En las vistas guiadas, la barra superior coloca **Pulso** a la izquierda y **con
 
 La acción principal aparece como franja dentro de la tarea, con su tecla a la derecha; las alternativas van debajo. El pie es una única lista alineada a la izquierda con la acción primero y la tecla después —`Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3`—; cuando el ancho no alcanza, el tema se retira entero y después el idioma, sin recortar ninguno. La clave se enmascara en el campo y el aviso de clave inválida aparece justo encima. Los terminales muy pequeños conservan la vista compacta: primero los campos, los avisos y las teclas útiles; después la guía, si cabe.
 
-En un terminal mínimo la marca de paso requerido, el campo del Client ID y `Esc` se conservan antes que los detalles del Client ID guardado.
+En un terminal mínimo se priorizan la marca de paso requerido, las acciones disponibles y `Esc`.
 
 ## Emparejar Soloist
 

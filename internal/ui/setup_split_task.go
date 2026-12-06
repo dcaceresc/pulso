@@ -252,6 +252,13 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 			action(m.text("Connect catalog", "Conectar catálogo"), "Enter")
 			t.wrap(2, p.muted, m.catalogRequiredNote())
 		}
+		if m.spotify == setupSpotifySavedID {
+			t.add(4, guidedTint(m.catalogSavedIDRows(width, ""), p.muted)...)
+			gap()
+			action(m.text("Continue", "Continuar"), "Enter")
+			secondary(m.catalogEditIDHint())
+			t.wrap(2, p.muted, m.catalogRequiredNote())
+		}
 		if m.spotify == setupSpotifyFailed {
 			wrap(2, m.catalogRequiredSummary())
 			wrap(3, screen.action)
@@ -266,7 +273,7 @@ func (m *setupModel) guidedTask(screen setupScreen, width int) guidedTask {
 				t.variants(1, 3, p.text, m.catalogLinkVariants(screen.link, width, "")...)
 			}
 		}
-		if m.spotify != setupSpotifyClientID {
+		if m.spotify == setupSpotifyPending || m.spotify == setupSpotifyFailed {
 			secondary(m.text("e: edit Client ID", "e: cambiar Client ID"))
 		}
 	default:

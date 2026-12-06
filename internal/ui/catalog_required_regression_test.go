@@ -107,13 +107,6 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 						storedID = catalogRegressionStoredID
 					}
 					model := catalogGuidedModel(t, language, size, storedID, authorize).(*setupModel)
-					// Referencia del mismo paso sin Client ID guardado: con texto en
-					// el campo, la vista del estado guardado debe coincidir con ella,
-					// porque escribir oculta la única pista y reacomoda el cuerpo.
-					var reference *setupModel
-					if state == "saved" {
-						reference = catalogGuidedModel(t, language, size, "", authorize).(*setupModel)
-					}
 					if state != "client" && state != "saved" {
 						// Confirmar el Client ID guardado inicia la única
 						// autorización del paso: sin ejecutar el comando queda la
@@ -148,16 +141,8 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 							t.Fatalf("%v dejó el paso requerido del catálogo (fase %v)", key, model.phase)
 						}
 						after := ansi.Strip(model.View().Content)
-						if key.Text != "" && (state == "client" || state == "saved") {
+						if key.Text != "" && state == "client" {
 							typed += key.Text
-							if reference != nil {
-								twin, _ := reference.Update(key)
-								reference = twin.(*setupModel)
-								if after != ansi.Strip(reference.View().Content) {
-									t.Fatalf("el texto %q no dejó al estado guardado idéntico al campo vacío de referencia:\nestado guardado\n%s\nreferencia\n%s", typed, after, ansi.Strip(reference.View().Content))
-								}
-								continue
-							}
 							catalogFieldDelta(t, before, after, "", "Client ID: ["+typed+"_]")
 						} else if after != before {
 							t.Fatalf("%v cambió la vista:\nantes\n%s\ndespués\n%s", key, before, after)
@@ -190,7 +175,12 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 							t.Fatalf("el reintento dejó el paso requerido (fase %v)", model.phase)
 						}
 						expectSetupText(t, ansi.Strip(model.View().Content), catalogText(language, "Retry needed", "Reintento necesario"))
-					default: // "client" y "saved"
+					case state == "saved":
+						if cmd == nil || next.(*setupModel).spotify != setupSpotifyPending {
+							t.Fatal("Enter no inició la autorización con el ID guardado")
+						}
+						model = next.(*setupModel)
+					default: // "client"
 						if cmd != nil {
 							t.Fatal("el texto del campo sin valor válido no debe autorizar nada")
 						}
@@ -202,7 +192,7 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 					}
 					// `e` solo existe fuera del campo y vacía el Client ID sin
 					// borrar la pista del ID guardado.
-					if strings.HasPrefix(state, "pending") || state == "failed" {
+					if strings.HasPrefix(state, "pending") || state == "failed" || state == "saved" {
 						next, cmd := model.Update(setupRunes("e"))
 						if cmd != nil {
 							t.Fatal("`e` devolvió un comando")
