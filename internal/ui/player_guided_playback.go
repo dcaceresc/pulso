@@ -70,12 +70,18 @@ func (m *playerModel) guidedPlayback(styles playerStyles, width int) []string {
 	textWidth := max(0, w-textColumn)
 	title, artist, album := m.playerBoxText()
 	statusLine, reflow := m.guidedStripStatus(styles, textWidth)
-	identity := styles.accent.Render(playerEllipsis(title, textWidth))
-	if artist != "" {
-		room := textWidth - lipgloss.Width(identity) - 3
-		if room > 0 {
-			identity += styles.muted.Render(" · " + playerEllipsis(artist, room))
-		}
+	const identityGap = " · "
+	sharedWidth := textWidth - lipgloss.Width(identityGap)
+	titleWidth := textWidth
+	// Reserva primero parte de la fila para el artista, sin quitarle al título
+	// más de la mitad del espacio compartido si ambos nombres son largos.
+	if artist != "" && sharedWidth >= 2 {
+		titleWidth = sharedWidth - min(lipgloss.Width(artist), sharedWidth/2)
+	}
+	visibleTitle := playerEllipsis(title, titleWidth)
+	identity := styles.accent.Render(visibleTitle)
+	if room := sharedWidth - lipgloss.Width(visibleTitle); artist != "" && room > 0 {
+		identity += styles.muted.Render(identityGap + playerEllipsis(artist, room))
 	}
 	// El dispositivo y, si tampoco cabe, los modos bajan a la fila del álbum:
 	// la franja conserva el estado y la identidad antes que el resto.

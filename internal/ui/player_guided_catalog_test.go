@@ -160,6 +160,19 @@ func TestPlayerGuidedCatalogBoundaries(t *testing.T) {
 	}
 }
 
+// TestPlayerGuidedCatalogStripKeepsArtist comprueba que un título largo no
+// desplaza al artista de la fila de identidad en el ancho mínimo.
+func TestPlayerGuidedCatalogStripKeepsArtist(t *testing.T) {
+	m := guidedSplitModel(t, 60, 22, "en", true, "")
+	m.state.Track.Title = "Long title " + strings.Repeat("x", 37)
+	m.state.Track.Artist = "Ada"
+	rows := playerViewRows(t, m, 60, 22)
+	identity := rows[guidedCatalogStripTop(t, rows, "en")+1]
+	if !strings.Contains(identity, "Long title") || !strings.Contains(identity, "… · Ada") {
+		t.Fatalf("strip must keep the shortened title and the artist: %q", identity)
+	}
+}
+
 // TestPlayerGuidedCatalogNoticeKeepsStrip fija que un aviso real de sesión no
 // desplaza la franja ni sus controles en el piso 60×22.
 func TestPlayerGuidedCatalogNoticeKeepsStrip(t *testing.T) {
