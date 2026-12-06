@@ -93,6 +93,22 @@ func TestWorkspaceLibrarySortAndLoad(t *testing.T) {
 	}
 }
 
+func TestWorkspaceLegendKeepsVersionAtRightEdge(t *testing.T) {
+	for _, language := range []string{"en", "es"} {
+		m := guidedSplitModel(t, 60, 22, language, true, "")
+		for _, width := range []int{60, 80, 120} {
+			rows := playerViewRows(t, m, width, 22)
+			footer := rows[len(rows)-1]
+			if !strings.HasSuffix(footer, " v"+pulsoVersion) ||
+				!strings.Contains(footer, m.text("Open: <Enter>", "Abrir: <Enter>")) ||
+				!strings.Contains(footer, m.text("Quit: q", "Salir: q")) {
+				t.Errorf("%s at %d columns lost an essential action or the right-aligned version: %q", language, width, footer)
+			}
+			playerViewExactWidth(t, rows, width)
+		}
+	}
+}
+
 func TestDiscoverFailureUsesThemedToast(t *testing.T) {
 	m := guidedSplitModel(t, 100, 24, "es", true, "")
 	now := time.Now()
