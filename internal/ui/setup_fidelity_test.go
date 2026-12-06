@@ -15,9 +15,9 @@ func TestSetupGuidedArtboard(t *testing.T) {
 	catalogTestStore(t)
 	const link = "https://example.invalid/authorize?fixture=one%20two&state=a%2Bb"
 	for _, size := range []tea.WindowSizeMsg{{Width: 108, Height: 23}, {Width: 64, Height: 22}} {
-		for _, scene := range []string{"install", "failure", "key", "pairing", "diagnosis", "catalog", "pending"} {
+		for _, scene := range []string{"install", "failure", "key", "pairing", "diagnosis", "catalog", "catalog-saved", "pending"} {
 			t.Run(fmt.Sprintf("%dx%d/%s", size.Width, size.Height, scene), func(t *testing.T) {
-				state := map[string]SetupState{"key": SetupNeedsKey, "pairing": SetupAwaitPairing, "diagnosis": SetupAwaitPairing, "catalog": SetupReady, "pending": SetupReady}[scene]
+				state := map[string]SetupState{"key": SetupNeedsKey, "pairing": SetupAwaitPairing, "diagnosis": SetupAwaitPairing, "catalog": SetupReady, "catalog-saved": SetupReady, "pending": SetupReady}[scene]
 				service := SetupService{
 					Inspect:       func(context.Context) (SetupState, error) { return state, nil },
 					InstallTarget: func() (string, error) { return setupInstallTarget, nil },
@@ -31,8 +31,10 @@ func TestSetupGuidedArtboard(t *testing.T) {
 						fallback(link)
 						return nil, context.DeadlineExceeded
 					},
-					ClientID: "0123456789abcdef0123456789abcdef",
-					Player:   func(int, int) tea.Model { return setupTestPlayer{} },
+					Player: func(int, int) tea.Model { return setupTestPlayer{} },
+				}
+				if scene == "catalog-saved" || scene == "pending" {
+					service.ClientID = "0123456789abcdef0123456789abcdef"
 				}
 				if scene == "diagnosis" {
 					service.Diagnose = func(context.Context) (PairingDiagnosis, error) { return setupDiagnosisFixture(), nil }
@@ -112,6 +114,9 @@ func TestSetupGuidedArtboard(t *testing.T) {
 						}
 					}
 					action, binding = "Conectar catálogo", "Enter"
+				case "catalog-saved":
+					expectSetupText(t, clean, "PASO 4 DE 4 · REQUERIDO", "Client ID guardado: 0123…cdef", "e: Editar ID")
+					action, binding = "Continuar", "Enter"
 				case "pending":
 					expectSetupText(t, clean, "Aprobación en el navegador", "PASO 4 DE 4 · REQUERIDO", "e: cambiar Client ID")
 					expectSetupText(t, strings.Join(strings.Fields(clean), ""), link)
@@ -133,7 +138,7 @@ func TestSetupGuidedArtboard(t *testing.T) {
 						t.Fatalf("missing inverse body action %q with %q", action, binding)
 					}
 				}
-				if scene == "catalog" || scene == "pending" {
+				if scene == "catalog" || scene == "catalog-saved" || scene == "pending" {
 					// F4 ya no existe: ninguna tecla abandona el paso requerido.
 					before := model.View().Content
 					kept, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyF4})

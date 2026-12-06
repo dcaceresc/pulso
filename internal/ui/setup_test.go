@@ -1035,7 +1035,10 @@ func TestSetupSpotifyStoredClientIDSkipsInstructions(t *testing.T) {
 	if view := plainSetupView(model); strings.Contains(view, stored) {
 		t.Fatalf("the stored Client ID was shown as editable content:\n%s", view)
 	}
-	expectSetupText(t, plainSetupView(model), "Saved Client ID: 0123…cdef", "Client ID: [_]")
+	expectSetupText(t, plainSetupView(model), "Saved Client ID: 0123…cdef", "Continue", "e: Edit ID")
+	if view := plainSetupView(model); strings.Contains(view, "Client ID: [_]") || strings.Contains(view, spotify.RedirectHint()) {
+		t.Fatalf("the saved ID should show the choice before opening the editor:\n%s", view)
+	}
 	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("confirming the saved Client ID should start authorization")

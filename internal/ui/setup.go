@@ -33,6 +33,7 @@ type setupSpotifyState uint8
 
 const (
 	setupSpotifyClientID setupSpotifyState = iota
+	setupSpotifySavedID
 	setupSpotifyPending
 	setupSpotifyFailed
 )
@@ -467,8 +468,7 @@ func (m *setupModel) restoreSpotify() (tea.Model, tea.Cmd) {
 	}
 }
 
-// beginSpotify opens the Spotify step. A remembered Client ID only needs the
-// browser approval, so the instructions appear only when nothing is stored.
+// beginSpotify ofrece continuar con el ID guardado o abrir el campo de edición.
 func (m *setupModel) beginSpotify() (tea.Model, tea.Cmd) {
 	// Internal path unreachable in production: the app always injects an
 	// authorizer (internal/app/setup_service.go), so no key or phase can leave
@@ -477,11 +477,13 @@ func (m *setupModel) beginSpotify() (tea.Model, tea.Cmd) {
 	if m.service.Authorize == nil {
 		return m.openPlayer()
 	}
-	// The field never starts with a stored value: showing it as if typed was
-	// confusing and could authorize with a stale placeholder.
 	m.phase = setupSpotify
 	m.spotify = setupSpotifyClientID
 	m.clientID = nil
+	if id, valid := spotify.NormalizeClientID(m.service.ClientID); valid {
+		m.service.ClientID = id
+		m.spotify = setupSpotifySavedID
+	}
 	return m, nil
 }
 
@@ -822,10 +824,8 @@ func (m *setupModel) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			return nil
 		}
-		// Enter solo reintenta un intento que ya terminó: durante la espera
-		// abriría una segunda autorización y liberaría el puerto del intento
-		// en curso.
-		if msg.Keystroke() == "enter" && m.spotify == setupSpotifyFailed {
+		// Enter confirma el ID guardado o reintenta una autorización terminada.
+		if msg.Keystroke() == "enter" && (m.spotify == setupSpotifySavedID || m.spotify == setupSpotifyFailed) {
 			return m.startSpotify()
 		}
 	case setupPairing, setupPairingStopped:

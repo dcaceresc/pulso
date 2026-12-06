@@ -40,7 +40,7 @@ Running `pulso` with no arguments shows a brief full-screen startup. It checks, 
 2. If missing, it explains why it needs Soloist, that the build is Spotify's official one, and the user-folder path where it will install it. Nothing downloads until you ask: choose **Install Soloist** with `Enter` or `Y`. While the download runs, the task shows a pulse travelling along an indeterminate bar under the status line, with no label and no percentage: the installer reports only the final result, so the animation stops as soon as the download finishes, fails or is cancelled. If installation fails, the screen keeps the reason: `r` retries installation and `c` rechecks. `Enter` and `Y` do not repeat the download after a failure. The manual instructions and the official downloads link appear when they fit, never clipped.
 3. If Soloist is installed but stopped, it asks for the Soloist key to start it. When the key starts Soloist, it is stored automatically in the system store and reused on the next launches; if saving fails, the pairing screen says so and you will have to type it again next time.
 4. If a stored Spotify session is still valid, it goes straight to the player.
-5. If there is no stored session, it asks to connect the Spotify catalog to search, list playlists and add or remove tracks. It is a required step: without the catalog there is no search and no queue, and the wizard does not continue until it is connected. Enter on the empty field reuses the saved Client ID, exactly as before.
+5. If there is no stored session, it asks to connect the Spotify catalog to search, list playlists and add or remove tracks. It is a required step: without the catalog there is no search and no queue, and the wizard does not continue until it is connected. If a Client ID is already saved, step 4 offers **Continue** with `Enter` or **Edit ID** with `e`.
 
 During automatic checks, only large PULSO lettering and a pulse icon appear, centered and adapted to the terminal size. There is no menu, buttons or stage progress: as soon as everything is ready, the player opens automatically, without an added delay. The wizard only shows stages when it needs your intervention (install Soloist, type the key, pair or authorize Spotify).
 
@@ -48,7 +48,7 @@ In the guided views, the top bar places **Pulso** on the left and **setup** on t
 
 The primary action is highlighted inside the task, with its key on the right; alternatives sit below it. The footer is one left-aligned list with the action first and the key second —`Quit: Esc | Language (English): F2 | Theme (Standard): F3`—; when the width does not reach, the theme is dropped whole and then the language, never clipped. The key is masked in its field, with any invalid-key warning directly above it. Very small terminals keep the compact view: fields, warnings and useful keys come first, and guidance appears if it fits.
 
-On a minimum-size terminal the required-step marker, the Client ID field and `Esc` are kept before the saved Client ID details.
+On a minimum-size terminal, the required-step marker, available actions and `Esc` take priority.
 
 ## Pairing Soloist
 

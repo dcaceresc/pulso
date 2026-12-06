@@ -136,6 +136,43 @@ func TestSetupCatalogDoesNotInterceptFieldCharacters(t *testing.T) {
 	}
 }
 
+func TestSetupCatalogEditsSavedClientIDBeforeAuthorization(t *testing.T) {
+	catalogTestStore(t)
+	const stored = "0123456789abcdef0123456789abcdef"
+	const replacement = "fedcba9876543210fedcba9876543210"
+	var authorizedID string
+	model := NewSetupModelWithPreferences(t.Context(), SetupService{
+		Inspect:  func(context.Context) (SetupState, error) { return SetupReady, nil },
+		ClientID: stored,
+		Authorize: func(_ context.Context, id string, _ func(string)) (CatalogAPI, error) {
+			authorizedID = id
+			return &catalogViewFake{}, nil
+		},
+	}, preferences{Language: "es"}, nil)
+	model, _ = runSetupCmd(t, model, model.Init())
+	model, _ = model.Update(tea.WindowSizeMsg{Width: 60, Height: 22})
+	view := plainSetupView(model)
+	expectSetupText(t, view, "Continuar", "e: Editar ID")
+	if strings.Index(view, "e: Editar ID") < strings.Index(view, "Continuar") {
+		t.Fatalf("edit should be offered below continue:\n%s", view)
+	}
+
+	model, cmd := model.Update(setupRunes("e"))
+	if cmd != nil || model.(*setupModel).service.ClientID != stored {
+		t.Fatal("opening the editor started authorization or changed the saved ID")
+	}
+	expectSetupText(t, plainSetupView(model), "Client ID: [_]")
+	model, _ = model.Update(tea.PasteMsg{Content: replacement})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("confirming the replacement did not request authorization")
+	}
+	_, _ = runSetupCmd(t, model, cmd)
+	if authorizedID != replacement {
+		t.Fatal("authorization did not use the replacement ID")
+	}
+}
+
 // Enter mientras el intento sigue pendiente no abre una segunda autorización ni
 // libera el puerto; el reintento con Enter vuelve a existir tras el fallo (S3).
 func TestSetupCatalogEnterPendingStartsNoSecondAuthorization(t *testing.T) {
@@ -326,8 +363,14 @@ func TestSetupCatalogLayoutFitsTerminalSizes(t *testing.T) {
 					t.Fatalf("%dx%d offers a skip with %q:\n%s", tc.width, tc.height, banned, view)
 				}
 			}
-			if tc.state == "client" || tc.state == "saved" {
+			if tc.state == "client" {
 				expectSetupText(t, setupFlat(view), "Client ID:")
+			}
+			if tc.state == "saved" {
+				choice := map[string][]string{"en": {"Continue", "e: Edit ID"}, "es": {"Continuar", "e: Editar ID"}}[tc.language]
+				expectSetupText(t, setupFlat(view), choice...)
+			}
+			if tc.state == "client" || tc.state == "saved" {
 				required := map[string]string{"en": "STEP 4 OF 4 · REQUIRED", "es": "PASO 4 DE 4 · REQUERIDO"}[tc.language]
 				expectSetupText(t, setupFlat(view), required)
 			}
@@ -471,13 +514,13 @@ func TestSetupCatalogLongApprovalLink(t *testing.T) {
 	}
 }
 
-// En un terminal mínimo la marca de requerido, el campo y las salidas mandan
-// sobre los detalles del Client ID guardado (S2, S5).
+// En un terminal mínimo las acciones y la marca de requerido mandan sobre
+// los detalles del Client ID guardado (S2, S5).
 func TestSetupCatalogCompactKeepsRequiredTagBeforeSavedID(t *testing.T) {
 	catalogTestStore(t)
-	cases := []struct{ language, tag, exit string }{
-		{"en", "STEP 4 OF 4 · REQUIRED", "Quit: Esc"},
-		{"es", "PASO 4 DE 4 · REQUERIDO", "Salir: Esc"},
+	cases := []struct{ language, tag, exit, proceed, edit string }{
+		{"en", "STEP 4 OF 4 · REQUIRED", "Quit: Esc", "Enter: Continue", "e: Edit ID"},
+		{"es", "PASO 4 DE 4 · REQUERIDO", "Salir: Esc", "Enter: Continuar", "e: Editar ID"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.language, func(t *testing.T) {
@@ -493,7 +536,7 @@ func TestSetupCatalogCompactKeepsRequiredTagBeforeSavedID(t *testing.T) {
 			t.Logf("%s 24x8:\n%s", tc.language, view)
 			expectSetupBounds(t, view, 24, 8)
 			flat := setupFlat(view)
-			expectSetupText(t, flat, tc.tag, tc.exit, "Client ID:")
+			expectSetupText(t, flat, tc.tag, tc.exit, tc.proceed, tc.edit)
 			for _, banned := range []string{"Saved Client ID", "Client ID guardado", "F4", "Opcional", "Optional"} {
 				if strings.Contains(flat, banned) {
 					t.Fatalf("saved-ID details or a skip displaced the required tag:\n%s", view)

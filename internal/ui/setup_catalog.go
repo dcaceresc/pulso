@@ -64,6 +64,8 @@ func (m *setupModel) catalogScreen() setupScreen {
 			screen.reason = m.text("A Spotify Client ID has 32 hex characters (0-9, a-f); the Soloist key is different.",
 				"El Client ID de Spotify tiene 32 caracteres hexadecimales (0-9, a-f); la clave de Soloist es distinta.")
 		}
+	case setupSpotifySavedID:
+		screen.status = m.text("Ready to continue", "Listo para continuar")
 	case setupSpotifyFailed:
 		screen.action = m.text("Spotify authorization did not finish. Try again.",
 			"La autorización de Spotify no se completó. Inténtalo de nuevo.")
@@ -91,11 +93,18 @@ func (m *setupModel) catalogHints() (core, compact []string) {
 	switch m.spotify {
 	case setupSpotifyClientID:
 		return []string{m.text("Enter: connect", "Enter: conectar"), exit}, []string{exit}
+	case setupSpotifySavedID:
+		actions := []string{m.text("Enter: Continue", "Enter: Continuar"), m.catalogEditIDHint(), exit}
+		return actions, actions
 	case setupSpotifyFailed:
 		return []string{m.text("Enter: retry", "Enter: reintentar"), edit, exit}, []string{exit}
 	default:
 		return []string{edit, exit}, []string{exit}
 	}
+}
+
+func (m *setupModel) catalogEditIDHint() string {
+	return m.text("e: Edit ID", "e: Editar ID")
 }
 
 // catalogFieldRows dibuja el campo del Client ID, que siempre empieza vacío.
@@ -198,6 +207,13 @@ func (m *setupModel) catalogBlocks(screen setupScreen, width int, indent string)
 		add(wrap(m.catalogRequiredNote()), 3)
 		add(m.catalogSavedIDRows(width, indent), 5)
 		add(m.catalogFieldRows(width, indent), 1)
+	case setupSpotifySavedID:
+		add(m.assistantStatusRows(screen.status, width, indent), 4)
+		add(wrap(m.catalogTag()), 1)
+		add(m.catalogSavedIDRows(width, indent), 4)
+		add(wrap(screen.reason), 2)
+		add(wrap(m.catalogRequiredSummary()), 5)
+		add(wrap(m.catalogRequiredNote()), 3)
 	case setupSpotifyFailed:
 		add(m.assistantStatusRows(screen.status, width, indent), 1)
 		add(wrap(screen.reason), 2)
