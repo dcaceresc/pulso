@@ -246,7 +246,7 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 			m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			_, _, uris := source.requests()
-			if len(uris) != 2 || uris[1] != "spotify:playlist:jazz" {
+			if len(uris) != 4 || uris[0] != "spotify:playlist:rock" || uris[1] != uris[0] || uris[2] != "spotify:playlist:jazz" || uris[3] != uris[2] {
 				t.Fatalf("%dx%d opened %v, want the selected Jazz playlist", size[0], size[1], uris)
 			}
 			if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Jazz") || !strings.Contains(view, "reproductor | Pistas") {

@@ -63,8 +63,11 @@ func (c *Catalog) PlaylistPage(ctx context.Context, offset int) ([]Playlist, int
 		Tracks struct {
 			Total int `json:"total"`
 		} `json:"tracks"`
+		Items *struct {
+			Total int `json:"total"`
+		} `json:"items"`
 	}]
-	if err := c.get(ctx, "/v1/me/playlists", url.Values{}, offset, &page, false); err != nil {
+	if err := c.getPage(ctx, "/v1/me/playlists", url.Values{}, offset, PlaylistPageSize, &page, false); err != nil {
 		return nil, 0, false, err
 	}
 	playlists := make([]Playlist, 0, len(page.Items))
@@ -72,12 +75,16 @@ func (c *Catalog) PlaylistPage(ctx context.Context, offset int) ([]Playlist, int
 		if playlist == nil || spotifyURIID(playlist.URI, "playlist") == "" {
 			continue
 		}
+		total := playlist.Tracks.Total
+		if playlist.Items != nil {
+			total = playlist.Items.Total
+		}
 		playlists = append(playlists, Playlist{
 			Name: playlist.Name, Owner: playlist.Owner.DisplayName,
-			URI: playlist.URI, Total: playlist.Tracks.Total,
+			URI: playlist.URI, Total: total,
 		})
 	}
-	return playlists, page.Total, page.more(offset), nil
+	return playlists, page.Total, page.hasMore(offset, PlaylistPageSize), nil
 }
 
 // TrackPage reads one page of a playlist's items. A restricted playlist keeps
@@ -99,7 +106,7 @@ func (c *Catalog) PlaylistItems(ctx context.Context, uri string, offset int) (Pl
 	var page librarySpotifyPage[struct {
 		Item *librarySpotifyTrack `json:"item"`
 	}]
-	if err := c.get(ctx, "/v1/playlists/"+id+"/items", url.Values{}, offset, &page, true); err != nil {
+	if err := c.getPage(ctx, "/v1/playlists/"+id+"/items", url.Values{}, offset, PlaylistPageSize, &page, true); err != nil {
 		return PlaylistItemsPage{}, err
 	}
 	tracks := make([]Track, 0, len(page.Items))
@@ -108,7 +115,7 @@ func (c *Catalog) PlaylistItems(ctx context.Context, uri string, offset int) (Pl
 			tracks = appendLibraryTrack(tracks, entry.Item)
 		}
 	}
-	return PlaylistItemsPage{Tracks: tracks, Total: page.Total, More: page.more(offset), Snapshot: c.playlistSnapshot(ctx, id)}, nil
+	return PlaylistItemsPage{Tracks: tracks, Total: page.Total, More: page.hasMore(offset, PlaylistPageSize), Snapshot: c.playlistSnapshot(ctx, id)}, nil
 }
 
 // playlistSnapshot lee el snapshot de la lista en su propio objeto con una

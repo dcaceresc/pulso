@@ -19,7 +19,8 @@ import (
 const (
 	spotifyAPIURL = "https://api.spotify.com"
 	// Consumers advance offsets by this page size, not by the number of playable items.
-	CatalogPageSize = 10
+	CatalogPageSize  = 10
+	PlaylistPageSize = 50
 	// RecommendationLimit es cuántas pistas pide de una vez la tecla de
 	// descubrir: el máximo documentado para una sola semilla de pista.
 	RecommendationLimit = 20
@@ -78,7 +79,11 @@ type spotifyPage[T any] struct {
 
 // next is only a pagination signal. Requests always use a locally supplied offset.
 func (p spotifyPage[T]) more(offset int) bool {
-	return len(p.Items) > 0 && p.Next != "" && offset <= math.MaxInt-2*CatalogPageSize
+	return p.hasMore(offset, CatalogPageSize)
+}
+
+func (p spotifyPage[T]) hasMore(offset, pageSize int) bool {
+	return len(p.Items) > 0 && p.Next != "" && offset <= math.MaxInt-2*pageSize
 }
 
 // Image es una carátula de álbum con el tamaño que Spotify publica, en píxeles.
@@ -483,10 +488,14 @@ func appendSpotifyTrack(items []Item, track *spotifyTrack) []Item {
 }
 
 func (c *Catalog) get(ctx context.Context, path string, params url.Values, offset int, dst any, playlistContents bool) error {
-	if offset < 0 || offset > math.MaxInt-CatalogPageSize {
+	return c.getPage(ctx, path, params, offset, CatalogPageSize, dst, playlistContents)
+}
+
+func (c *Catalog) getPage(ctx context.Context, path string, params url.Values, offset, pageSize int, dst any, playlistContents bool) error {
+	if offset < 0 || offset > math.MaxInt-pageSize {
 		return errSpotifyOffset
 	}
-	params.Set("limit", strconv.Itoa(CatalogPageSize))
+	params.Set("limit", strconv.Itoa(pageSize))
 	params.Set("offset", strconv.Itoa(offset))
 	return c.request(ctx, path+"?"+params.Encode(), dst, playlistContents)
 }
