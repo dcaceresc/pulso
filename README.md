@@ -25,7 +25,7 @@ Windows x86-64 y Linux x86-64 son las plataformas previstas. macOS compila, pero
 
 ## Instalación y uso
 
-Requiere **Go 1.22 o posterior** para compilar y una cuenta de **Spotify Premium**.
+Requiere **Go 1.26.0 o posterior** para compilar y una cuenta de **Spotify Premium**.
 
 ```sh
 go install ./cmd/pulso

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -118,7 +118,7 @@ func TestPlayerGuidedFocusKeepsSelectedPlaylistVisible(t *testing.T) {
 				}
 			}
 
-			view := ansi.Strip(m.View())
+			view := ansi.Strip(m.View().Content)
 			if !strings.Contains(view, "Probe List 16") {
 				t.Fatalf("selected playlist 16 is not rendered at %dx%d %s:\n%s",
 					probe.width, probe.height, probe.language, view)
@@ -128,7 +128,7 @@ func TestPlayerGuidedFocusKeepsSelectedPlaylistVisible(t *testing.T) {
 					probe.hint, probe.width, probe.height, probe.language, view)
 			}
 
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			_, _, uris := source.requests()
 			if len(uris) != 1 || uris[0] != "spotify:playlist:probe-16" {

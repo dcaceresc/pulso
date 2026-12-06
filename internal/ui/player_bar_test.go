@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 // barModel arma el modelo mínimo que dibuja la barra de estado: idioma, tema,
@@ -16,9 +15,6 @@ import (
 func barModel(t *testing.T, language, theme string, volumeShownAt time.Time) *playerModel {
 	t.Helper()
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	return &playerModel{
 		preferences: preferences{Language: language, Theme: theme},
 		clock:       func() time.Time { return at },
@@ -200,7 +196,7 @@ func TestPlayerPreferencesNoticeReachesTheView(t *testing.T) {
 	m.clock = func() time.Time { return at }
 	m.save = func(preferences) error { return nil }
 	m.changePreferences(true)
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "Preferences saved.") && !strings.Contains(view, "Preferencias guardadas.") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Preferences saved.") && !strings.Contains(view, "Preferencias guardadas.") {
 		t.Fatalf("la vista no muestra el aviso de preferencias guardadas:\n%s", view)
 	}
 }

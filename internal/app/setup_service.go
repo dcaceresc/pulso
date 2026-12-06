@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dcaceresc/pulso/internal/config"
 	"github.com/dcaceresc/pulso/internal/firewall"
@@ -93,7 +93,7 @@ func runSetup(stdout io.Writer) error {
 				}, firstNonEmpty(os.Getenv("PULSO_SPOTIFY_CLIENT_ID"), spotify.LoadClientID()))
 		},
 	}, config.Load(), config.Save)
-	_, err := tea.NewProgram(model, tea.WithOutput(stdout), tea.WithAltScreen()).Run()
+	_, err := tea.NewProgram(model, tea.WithOutput(ui.CoverOutput(stdout))).Run()
 	if err == nil {
 		soloist.Pause(context.Background(), local.dataDir)
 	}

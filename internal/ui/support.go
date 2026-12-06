@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
@@ -61,37 +61,30 @@ func catalogBrowserURL(raw string) string {
 	return raw
 }
 
-// catalogEdit applies one key to the bounded text buffer of a search field:
-// printables and one space, Backspace, and Ctrl+U to clear. Paste never edits
-// and control characters never enter the buffer.
-func catalogEdit(input string, key tea.KeyMsg) string {
+// catalogEdit conserva el límite de la búsqueda y filtra los caracteres de control.
+func catalogEdit(input string, key tea.KeyPressMsg) string {
 	runes := []rune(input)
-	switch key.Type {
-	case tea.KeyBackspace:
-		if !key.Paste && len(runes) > 0 {
+	text := key.Text
+	switch key.Keystroke() {
+	case "backspace":
+		if len(runes) > 0 {
 			return string(runes[:len(runes)-1])
 		}
-	case tea.KeyCtrlU:
-		if !key.Paste {
-			return ""
-		}
-	case tea.KeySpace:
-		if len(runes) < 512 {
-			return input + " "
-		}
-	case tea.KeyRunes:
-		for _, r := range key.Runes {
-			if len(runes) >= 512 {
-				break
-			}
-			if unicode.IsSpace(r) {
-				r = ' '
-			}
-			if !unicode.IsControl(r) && (!unicode.Is(unicode.Cf, r) || r == '\u200d') {
-				runes = append(runes, r)
-			}
-		}
-		return string(runes)
+	case "ctrl+u":
+		return ""
+	case "space":
+		text = " "
 	}
-	return input
+	for _, r := range text {
+		if len(runes) >= 512 {
+			break
+		}
+		if unicode.IsSpace(r) {
+			r = ' '
+		}
+		if !unicode.IsControl(r) && (!unicode.Is(unicode.Cf, r) || r == '\u200d') {
+			runes = append(runes, r)
+		}
+	}
+	return string(runes)
 }

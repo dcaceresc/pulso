@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -117,14 +117,14 @@ func TestPlayerUnknownModesRenderNeutral(t *testing.T) {
 	states <- playerState{Connected: true, SessionID: 1, Track: playerTrack{Title: "Song", DurationMS: 1000}}
 	m := NewPlayerModel(ctx, states, nil, 120, 21)
 	m, _ = m.Update(playerViewRun(t, m.Init()))
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if strings.Contains(view, "⇄ off") || strings.Contains(view, "↻ off") {
 		t.Fatalf("unknown modes were rendered as off:\n%s", view)
 	}
 	m.(*playerModel).pending = true
 	m, _ = m.Update(playerViewState{state: playerState{Connected: true, SessionID: 1, OptionsKnown: true,
 		Track: playerTrack{Title: "Song", DurationMS: 1000}}, ok: true})
-	view = ansi.Strip(m.View())
+	view = ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "⇄ off") || !strings.Contains(view, "↻ off") {
 		t.Fatalf("confirmed off modes were not rendered:\n%s", view)
 	}
@@ -140,15 +140,15 @@ func TestPlayerShowsConfirmedPlaylistContext(t *testing.T) {
 	// La columna de la cola del reparto guiado conserva el contexto confirmado
 	// en las dos lenguas.
 	for _, want := range []string{"Focus Mix", "Focus Mix"} {
-		if view := ansi.Strip(m.View()); !strings.Contains(view, want) {
+		if view := ansi.Strip(m.View().Content); !strings.Contains(view, want) {
 			t.Fatalf("missing %q in:\n%s", want, view)
 		}
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyF2})
+		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
 	}
 
 	state.PlaylistContext = ""
 	m, _ = m.Update(playerViewState{state: state, ok: true})
-	if strings.Contains(ansi.Strip(m.View()), "Focus Mix") {
+	if strings.Contains(ansi.Strip(m.View().Content), "Focus Mix") {
 		t.Fatal("the previous context is still visible")
 	}
 }

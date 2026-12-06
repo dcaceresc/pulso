@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dcaceresc/pulso/internal/firewall"
 	"github.com/dcaceresc/pulso/internal/netcheck"
@@ -107,16 +107,16 @@ func probePump(t *testing.T, model tea.Model, cmd tea.Cmd) tea.Model {
 	return probePump(t, next, cmd)
 }
 
-func probeRunes(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+func probeRunes(s string) tea.KeyPressMsg {
+	return textKey(s)
 }
 
 func probeReady(t *testing.T, service SetupService) tea.Model {
 	t.Helper()
 	model := NewSetupModel(context.Background(), service)
 	model = probePump(t, model, model.Init())
-	if !strings.Contains(model.View(), "Waiting for pairing") {
-		t.Fatalf("probe did not reach the pairing step:\n%s", model.View())
+	if !strings.Contains(model.View().Content, "Waiting for pairing") {
+		t.Fatalf("probe did not reach the pairing step:\n%s", model.View().Content)
 	}
 	return model
 }
@@ -131,7 +131,7 @@ func TestApplyGatePairingKeyDoesNothingWithoutDetail(t *testing.T) {
 			t.Fatalf("press %d of a at the pairing step reached the executor: calls=%v cmd=%v", i+1, recorder.snapshot(), cmd)
 		}
 	}
-	if strings.Contains(model.View(), "a: apply rules") {
+	if strings.Contains(model.View().Content, "a: apply rules") {
 		t.Fatal("the pairing step offers an apply key")
 	}
 }
@@ -146,8 +146,8 @@ func TestApplyGateApplyGate(t *testing.T) {
 	if cmd != nil || recorder.count() != 0 {
 		t.Fatalf("first a executed: %d calls, cmd=%v", recorder.count(), cmd)
 	}
-	if !strings.Contains(model.View(), "confirm") {
-		t.Fatalf("first a did not ask for confirmation:\n%s", model.View())
+	if !strings.Contains(model.View().Content, "confirm") {
+		t.Fatalf("first a did not ask for confirmation:\n%s", model.View().Content)
 	}
 
 	// Any other key cancels the arming.
@@ -155,17 +155,17 @@ func TestApplyGateApplyGate(t *testing.T) {
 	if cmd != nil || recorder.count() != 0 {
 		t.Fatalf("cancel executed: %d calls", recorder.count())
 	}
-	if strings.Contains(model.View(), "confirm") {
+	if strings.Contains(model.View().Content, "confirm") {
 		t.Fatal("cancel kept the confirmation prompt")
 	}
 
 	// Enter cancels too: it leaves the detail and only re-diagnoses.
 	model, _ = model.Update(probeRunes("a"))
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if recorder.count() != 0 {
 		t.Fatalf("Enter after arming executed: %d calls", recorder.count())
 	}
-	if strings.Contains(model.View(), "a: confirm") {
+	if strings.Contains(model.View().Content, "a: confirm") {
 		t.Fatal("Enter kept the confirmation prompt")
 	}
 	model, cmd = model.Update(probeRunes("a"))
@@ -175,9 +175,9 @@ func TestApplyGateApplyGate(t *testing.T) {
 	model, _ = model.Update(probeRunes("d"))
 
 	// Multirune and pasted keys never arm.
-	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("aa")})
-	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a"), Paste: true})
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a"), Paste: true})
+	model, _ = model.Update(textKey("aa"))
+	model, _ = model.Update(tea.PasteMsg{Content: "a"})
+	model, cmd = model.Update(tea.PasteMsg{Content: "a"})
 	if cmd != nil || recorder.count() != 0 {
 		t.Fatalf("multirune or pasted a executed: %d calls", recorder.count())
 	}
@@ -213,7 +213,7 @@ func TestApplyGateApplyingRejectsKeys(t *testing.T) {
 		t.Fatalf("calls=%d cmd=%v", recorder.count(), cmd)
 	}
 	// The first command occupies the terminal; do not resolve it yet.
-	for _, key := range []tea.KeyMsg{probeRunes("a"), probeRunes("A"), probeRunes("a"), tea.KeyMsg{Type: tea.KeyEnter}, probeRunes("d")} {
+	for _, key := range []tea.KeyPressMsg{probeRunes("a"), probeRunes("A"), probeRunes("a"), tea.KeyPressMsg{Code: tea.KeyEnter}, probeRunes("d")} {
 		var next tea.Cmd
 		model, next = model.Update(key)
 		if next != nil {
@@ -223,11 +223,11 @@ func TestApplyGateApplyingRejectsKeys(t *testing.T) {
 	if recorder.count() != 1 {
 		t.Fatalf("keys queued more commands while applying: %d calls", recorder.count())
 	}
-	if !strings.Contains(model.View(), "Applying firewall rules") {
-		t.Fatalf("applying state left the screen:\n%s", model.View())
+	if !strings.Contains(model.View().Content, "Applying firewall rules") {
+		t.Fatalf("applying state left the screen:\n%s", model.View().Content)
 	}
 	// Esc still quits while applying and executes nothing more.
-	model, quit := model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	model, quit := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	msg := quit()
 	if _, ok := msg.(tea.QuitMsg); !ok {
 		t.Fatalf("Esc while applying returned %T, want tea.QuitMsg", msg)
@@ -255,7 +255,7 @@ func TestApplyGateNoDiagnosisBindsNoKey(t *testing.T) {
 		},
 	}
 	model := probeReady(t, service)
-	view := model.View()
+	view := model.View().Content
 	for _, banned := range []string{"d: diagnostics", "a: apply", "Net ", "LAN blocked"} {
 		if strings.Contains(view, banned) {
 			t.Fatalf("view without Diagnose shows %q:\n%s", banned, view)
@@ -268,10 +268,10 @@ func TestApplyGateNoDiagnosisBindsNoKey(t *testing.T) {
 			t.Fatalf("key %q acted without Diagnose", key)
 		}
 	}
-	if strings.Contains(model.View(), "Pairing diagnosis") {
+	if strings.Contains(model.View().Content, "Pairing diagnosis") {
 		t.Fatal("detail opened without Diagnose")
 	}
-	_, quit := model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, quit := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if _, ok := quit().(tea.QuitMsg); !ok {
 		t.Fatal("Esc no longer quits without Diagnose")
 	}
@@ -282,9 +282,9 @@ func TestApplyGateArmingAndFunctionKeys(t *testing.T) {
 	model := probeReady(t, probeService(func(context.Context) (PairingDiagnosis, error) { return probePlan(), nil }, &recorder))
 	model, _ = model.Update(probeRunes("d"))
 	model, _ = model.Update(probeRunes("a"))
-	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF3})
-	t.Logf("after F3 armed=%v", strings.Contains(model.View(), "confirm"))
-	if !strings.Contains(model.View(), "confirm") {
+	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF3})
+	t.Logf("after F3 armed=%v", strings.Contains(model.View().Content, "confirm"))
+	if !strings.Contains(model.View().Content, "confirm") {
 		t.Log("F3 cleared the confirmation prompt")
 	} else {
 		t.Log("F3 kept the confirmation prompt armed")
@@ -304,23 +304,23 @@ func TestApplyGateFunctionKeysCancelConfirmation(t *testing.T) {
 	model := probeReady(t, probeService(func(context.Context) (PairingDiagnosis, error) { return probePlan(), nil }, &recorder))
 	model, _ = model.Update(probeRunes("d"))
 	model, _ = model.Update(probeRunes("a"))
-	if !strings.Contains(model.View(), "a: confirm") {
-		t.Fatalf("first a must ask for confirmation:\n%s", model.View())
+	if !strings.Contains(model.View().Content, "a: confirm") {
+		t.Fatalf("first a must ask for confirmation:\n%s", model.View().Content)
 	}
-	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF2})
-	if strings.Contains(model.View(), "a: confirm") {
-		t.Fatalf("F2 must cancel the confirmation:\n%s", model.View())
+	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	if strings.Contains(model.View().Content, "a: confirm") {
+		t.Fatalf("F2 must cancel the confirmation:\n%s", model.View().Content)
 	}
 	model, _ = model.Update(probeRunes("a"))
 	if recorder.count() != 0 {
 		t.Fatalf("a after F2 executed %d commands; want a confirmation only", recorder.count())
 	}
-	if !strings.Contains(model.View(), "a: confirm") {
-		t.Fatalf("a after F2 must ask for confirmation again:\n%s", model.View())
+	if !strings.Contains(model.View().Content, "a: confirm") {
+		t.Fatalf("a after F2 must ask for confirmation again:\n%s", model.View().Content)
 	}
-	model, _ = model.Update(tea.KeyMsg{Type: tea.KeyF3})
-	if strings.Contains(model.View(), "a: confirm") {
-		t.Fatalf("F3 must cancel the confirmation:\n%s", model.View())
+	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF3})
+	if strings.Contains(model.View().Content, "a: confirm") {
+		t.Fatalf("F3 must cancel the confirmation:\n%s", model.View().Content)
 	}
 	model, _ = model.Update(probeRunes("a"))
 	if recorder.count() != 0 {

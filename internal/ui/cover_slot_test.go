@@ -12,10 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
@@ -70,9 +69,6 @@ type coverSlotCase struct {
 // cada fila del ancho exacto de la ventana y una única descarga para todas las
 // vistas. La banda compacta del respaldo clásico usa la misma ranura.
 func TestCoverSlotMetrics(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 
 	fetch := coverSlotSolid(t)
 	m := coverSlotPlayer(t, coverFixtureURL, fetch)
@@ -110,7 +106,7 @@ func TestCoverSlotMetrics(t *testing.T) {
 				t.Fatalf("%dx%d leaves a gap in the slot from row %d: %v", tt.width, tt.height, slot[0], slot)
 			}
 		}
-		raw := m.View()
+		raw := m.View().Content
 		for _, colour := range []string{"38;2;", "48;2;"} {
 			if !strings.Contains(raw, colour) {
 				t.Fatalf("%dx%d lost the 24-bit colour %q", tt.width, tt.height, colour)
@@ -142,7 +138,7 @@ func TestCoverProgressBelowActualArtwork(t *testing.T) {
 				if mode == "initials" {
 					m.covers.urls = map[string]string{}
 				}
-				view := m.View()
+				view := m.View().Content
 				rows := strings.Split(ansi.Strip(view), "\n")
 				top, progress, first, last := -1, -1, -1, -1
 				for i, row := range rows {
@@ -165,7 +161,7 @@ func TestCoverProgressBelowActualArtwork(t *testing.T) {
 				}
 				if mode == "sixel" {
 					var row, col int
-					if _, err := fmt.Sscanf(coverSixelLastLine(view), "\x1b[%d;%dH", &row, &col); err != nil {
+					if _, err := fmt.Sscanf(coverSixelLastLine(view), coverFramePrefix+"%d;%d;", &row, &col); err != nil {
 						t.Fatal(err)
 					}
 					first = row - 1
@@ -207,7 +203,7 @@ func TestCoverFailedDownloadMatchesNoCoverView(t *testing.T) {
 		return nil, errors.New("fixture download failed")
 	}})
 	plain := coverSlotPlayer(t, "", &coverFetchFake{})
-	if got, want := ansi.Strip(failing.View()), ansi.Strip(plain.View()); got != want {
+	if got, want := ansi.Strip(failing.View().Content), ansi.Strip(plain.View().Content); got != want {
 		t.Fatalf("a failed download changed the view:\n%s\n--- sin carátula ---\n%s", got, want)
 	}
 	if notice := failing.playerNoticeText(); notice != "" {

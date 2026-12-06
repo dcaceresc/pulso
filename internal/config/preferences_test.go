@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"image/color"
 )
 
 func TestPreferencesRoundTrip(t *testing.T) {
@@ -168,11 +168,11 @@ func TestPreferencesText(t *testing.T) {
 }
 
 func TestPreferencesPalette(t *testing.T) {
-	standard := (Preferences{Theme: "standard"}).Palette()
-	dark := (Preferences{Theme: "dark"}).Palette()
-	light := (Preferences{Theme: "light"}).Palette()
+	standard := (Preferences{Theme: "standard"}).Palette(true)
+	dark := (Preferences{Theme: "dark"}).Palette(true)
+	light := (Preferences{Theme: "light"}).Palette(true)
 	for _, p := range []Palette{standard, dark, light} {
-		for _, c := range []lipgloss.TerminalColor{p.Accent, p.AccentText, p.Muted, p.Error} {
+		for _, c := range []color.Color{p.Accent, p.AccentText, p.Muted, p.Error} {
 			if c == nil {
 				t.Fatal("palette has an unset color")
 			}
@@ -185,7 +185,7 @@ func TestPreferencesPalette(t *testing.T) {
 		t.Fatal("palettes must be distinct")
 	}
 	for _, theme := range []string{"", "#ff0000", "\x1b[31m", "DARK"} {
-		if got := (Preferences{Theme: theme}).Palette(); got != standard {
+		if got := (Preferences{Theme: theme}).Palette(true); got != standard {
 			t.Errorf("theme %q did not fall back to standard", theme)
 		}
 	}

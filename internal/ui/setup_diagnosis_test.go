@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dcaceresc/pulso/internal/firewall"
 	"github.com/dcaceresc/pulso/internal/netcheck"
@@ -100,7 +100,7 @@ func TestSetupPairingShowsCompactDiagnosis(t *testing.T) {
 			diagnoses++
 			return setupDiagnosisFixture(), nil
 		}, nil))
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "Waiting for pairing",
 		"Net 192.168.1.120 · 2 virtual interfaces · LAN blocked",
@@ -121,7 +121,7 @@ func TestSetupPairingDetailListsFindingsAndCommands(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("opening the detail must not run a command")
 	}
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "a: apply rules", "Quit: Esc",
 		"Virtual interface: docker0 172.18.0.1",
@@ -151,9 +151,9 @@ func TestSetupPairingWindowsPolicy(t *testing.T) {
 				}, func([]string) tea.Cmd { t.Fatal("Windows policy must not offer to apply a rule"); return nil })
 			service.Authorize = func(context.Context, string, func(string)) (CatalogAPI, error) { return nil, nil }
 			model := pairingDiagnosisModel(t, t.Context(), service)
-			expectSetupText(t, model.View(), tc.indicator, "d: diagnostics")
+			expectSetupText(t, plainSetupView(model), tc.indicator, "d: diagnostics")
 			model, _ = model.Update(setupRunes("d"))
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupText(t, view, tc.status, tc.discovery, "TCP: not verified (Connect port unknown).")
 			for _, unwanted := range []string{"netsh", "a: apply rules", "The LAN cannot reach this device."} {
 				if strings.Contains(view, unwanted) {
@@ -189,15 +189,15 @@ func TestSetupPairingApplyNeedsSecondConfirmation(t *testing.T) {
 	if cmd != nil || len(applied) != 0 {
 		t.Fatalf("first a ran %d commands", len(applied))
 	}
-	expectSetupText(t, model.View(), "a: confirm · any other key cancels")
+	expectSetupText(t, plainSetupView(model), "a: confirm · any other key cancels")
 
 	// Cualquier otra tecla cancela sin ejecutar nada.
 	model, cmd = model.Update(setupRunes("x"))
 	if cmd != nil || len(applied) != 0 {
 		t.Fatalf("cancel ran %d commands", len(applied))
 	}
-	expectSetupText(t, model.View(), "a: apply rules")
-	if strings.Contains(model.View(), "a: confirm") {
+	expectSetupText(t, plainSetupView(model), "a: apply rules")
+	if strings.Contains(plainSetupView(model), "a: confirm") {
 		t.Fatal("the cancellation kept asking for confirmation")
 	}
 
@@ -239,7 +239,7 @@ func TestSetupPairingDetailKeepsWatcherAndReturns(t *testing.T) {
 	}
 	model := pairingDiagnosisModel(t, ctx, service)
 	model, _ = model.Update(setupRunes("d"))
-	expectSetupText(t, model.View(), "a: apply rules")
+	expectSetupText(t, plainSetupView(model), "a: apply rules")
 	model, _ = model.Update(setupRunes("a"))
 	model, cmd := model.Update(setupRunes("a"))
 	model = completeSetup(t, model, cmd)
@@ -250,10 +250,10 @@ func TestSetupPairingDetailKeepsWatcherAndReturns(t *testing.T) {
 		t.Fatalf("applied = %d commands, want the whole plan", len(applied))
 	}
 
-	model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = completeSetup(t, model, cmd)
-	expectSetupText(t, model.View(), "Waiting for pairing", "d: diagnostics")
-	if strings.Contains(model.View(), "a: apply rules") {
+	expectSetupText(t, plainSetupView(model), "Waiting for pairing", "d: diagnostics")
+	if strings.Contains(plainSetupView(model), "a: apply rules") {
 		t.Fatal("Enter did not leave the detail")
 	}
 }
@@ -270,7 +270,7 @@ func TestSetupPairingWithoutDiagnosisIsUnchanged(t *testing.T) {
 	})
 	// Sin gancho Diagnose ningún comando nuevo se ejecuta.
 	model, _ = runSetupCmd(t, model, model.Init())
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "Waiting for pairing",
 		"b: back to the key", "Quit: Esc", "On the same network")
@@ -287,8 +287,8 @@ func TestSetupPairingWithoutDiagnosisIsUnchanged(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("d must do nothing without a diagnosis hook")
 	}
-	expectSetupText(t, model.View(), "Waiting for pairing")
-	if strings.Contains(model.View(), "a: apply rules") {
+	expectSetupText(t, plainSetupView(model), "Waiting for pairing")
+	if strings.Contains(plainSetupView(model), "a: apply rules") {
 		t.Fatal("d opened the detail without a diagnosis hook")
 	}
 }
@@ -325,7 +325,7 @@ func TestSetupPairingApplyFailureIsLocalized(t *testing.T) {
 			model, cmd := model.Update(setupRunes("a"))
 			model = completeSetup(t, model, cmd)
 
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, view, tc.failed)
 			if strings.Contains(view, "exit status 1") {
@@ -336,10 +336,10 @@ func TestSetupPairingApplyFailureIsLocalized(t *testing.T) {
 			}
 
 			// El paso de emparejamiento sigue utilizable después del fallo.
-			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			model = completeSetup(t, model, cmd)
-			expectSetupText(t, model.View(), tc.waiting)
-			if strings.Contains(model.View(), "a: apply rules") {
+			expectSetupText(t, plainSetupView(model), tc.waiting)
+			if strings.Contains(plainSetupView(model), "a: apply rules") {
 				t.Fatal("the detail did not close")
 			}
 		})
@@ -369,9 +369,9 @@ func TestSetupPairingStoppedShowsDiagnosis(t *testing.T) {
 		Apply: func([]string) tea.Cmd { return nil },
 	})
 	model = completeSetup(t, model, model.Init())
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = completeSetup(t, model, cmd)
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 80, 24)
 	expectSetupText(t, view, "Soloist stopped", "● Blocked",
 		"Net 192.168.1.120 · 2 virtual interfaces · LAN blocked", "d: diagnostics")
@@ -382,5 +382,5 @@ func TestSetupPairingStoppedShowsDiagnosis(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("opening the detail must not run a command")
 	}
-	expectSetupText(t, model.View(), "a: apply rules")
+	expectSetupText(t, plainSetupView(model), "a: apply rules")
 }

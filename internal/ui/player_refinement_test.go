@@ -6,10 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestPlayerRefinementArtwork(t *testing.T) {
@@ -21,7 +20,7 @@ func TestPlayerRefinementArtwork(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			m := coverSixelPlayer(t, size.w, size.h)
-			rows := strings.Split(ansi.Strip(m.View()), "\n")
+			rows := strings.Split(ansi.Strip(m.View().Content), "\n")
 			top := size.h - size.total
 			if len(rows) != size.h || !compactPlayerTop(rows[top]) {
 				t.Fatalf("player height changed: %q", rows)
@@ -57,15 +56,12 @@ func playerRefinementPrimary(t *testing.T, row, value string) {
 		t.Fatalf("primary value %q must have normal foreground and bold SGR: %q", value, row)
 	}
 	codes := regexp.MustCompile(`\x1b\[[0-9;]*m`).FindAllString(row[:index], -1)
-	if len(codes) == 0 || codes[len(codes)-1] != "\x1b[0m" {
+	if len(codes) == 0 || codes[len(codes)-1] != "\x1b[m" {
 		t.Fatalf("primary value %q inherits a non-default SGR: %q", value, row[:index])
 	}
 }
 
 func TestPlayerRefinementContrast(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, language := range []string{"en", "es"} {
 		for _, status := range []string{"playing", "paused"} {
 			t.Run(language+"/"+status, func(t *testing.T) {
@@ -73,7 +69,7 @@ func TestPlayerRefinementContrast(t *testing.T) {
 				m.width, m.height = 120, 21
 				m.preferences.Language = language
 				m.state.Status = status
-				rows := strings.Split(m.View(), "\n")
+				rows := strings.Split(m.View().Content, "\n")
 				top := len(rows) - 7
 				header := rows[top]
 				word := m.text("Paused", "En pausa")
@@ -107,7 +103,7 @@ func TestPlayerRefinementPreservesTransport(t *testing.T) {
 		m, out := playerViewRetiredZone(t, zone)
 		focus := m.(*playerModel).focus
 		m.View()
-		m.Update(tea.KeyMsg{Type: tea.KeySpace})
+		m.Update(tea.KeyPressMsg{Code: tea.KeySpace})
 		select {
 		case got := <-out:
 			if got.Name != "play" || got.SessionID != 4 {

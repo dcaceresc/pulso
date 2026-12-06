@@ -15,11 +15,8 @@ import (
 // lugar de reducirla a medios bloques. El medio bloque sigue siendo el respaldo
 // de todo lo que no sea Sixel y de cualquier emisión que falle.
 //
-// La imagen viaja dentro del cuadro: la secuencia se antepone a la última línea de
-// la vista, así el renderizador la escribe después de todas las filas que cubre y
-// ninguna de ellas la pinta encima. Es de ancho cero, así que no cambia el tamaño
-// de la vista.
-//
+// La imagen viaja en una secuencia APC de ancho cero, junto con su anclaje.
+// El escritor de Pulso la convierte en Sixel al final del repintado.
 // La detección es una heurística y el usuario puede imponer el modo con
 // PULSO_COVER: un terminal que no conteste a la consulta no pierde la carátula,
 // solo la reduce a bloques.
@@ -211,13 +208,8 @@ func (m *playerModel) coverSixelPlan(artTop, column int) (coverSixelPlan, bool) 
 	}, true
 }
 
-// coverSixelFrame mete la imagen en el cuadro: la secuencia se antepone a la última
-// línea, que se escribe después de todas las filas que la imagen cubre, y vuelve el
-// cursor a esa línea para que su texto no caiga sobre la ranura. Sin ranura, la
-// codificación se olvida. Cada vista lleva la imagen: calcular una vista no
-// implica que el renderizador haya llegado a escribirla. La columna es la
-// anchura de la escena que llama: el borde izquierdo comparte la constante, el
-// panel local centrado suma su sangría y la escena sin marco usa su margen.
+// coverSixelFrame adjunta la imagen a la última línea para que el renderizador
+// diferencial la compare como parte del cuadro.
 func (m *playerModel) coverSixelFrame(rows []string, artTop, column int) string {
 	lastRow := len(rows)
 	last := rows[lastRow-1]
@@ -237,7 +229,7 @@ func (m *playerModel) coverSixelFrame(rows []string, artTop, column int) string 
 	}
 	m.sixel.damage = fmt.Sprintf("%s|%d;%d|%s", plan.key, plan.row, plan.column,
 		strings.Join(rows[first:end], "\n"))
-	return coverSixelSequence(plan.row, plan.column, data, lastRow) + last
+	return fmt.Sprintf("%s%d;%d;%s%s", coverFramePrefix, plan.row, plan.column, data[2:len(data)-2], coverFrameEnd) + last
 }
 
 // Se cachea la codificación, nunca una entrega que View no puede confirmar.
@@ -255,12 +247,6 @@ func (m *playerModel) coverSixelData(art coverSixelArt) ([]byte, bool) {
 	}
 	m.sixel.encodedKey, m.sixel.encoded = art.key, data
 	return data, true
-}
-
-// coverSixelSequence es la imagen precedida de su esquina y seguida de la vuelta a
-// la última fila, donde va el texto de la línea que la transporta.
-func coverSixelSequence(row, column int, data []byte, lastRow int) string {
-	return fmt.Sprintf("\x1b[%d;%dH%s\x1b[%d;1H", row, column, data, lastRow)
 }
 
 // coverSixelEncode codifica la imagen ya escalada al tamaño de la ranura. El

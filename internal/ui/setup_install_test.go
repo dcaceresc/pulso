@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/soloist"
@@ -60,7 +60,7 @@ func setupInstallFailure(t *testing.T, target func() (string, error), p preferen
 		InstallTarget: target,
 		Install:       func(context.Context) error { return err },
 	}, p)
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("install offer did not schedule the download")
 	}
@@ -110,7 +110,7 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 			if installs != 0 {
 				t.Fatal("missing Soloist was downloaded without confirmation")
 			}
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			flat := setupFlat(view)
 			expectSetupText(t, view, tc.orientation)
@@ -126,7 +126,7 @@ func TestSetupInstallConfirmationShowsPurposeAndScope(t *testing.T) {
 			}
 			t.Logf("\n%s", view)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
-			view = model.View()
+			view = plainSetupView(model)
 			expectSetupBounds(t, view, 40, 16)
 			expectSetupText(t, setupFlat(view), tc.heading, tc.purpose, tc.scope, tc.path, tc.narrow, tc.label, ": Esc")
 			title := "Welcome to Pulso"
@@ -158,14 +158,14 @@ func TestSetupInstallTargetIsOmittedWhenUnresolvable(t *testing.T) {
 				InstallTarget: tc.target,
 				Install:       func(context.Context) error { installs++; return nil },
 			}, preferences{})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			expectSetupText(t, setupFlat(view), "Install Soloist", "Pulso needs Soloist")
 			expectSetupAction(t, view, "Install Soloist", "Enter / Y")
 			if strings.Contains(view, "Target:") || strings.Contains(view, "raw target details") {
 				t.Fatalf("unknown target was shown:\n%s", view)
 			}
-			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil || installs != 0 {
 				t.Fatal("install action should still be offered without a known target")
 			}
@@ -176,14 +176,14 @@ func TestSetupInstallTargetIsOmittedWhenUnresolvable(t *testing.T) {
 func TestSetupInstallRequiresAnExplicitKey(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
-		key         tea.KeyMsg
+		key         tea.Msg
 		wantInstall bool
 	}{
-		{"enter", tea.KeyMsg{Type: tea.KeyEnter}, true},
+		{"enter", tea.KeyPressMsg{Code: tea.KeyEnter}, true},
 		{"lowercase y", setupRunes("y"), true},
 		{"uppercase Y", setupRunes("Y"), true},
-		{"pasted y", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}, Paste: true}, false},
-		{"pasted Y", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}, Paste: true}, false},
+		{"pasted y", tea.PasteMsg{Content: "y"}, false},
+		{"pasted Y", tea.PasteMsg{Content: "Y"}, false},
 		{"word yes", setupRunes("yes"), false},
 		{"r on the offer", setupRunes("r"), false},
 		{"c on the offer", setupRunes("c"), false},
@@ -207,13 +207,13 @@ func TestSetupInstallRequiresAnExplicitKey(t *testing.T) {
 				if cmd != nil || installs != 0 {
 					t.Fatal("input other than Enter or Y downloaded Soloist")
 				}
-				expectSetupAction(t, model.View(), "Install Soloist", "Enter / Y")
+				expectSetupAction(t, plainSetupView(model), "Install Soloist", "Enter / Y")
 				return
 			}
 			if cmd == nil || installs != 0 {
 				t.Fatal("install key did not schedule the download")
 			}
-			expectSetupText(t, model.View(), "Installing Soloist")
+			expectSetupText(t, plainSetupView(model), "Installing Soloist")
 			model, again := model.Update(tc.key)
 			if again != nil {
 				t.Fatal("a repeated key started a second download")
@@ -226,7 +226,7 @@ func TestSetupInstallRequiresAnExplicitKey(t *testing.T) {
 			if checks != 2 || installs != 1 {
 				t.Fatalf("checks=%d installs=%d after one explicit install", checks, installs)
 			}
-			expectSetupText(t, model.View(), "Key:")
+			expectSetupText(t, plainSetupView(model), "Key:")
 		})
 	}
 }
@@ -234,9 +234,9 @@ func TestSetupInstallRequiresAnExplicitKey(t *testing.T) {
 func TestSetupInstallFailureUsesRetryAndRecheckKeys(t *testing.T) {
 	for _, start := range []struct {
 		name string
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 	}{
-		{"enter", tea.KeyMsg{Type: tea.KeyEnter}},
+		{"enter", tea.KeyPressMsg{Code: tea.KeyEnter}},
 		{"Y", setupRunes("Y")},
 	} {
 		t.Run(start.name, func(t *testing.T) {
@@ -255,7 +255,7 @@ func TestSetupInstallFailureUsesRetryAndRecheckKeys(t *testing.T) {
 			if cmd == nil || installs != 0 {
 				t.Fatal("offer key did not schedule the first download")
 			}
-			expectSetupText(t, model.View(), "Installing Soloist")
+			expectSetupText(t, plainSetupView(model), "Installing Soloist")
 			model, repeated := model.Update(start.key)
 			if repeated != nil {
 				t.Fatal("a repeated offer key started a second download")
@@ -264,13 +264,13 @@ func TestSetupInstallFailureUsesRetryAndRecheckKeys(t *testing.T) {
 			if checks != 1 || installs != 1 {
 				t.Fatalf("checks=%d installs=%d after the first attempt", checks, installs)
 			}
-			expectSetupText(t, model.View(), "Installation failed", "Retry needed")
-			for _, ignored := range []tea.KeyMsg{
-				{Type: tea.KeyEnter},
+			expectSetupText(t, plainSetupView(model), "Installation failed", "Retry needed")
+			for _, ignored := range []tea.Msg{
+				tea.KeyPressMsg{Code: tea.KeyEnter},
 				setupRunes("y"),
 				setupRunes("Y"),
-				{Type: tea.KeyRunes, Runes: []rune{'r'}, Paste: true},
-				{Type: tea.KeyRunes, Runes: []rune{'c'}, Paste: true},
+				tea.PasteMsg{Content: "r"},
+				tea.PasteMsg{Content: "c"},
 				setupRunes("rr"),
 				setupRunes("cc"),
 				setupRunes("x"),
@@ -284,7 +284,7 @@ func TestSetupInstallFailureUsesRetryAndRecheckKeys(t *testing.T) {
 			if cmd == nil || installs != 1 {
 				t.Fatal("r did not schedule exactly one retry")
 			}
-			expectSetupText(t, model.View(), "Installing Soloist")
+			expectSetupText(t, plainSetupView(model), "Installing Soloist")
 			model, _ = runSetupCmd(t, model, cmd)
 			if checks != 1 || installs != 2 {
 				t.Fatalf("checks=%d installs=%d after the retry", checks, installs)
@@ -297,8 +297,8 @@ func TestSetupInstallFailureUsesRetryAndRecheckKeys(t *testing.T) {
 			if cmd != nil || checks != 2 || installs != 2 {
 				t.Fatalf("checks=%d installs=%d after the recheck", checks, installs)
 			}
-			expectSetupAction(t, model.View(), "Install Soloist", "Enter / Y")
-			model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			expectSetupAction(t, plainSetupView(model), "Install Soloist", "Enter / Y")
+			model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil || installs != 2 {
 				t.Fatal("a fresh Enter on the new offer did not schedule an install")
 			}
@@ -337,13 +337,13 @@ func TestSetupInstallingShowsTruthfulState(t *testing.T) {
 				InstallTarget: func() (string, error) { return setupInstallTarget, nil },
 				Install:       func(context.Context) error { installs++; return nil },
 			}, tc.prefs)
-			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil || installs != 0 {
 				t.Fatal("install did not wait for its command")
 			}
 			for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 40, Height: 16}} {
 				model, _ = model.Update(size)
-				view := model.View()
+				view := plainSetupView(model)
 				expectSetupBounds(t, view, size.Width, size.Height)
 				expectSetupText(t, view, tc.heading, tc.working, tc.path, ": Esc")
 				if size.Width == 80 {
@@ -403,7 +403,7 @@ func TestSetupInstallingPulseFollowsArtboard(t *testing.T) {
 				InstallTarget: func() (string, error) { return setupInstallTarget, nil },
 				Install:       func(context.Context) error { return nil },
 			}, tc.prefs)
-			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil {
 				t.Fatal("la oferta de instalación no programó la descarga")
 			}
@@ -419,7 +419,7 @@ func TestSetupInstallingPulseFollowsArtboard(t *testing.T) {
 					if frame.tick != nil {
 						model, _ = model.Update(frame.tick)
 					}
-					view := model.View()
+					view := plainSetupView(model)
 					expectSetupBounds(t, view, size.Width, size.Height)
 					expectSetupText(t, view, tc.working, tc.quit)
 					for _, banned := range []string{"ACTIVITY", "ACTIVIDAD", "%"} {
@@ -476,7 +476,7 @@ func TestSetupInstallPulseAdvancesWrapsAndAgreesAcrossLayouts(t *testing.T) {
 		}, preferences{})
 		model, _ = model.Update(scene.size)
 		var cmd tea.Cmd
-		model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if cmd == nil {
 			t.Fatalf("%s: la oferta de instalación no programó la descarga", scene.name)
 		}
@@ -484,7 +484,7 @@ func TestSetupInstallPulseAdvancesWrapsAndAgreesAcrossLayouts(t *testing.T) {
 	}
 	for frame := 0; frame <= installPulseCycle; frame++ {
 		for i, scene := range scenes {
-			got := setupPulseRow(t, models[i].View())
+			got := setupPulseRow(t, models[i].View().Content)
 			want := setupExpectedPulse(frame, scene.track)
 			if got != want {
 				t.Fatalf("%s, fotograma %d: pulso = %q, quiero %q", scene.name, frame, got, want)
@@ -514,7 +514,7 @@ func TestSetupInstallPulseStopsWithInstall(t *testing.T) {
 		}, preferences{})
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
 		var cmd tea.Cmd
-		model, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if cmd == nil {
 			t.Fatal("la oferta de instalación no programó la descarga")
 		}
@@ -523,10 +523,10 @@ func TestSetupInstallPulseStopsWithInstall(t *testing.T) {
 	t.Run("fotograma vencido", func(t *testing.T) {
 		model, _ := installing(t, func(context.Context) error { return nil })
 		model, _ = model.Update(installPulseTick{frame: 0})
-		before := setupPulseRow(t, model.View())
+		before := setupPulseRow(t, plainSetupView(model))
 		var cmd tea.Cmd
 		model, cmd = model.Update(installPulseTick{frame: 7})
-		if cmd != nil || setupPulseRow(t, model.View()) != before {
+		if cmd != nil || setupPulseRow(t, plainSetupView(model)) != before {
 			t.Fatal("un tick vencido avanzó el pulso o se rearmó")
 		}
 	})
@@ -539,21 +539,21 @@ func TestSetupInstallPulseStopsWithInstall(t *testing.T) {
 		if armed == nil {
 			t.Fatal("el redimensionado no reinició la cadena del pulso")
 		}
-		if got := setupPulseRow(t, model.View()); got != setupExpectedPulse(0, 62) {
+		if got := setupPulseRow(t, plainSetupView(model)); got != setupExpectedPulse(0, 62) {
 			t.Fatalf("el redimensionado no reinició el pulso: %q", got)
 		}
 		var cmd tea.Cmd
 		model, cmd = model.Update(installPulseTick{frame: 2})
-		if cmd != nil || setupPulseRow(t, model.View()) != setupExpectedPulse(0, 62) {
+		if cmd != nil || setupPulseRow(t, plainSetupView(model)) != setupExpectedPulse(0, 62) {
 			t.Fatal("el tick previo al redimensionado siguió alimentando la cadena")
 		}
 	})
 	t.Run("cancelación", func(t *testing.T) {
 		model, _ := installing(t, func(context.Context) error { return nil })
-		model, _ = model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		var cmd tea.Cmd
 		model, cmd = model.Update(installPulseTick{frame: 0})
-		if cmd != nil || model.View() != "" {
+		if cmd != nil || plainSetupView(model) != "" {
 			t.Fatal("la cancelación dejó el pulso alimentándose")
 		}
 	})
@@ -561,8 +561,8 @@ func TestSetupInstallPulseStopsWithInstall(t *testing.T) {
 		model, install := installing(t, func(context.Context) error { return errors.New("raw install details") })
 		model, _ = model.Update(installPulseTick{frame: 0})
 		model, _ = runSetupCmd(t, model, install)
-		if strings.ContainsAny(ansi.Strip(model.View()), "█░") {
-			t.Fatalf("el fallo siguió dibujando el pulso:\n%s", model.View())
+		if strings.ContainsAny(plainSetupView(model), "█░") {
+			t.Fatalf("el fallo siguió dibujando el pulso:\n%s", plainSetupView(model))
 		}
 		var cmd tea.Cmd
 		model, cmd = model.Update(installPulseTick{frame: 1})
@@ -574,8 +574,8 @@ func TestSetupInstallPulseStopsWithInstall(t *testing.T) {
 		model, install := installing(t, func(context.Context) error { return nil })
 		model, _ = model.Update(installPulseTick{frame: 0})
 		model, _ = runSetupCmd(t, model, install)
-		if strings.ContainsAny(ansi.Strip(model.View()), "█░") {
-			t.Fatalf("la descarga completada siguió dibujando el pulso:\n%s", model.View())
+		if strings.ContainsAny(plainSetupView(model), "█░") {
+			t.Fatalf("la descarga completada siguió dibujando el pulso:\n%s", plainSetupView(model))
 		}
 		var cmd tea.Cmd
 		model, cmd = model.Update(installPulseTick{frame: 1})
@@ -594,13 +594,13 @@ func TestSetupActivityIndicatorOnlyWhileInstalling(t *testing.T) {
 		Install:       func(context.Context) error { return nil },
 	}, preferences{})
 	offer, _ = offer.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	if strings.ContainsAny(ansi.Strip(offer.View()), "█░") {
-		t.Fatalf("la oferta muestra el pulso de instalación:\n%s", offer.View())
+	if strings.ContainsAny(plainSetupView(offer), "█░") {
+		t.Fatalf("la oferta muestra el pulso de instalación:\n%s", plainSetupView(offer))
 	}
 	failed := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, preferences{}, errors.New("raw install details"))
 	failed, _ = failed.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	if strings.ContainsAny(ansi.Strip(failed.View()), "█░") {
-		t.Fatalf("el fallo muestra el pulso de instalación:\n%s", failed.View())
+	if strings.ContainsAny(plainSetupView(failed), "█░") {
+		t.Fatalf("el fallo muestra el pulso de instalación:\n%s", plainSetupView(failed))
 	}
 }
 
@@ -617,25 +617,25 @@ func TestSetupInstallingEscapeQuitsWithoutClaimingSuccess(t *testing.T) {
 		InstallTarget: func() (string, error) { return setupInstallTarget, nil },
 		Install:       func(context.Context) error { installs++; return nil },
 	}, preferences{})
-	model, install := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, install := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if install == nil || installs != 0 {
 		t.Fatal("la oferta de instalación no programó la descarga")
 	}
-	model, quit := model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	model, quit := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if quit == nil {
 		t.Fatal("Esc no cerró el asistente durante la instalación")
 	}
 	if _, ok := quit().(tea.QuitMsg); !ok {
 		t.Fatal("Esc durante la instalación no pidió salir")
 	}
-	if view := model.View(); view != "" {
+	if view := plainSetupView(model); view != "" {
 		t.Fatalf("la pantalla posterior a la salida no está vacía:\n%s", view)
 	}
 	model, next := model.Update(install())
 	if next != nil || checks != 1 || installs != 1 {
 		t.Fatalf("tras salir, el resultado programó trabajo: next=%v checks=%d installs=%d", next != nil, checks, installs)
 	}
-	if view := model.View(); view != "" {
+	if view := plainSetupView(model); view != "" {
 		t.Fatalf("el resultado posterior a la salida volvió a dibujar el asistente:\n%s", view)
 	}
 }
@@ -651,7 +651,7 @@ func TestSetupInstallFailurePreservesRecoveryCopy(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, preferences{}, tc.err)
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 80, 24)
 			flat := setupFlat(view)
 			expectSetupText(t, flat, "Installation failed", "Retry needed", tc.reason, tc.advice,
@@ -672,7 +672,7 @@ func TestSetupInstallFailurePreservesRecoveryCopy(t *testing.T) {
 			t.Logf("\n%s", view)
 
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
-			view = model.View()
+			view = plainSetupView(model)
 			expectSetupBounds(t, view, 40, 16)
 			flat = setupFlat(view)
 			expectSetupText(t, flat, "Installation failed", tc.reason, "Install Soloist manually", "PATH",
@@ -703,7 +703,7 @@ func TestSetupInstallCompactFailureKeepsReasonAndSafeExit(t *testing.T) {
 			model := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, tc.prefs,
 				fmt.Errorf("raw install details: %w", context.DeadlineExceeded))
 			model, _ = model.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, tc.width, tc.height)
 			if !utf8.ValidString(view) {
 				t.Fatalf("compact render split a character:\n%s", view)
@@ -777,7 +777,7 @@ func TestSetupInstallCompactOfferKeepsCompleteCopy(t *testing.T) {
 			}, tc.prefs)
 			for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 30, Height: 10}} {
 				model, _ = model.Update(size)
-				view := model.View()
+				view := plainSetupView(model)
 				expectSetupBounds(t, view, size.Width, size.Height)
 				if !utf8.ValidString(view) {
 					t.Fatalf("render split a character at %dx%d:\n%s", size.Width, size.Height, view)
@@ -799,7 +799,7 @@ func TestSetupInstallCompactOfferKeepsCompleteCopy(t *testing.T) {
 				}
 				t.Logf("\n%s", view)
 			}
-			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil || installs != 0 {
 				t.Fatal("compact offer dropped the install action")
 			}
@@ -825,7 +825,7 @@ func TestSetupInstallTinyOfferAsksToEnlarge(t *testing.T) {
 				Install:       func(context.Context) error { return nil },
 			}, tc.prefs)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 6})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 30, 6)
 			expectSetupText(t, setupFlat(view), tc.notice)
 			for _, partial := range []string{"Pulso needs Soloist", "Pulso necesita Soloist"} {
@@ -836,7 +836,7 @@ func TestSetupInstallTinyOfferAsksToEnlarge(t *testing.T) {
 			t.Logf("\n%s", view)
 
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 5})
-			view = model.View()
+			view = plainSetupView(model)
 			expectSetupBounds(t, view, 30, 5)
 			flat := setupFlat(view)
 			for _, banned := range []string{"Pulso needs Soloist", "Pulso necesita Soloist", "Enlarge the window", "Amplía la ventana"} {
@@ -857,7 +857,7 @@ func TestSetupInstallTargetPreservesSpacesAndStripsControls(t *testing.T) {
 		InstallTarget: func() (string, error) { return raw, nil },
 		Install:       func(context.Context) error { return nil },
 	}, preferences{})
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 80, 24)
 	pathLine := ""
 	for _, line := range strings.Split(view, "\n") {
@@ -885,7 +885,7 @@ func TestSetupInstallTargetPreservesSpacesAndStripsControls(t *testing.T) {
 	model = setupInstallFailure(t, func() (string, error) { return long, nil }, preferences{},
 		fmt.Errorf("raw install details: %w", context.DeadlineExceeded))
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 30, Height: 10})
-	view = model.View()
+	view = plainSetupView(model)
 	expectSetupBounds(t, view, 30, 10)
 	expectSetupText(t, setupFlat(view), "Soloist download timed out.", "r: retry install", "Quit: Esc")
 	if strings.Contains(view, "Target:") || strings.Contains(view, "very-long-segment") {

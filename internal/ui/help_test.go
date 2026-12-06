@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -56,17 +56,17 @@ func TestHelpOpensFromEveryZone(t *testing.T) {
 // abre nada y dentro del campo de texto `?` es texto.
 func TestHelpIsTheOnlyKeyReference(t *testing.T) {
 	m, _ := playerViewModel(t, 120, 40, playerState{Connected: true})
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if cmd != nil {
 		t.Fatal("F1 scheduled work")
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Pulso · Help") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Pulso · Help") {
 		t.Fatalf("F1 opened the help view:\n%s", view)
 	}
 	m, _ = m.Update(playerViewKey("/"))
 	m, _ = m.Update(playerViewKey("?"))
 	playerViewText(t, m, "Search: ?_")
-	if strings.Contains(ansi.Strip(m.View()), "Pulso · Help") {
+	if strings.Contains(ansi.Strip(m.View().Content), "Pulso · Help") {
 		t.Fatal("? inside the search field opened the help view")
 	}
 }
@@ -74,10 +74,10 @@ func TestHelpIsTheOnlyKeyReference(t *testing.T) {
 func TestHelpClosesToPreviousZoneAndCursor(t *testing.T) {
 	for _, tt := range []struct {
 		name string
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 	}{
 		{"question mark", playerViewKey("?")},
-		{"escape", tea.KeyMsg{Type: tea.KeyEsc}},
+		{"escape", tea.KeyPressMsg{Code: tea.KeyEsc}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, out := playerViewModel(t, 120, 40, playerState{
@@ -86,14 +86,14 @@ func TestHelpClosesToPreviousZoneAndCursor(t *testing.T) {
 			})
 			m, _ = m.Update(playerViewKey("j"))
 			playerViewText(t, m, "›  2  B")
-			before := ansi.Strip(m.View())
+			before := ansi.Strip(m.View().Content)
 			m, _ = m.Update(playerViewKey("?"))
 			helpOpened(t, m)
 			m, cmd := m.Update(tt.key)
 			if cmd != nil {
 				t.Fatalf("%q while help is open scheduled work", tt.key.String())
 			}
-			if after := ansi.Strip(m.View()); after != before {
+			if after := ansi.Strip(m.View().Content); after != before {
 				t.Fatalf("closing help with %q changed the workspace:\n%s", tt.name, after)
 			}
 			if got := m.(*playerModel).focus; got != playerFocusTable {
@@ -109,11 +109,11 @@ func TestHelpClosesToPreviousZoneAndCursor(t *testing.T) {
 	t.Run("sidebar", func(t *testing.T) {
 		m, _ := playerViewModel(t, 120, 40, playerState{Connected: true})
 		m, _ = m.Update(playerViewKey("l"))
-		before := ansi.Strip(m.View())
+		before := ansi.Strip(m.View().Content)
 		m, _ = m.Update(playerViewKey("?"))
 		helpOpened(t, m)
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-		if after := ansi.Strip(m.View()); after != before {
+		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+		if after := ansi.Strip(m.View().Content); after != before {
 			t.Fatalf("closing help changed the sidebar workspace:\n%s", after)
 		}
 		if got := m.(*playerModel).focus; got != playerFocusSidebar {
@@ -127,17 +127,17 @@ func TestHelpClosesToPreviousZoneAndCursor(t *testing.T) {
 func TestHelpQuitsOnExitKeys(t *testing.T) {
 	for _, tt := range []struct {
 		name string
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 	}{
 		{"q", playerViewKey("q")},
-		{"ctrl+c", tea.KeyMsg{Type: tea.KeyCtrlC}},
+		{"ctrl+c", tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, out := playerViewModel(t, 120, 40, playerState{Connected: true, SessionID: 3, Volume: 40})
 			m, _ = m.Update(playerViewKey("?"))
 			helpOpened(t, m)
 			m, quit := m.Update(tt.key)
-			if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View() != "" {
+			if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View().Content != "" {
 				t.Fatalf("%q did not quit from the help view", tt.key.String())
 			}
 			if len(out) != 0 {
@@ -150,12 +150,12 @@ func TestHelpQuitsOnExitKeys(t *testing.T) {
 func TestHelpIgnoresOtherKeys(t *testing.T) {
 	m, out := playerViewModel(t, 120, 40, playerState{Connected: true, SessionID: 3, Volume: 40})
 	m, _ = m.Update(playerViewKey("?"))
-	before := ansi.Strip(m.View())
+	before := ansi.Strip(m.View().Content)
 	focus := m.(*playerModel).focus
-	keys := []tea.KeyMsg{
-		{Type: tea.KeyTab}, {Type: tea.KeyShiftTab}, playerViewKey("j"), playerViewKey("k"),
-		{Type: tea.KeyDown}, {Type: tea.KeyUp}, {Type: tea.KeySpace}, {Type: tea.KeyEnter},
-		{Type: tea.KeyLeft}, {Type: tea.KeyRight}, {Type: tea.KeyF1}, {Type: tea.KeyF2}, {Type: tea.KeyF3},
+	keys := []tea.KeyPressMsg{
+		{Code: tea.KeyTab}, {Code: tea.KeyTab, Mod: tea.ModShift}, playerViewKey("j"), playerViewKey("k"),
+		{Code: tea.KeyDown}, {Code: tea.KeyUp}, {Code: tea.KeySpace}, {Code: tea.KeyEnter},
+		{Code: tea.KeyLeft}, {Code: tea.KeyRight}, {Code: tea.KeyF1}, {Code: tea.KeyF2}, {Code: tea.KeyF3},
 		playerViewKey("s"), playerViewKey("r"), playerViewKey("+"), playerViewKey("-"),
 		playerViewKey("n"), playerViewKey("b"), playerViewKey("/"), playerViewKey("l"),
 		playerViewKey("c"), playerViewKey("a"), playerViewKey("x"), playerViewKey("d"),
@@ -170,7 +170,7 @@ func TestHelpIgnoresOtherKeys(t *testing.T) {
 	if got := m.(*playerModel).focus; got != focus {
 		t.Fatalf("a key moved the focus to %v behind help", got)
 	}
-	if after := ansi.Strip(m.View()); after != before {
+	if after := ansi.Strip(m.View().Content); after != before {
 		t.Fatalf("a key changed the help view:\n%s", after)
 	}
 	if len(out) != 0 {
@@ -234,7 +234,7 @@ func TestHelpLabelsMatchTheLegend(t *testing.T) {
 		t.Run(probe.name, func(t *testing.T) {
 			m := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, preferences{Language: probe.language, Theme: "standard"}, nil, "", nil)
 			m, _ = m.Update(playerViewKey("?"))
-			view := ansi.Strip(m.View())
+			view := ansi.Strip(m.View().Content)
 			if !strings.Contains(view, "Esc/?") {
 				t.Fatalf("the help view did not open:\n%s", view)
 			}
@@ -265,7 +265,7 @@ func TestHelpKeepsOneStateSetForEverySession(t *testing.T) {
 			state := guidedSplitState("")
 			state.Device = "Desk Speaker"
 			m, _, _ := libraryNewPlayer(t, probe.width, probe.height, preferences{Language: probe.language}, state, probe.source, nil, "")
-			main := ansi.Strip(m.View())
+			main := ansi.Strip(m.View().Content)
 			// La única escena escribe el estado real en su franja; el indicador
 			// conectado nombra el dispositivo aunque no haya fuente del catálogo.
 			for _, want := range map[string][]string{

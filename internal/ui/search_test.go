@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -39,7 +39,7 @@ func searchSubmit(t *testing.T, m tea.Model, query string) tea.Model {
 	t.Helper()
 	m, _ = m.Update(playerViewKey("/"))
 	m, _ = m.Update(playerViewKey(query))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("submitting a search scheduled no fetch")
 	}
@@ -56,7 +56,7 @@ func TestSearchFirstPageReplacesTable(t *testing.T) {
 	m, _ = m.Update(playerViewKey("/"))
 	playerViewText(t, m, "Search: _")
 	m, _ = m.Update(playerViewKey("tren"))
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on a non-empty query did not fetch the first page")
 	}
@@ -103,7 +103,7 @@ func TestSearchEnterPlaysTheBoundSession(t *testing.T) {
 	m = searchSubmit(t, m, "tren")
 	m, _ = m.Update(playerViewKey("j"))
 	playerViewText(t, m, "›  2  Estrechez de Corazón")
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd != nil {
 		t.Fatal("playing a result scheduled work")
 	}
@@ -123,7 +123,7 @@ func TestSearchSendsNothingWhenDisconnected(t *testing.T) {
 	m = searchSubmit(t, m, "tren")
 	// The results still load while Soloist is away.
 	playerViewText(t, m, "Tren al Sur")
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(out) != 0 {
 		t.Fatal("Enter sent a command while disconnected")
 	}
@@ -140,7 +140,7 @@ func TestSearchEscapeRestoresThePlaylistTable(t *testing.T) {
 	m = searchSubmit(t, m, "tren")
 	playerViewText(t, m, "›  1  Tren al Sur")
 	// The first Esc leaves the results, the second one behaves as today.
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd != nil {
 		t.Fatal("leaving the search results scheduled work")
 	}
@@ -149,8 +149,8 @@ func TestSearchEscapeRestoresThePlaylistTable(t *testing.T) {
 		t.Fatalf("the search results survived Esc:\n%s", view)
 	}
 	// Esc nunca sale: el segundo Esc deja la tabla como estaba.
-	m, quit := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if quit != nil || m.View() == "" {
+	m, quit := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if quit != nil || m.View().Content == "" {
 		t.Fatal("a second Esc quit the workspace")
 	}
 	playerViewText(t, m, "Rock Chileno · 42 tracks")
@@ -161,7 +161,7 @@ func TestSearchEscapeBlursTheField(t *testing.T) {
 	m, out := searchWorkspace(t, preferences{}, playerState{Connected: true, SessionID: 7}, source)
 	m, _ = m.Update(playerViewKey("/"))
 	m, _ = m.Update(playerViewKey("zzr"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd != nil {
 		t.Fatal("Esc in a search field with no results quit the workspace")
 	}
@@ -174,15 +174,29 @@ func TestSearchEscapeBlursTheField(t *testing.T) {
 	}
 }
 
+func TestSearchIgnoresPasteAndKeyRelease(t *testing.T) {
+	m := &playerModel{focus: playerFocusSearch, query: "abc"}
+	for _, msg := range []tea.Msg{
+		tea.PasteMsg{Content: "x"},
+		tea.KeyReleaseMsg{Code: tea.KeyBackspace},
+		tea.KeyReleaseMsg{Code: tea.KeyEnter},
+	} {
+		_, cmd := m.Update(msg)
+		if m.query != "abc" || m.focus != playerFocusSearch || cmd != nil {
+			t.Fatalf("%T modified the search or scheduled work", msg)
+		}
+	}
+}
+
 func TestSearchEmptyQueryNeverFetches(t *testing.T) {
 	source := &libraryFake{playlists: libraryPlaylistsFixture(), search: searchTracksFixture(42)}
 	m, out := searchWorkspace(t, preferences{}, playerState{Connected: true}, source)
 	m, _ = m.Update(playerViewKey("/"))
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil {
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatal("Enter with an empty query scheduled a fetch")
 	}
 	m, _ = m.Update(playerViewKey("   "))
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil {
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatal("Enter with a blank query scheduled a fetch")
 	}
 	if queries, offsets := source.searchRequests(); len(queries) != 0 || len(offsets) != 0 {
@@ -191,7 +205,7 @@ func TestSearchEmptyQueryNeverFetches(t *testing.T) {
 	if player := m.(*playerModel); player.focus != playerFocusSearch {
 		t.Fatal("an empty query left the search field")
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Loading") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Loading") {
 		t.Fatalf("an empty query started a search:\n%s", view)
 	}
 	if len(out) != 0 {
@@ -211,7 +225,7 @@ func TestSearchErrorRowAndRetry(t *testing.T) {
 		t.Fatalf("a failed search stayed loading:\n%s", view)
 	}
 	// Enter on the failed table retries the first page.
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter did not retry the failed search")
 	}
@@ -259,7 +273,7 @@ func TestSearchUnauthorizedRow(t *testing.T) {
 			m, out, _ := libraryNewPlayer(t, 120, 21, preferences{Language: tt.language}, playerState{Connected: true, SessionID: 3}, nil, authorize, "fixture-client")
 			m, _ = m.Update(playerViewKey("/"))
 			m, _ = m.Update(playerViewKey("tren"))
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd != nil {
 				t.Fatal("an unauthorized search scheduled a fetch")
 			}
@@ -281,21 +295,21 @@ func TestSearchStaleGenerationDropped(t *testing.T) {
 	m, _ := searchWorkspace(t, preferences{}, playerState{Connected: true, SessionID: 5}, source)
 	m, _ = m.Update(playerViewKey("/"))
 	m, _ = m.Update(playerViewKey("first"))
-	m, stale := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, stale := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if stale == nil {
 		t.Fatal("the first search scheduled no fetch")
 	}
 
 	// A newer submit supersedes the first request.
 	m, _ = m.Update(playerViewKey("/"))
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	m, _ = m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	m, _ = m.Update(playerViewKey("second"))
-	m, fresh := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, fresh := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, fresh)
 	playerViewText(t, m, "Fresh result")
 
 	m, _ = m.Update(playerViewRun(t, stale))
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Stale result") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Stale result") {
 		t.Fatalf("a stale search page reached the table:\n%s", view)
 	}
 }

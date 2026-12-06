@@ -3,8 +3,8 @@ package ui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // helpEntry es un enlace de teclado de la ayuda: la tecla tal como se pulsa y la
@@ -65,14 +65,14 @@ func (m *playerModel) helpSections() []helpSection {
 // handleHelpKey cierra la ayuda con sus propias teclas y sale con las globales.
 // Cualquier otra tecla se descarta, así el panel de debajo nunca actúa por
 // accidente.
-func (m *playerModel) handleHelpKey(key tea.KeyMsg) tea.Cmd {
-	if key.Paste || key.Alt {
+func (m *playerModel) handleHelpKey(key tea.KeyPressMsg) tea.Cmd {
+	if key.Mod.Contains(tea.ModAlt) {
 		return nil
 	}
 	switch {
-	case key.Type == tea.KeyCtrlC, key.String() == "q":
+	case key.Keystroke() == "ctrl+c", key.String() == "q":
 		return m.quitApp()
-	case key.Type == tea.KeyEsc, key.String() == "?":
+	case key.Keystroke() == "esc", key.String() == "?":
 		m.help = false
 	}
 	return nil

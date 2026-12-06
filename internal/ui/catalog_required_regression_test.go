@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -119,7 +119,7 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 						// autorización del paso: sin ejecutar el comando queda la
 						// espera sin enlace y ejecutándolo llega el enlace o el
 						// fallo.
-						next, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+						next, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 						if cmd == nil {
 							t.Fatal("confirming the saved Client ID must start the authorization")
 						}
@@ -129,7 +129,7 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 							model = settled.(*setupModel)
 						}
 					}
-					before := ansi.Strip(model.View())
+					before := ansi.Strip(model.View().Content)
 					for _, gone := range []string{"F4", "F4 / s", "Continue without", "continuar sin", "Optional", "Opcional"} {
 						if strings.Contains(before, gone) {
 							t.Fatalf("el paso del catálogo ofreció la omisión %q:\n%s", gone, before)
@@ -138,7 +138,7 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 					// Las cuatro teclas de omisión no hacen nada fuera del campo;
 					// dentro del campo `s` y `S` son texto del Client ID.
 					typed := ""
-					for _, key := range []tea.KeyMsg{{Type: tea.KeyF4}, {Type: tea.KeyF4, Alt: true}, setupRunes("s"), setupRunes("S")} {
+					for _, key := range []tea.KeyPressMsg{{Code: tea.KeyF4}, {Code: tea.KeyF4, Mod: tea.ModAlt}, setupRunes("s"), setupRunes("S")} {
 						next, cmd := model.Update(key)
 						if cmd != nil {
 							t.Fatalf("%v devolvió un comando: %v", key, cmd)
@@ -147,14 +147,14 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 						if model.phase != setupSpotify {
 							t.Fatalf("%v dejó el paso requerido del catálogo (fase %v)", key, model.phase)
 						}
-						after := ansi.Strip(model.View())
-						if key.Type == tea.KeyRunes && (state == "client" || state == "saved") {
-							typed += string(key.Runes)
+						after := ansi.Strip(model.View().Content)
+						if key.Text != "" && (state == "client" || state == "saved") {
+							typed += key.Text
 							if reference != nil {
 								twin, _ := reference.Update(key)
 								reference = twin.(*setupModel)
-								if after != ansi.Strip(reference.View()) {
-									t.Fatalf("el texto %q no dejó al estado guardado idéntico al campo vacío de referencia:\nestado guardado\n%s\nreferencia\n%s", typed, after, ansi.Strip(reference.View()))
+								if after != ansi.Strip(reference.View().Content) {
+									t.Fatalf("el texto %q no dejó al estado guardado idéntico al campo vacío de referencia:\nestado guardado\n%s\nreferencia\n%s", typed, after, ansi.Strip(reference.View().Content))
 								}
 								continue
 							}
@@ -167,7 +167,7 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 					// fallo reintenta; con texto del campo sin valor válido no
 					// autoriza nada.
 					attemptsBeforeEnter := authorizations
-					next, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+					next, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 					switch {
 					case strings.HasPrefix(state, "pending"):
 						if cmd != nil {
@@ -189,7 +189,7 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 						if model.phase != setupSpotify {
 							t.Fatalf("el reintento dejó el paso requerido (fase %v)", model.phase)
 						}
-						expectSetupText(t, ansi.Strip(model.View()), catalogText(language, "Retry needed", "Reintento necesario"))
+						expectSetupText(t, ansi.Strip(model.View().Content), catalogText(language, "Retry needed", "Reintento necesario"))
 					default: // "client" y "saved"
 						if cmd != nil {
 							t.Fatal("el texto del campo sin valor válido no debe autorizar nada")
@@ -198,7 +198,7 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 						if authorizations != attemptsBeforeEnter {
 							t.Fatalf("Enter con el campo inválido llamó a autorizar %d veces", authorizations-attemptsBeforeEnter)
 						}
-						expectSetupText(t, ansi.Strip(model.View()), catalogText(language, "32 hex characters", "32 caracteres hexadecimales"))
+						expectSetupText(t, ansi.Strip(model.View().Content), catalogText(language, "32 hex characters", "32 caracteres hexadecimales"))
 					}
 					// `e` solo existe fuera del campo y vacía el Client ID sin
 					// borrar la pista del ID guardado.
@@ -211,12 +211,12 @@ func TestCatalogStepIgnoresEverySkipKey(t *testing.T) {
 						if model.phase != setupSpotify || model.spotify != setupSpotifyClientID {
 							t.Fatalf("`e` no volvió al campo del Client ID (fase %v, estado %v)", model.phase, model.spotify)
 						}
-						expectSetupText(t, ansi.Strip(model.View()), "Client ID: [_]",
+						expectSetupText(t, ansi.Strip(model.View().Content), "Client ID: [_]",
 							catalogText(language, "Waiting for the Client ID", "Esperando el Client ID"),
 							catalogText(language, "Saved Client ID: 0123…cdef", "Client ID guardado: 0123…cdef"))
 					}
 					// `Esc` sigue siendo la salida honesta del asistente.
-					next, cmd = model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+					next, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 					if cmd == nil || cmd() != (tea.QuitMsg{}) {
 						t.Fatal("Esc debe seguir saliendo del asistente con tea.QuitMsg")
 					}
@@ -253,7 +253,7 @@ func TestNavigatorShowsFourRequiredStepsOnly(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%dx%d/%s", language, size[0], size[1], step.name), func(t *testing.T) {
 					model := setupGuidedModel(t, step.state, language)
 					model, _ = model.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-					view := ansi.Strip(model.View())
+					view := ansi.Strip(model.View().Content)
 					for _, gone := range []string{"OPTIONAL", "OPCIONAL", "Optional", "Opcional", "omitted", "omitido", "F4", "of 3", "de 3"} {
 						if strings.Contains(view, gone) {
 							t.Fatalf("el navegador mostró la copia retirada %q:\n%s", gone, view)
@@ -388,7 +388,7 @@ func TestGuidedPlayerWithoutCatalogKeepsOneScene(t *testing.T) {
 			// El transporte responde aunque la Web API no esté disponible: la
 			// pausa y el salto salen por el canal de comandos real.
 			player, commands := guidedNoCatalogPlayer(t, w, h)
-			updated, _ := player.Update(tea.KeyMsg{Type: tea.KeySpace})
+			updated, _ := player.Update(tea.KeyPressMsg{Code: tea.KeySpace})
 			player = updated.(*playerModel)
 			select {
 			case command := <-commands:
@@ -398,7 +398,7 @@ func TestGuidedPlayerWithoutCatalogKeepsOneScene(t *testing.T) {
 			default:
 				t.Fatal("Espacio no envió el comando de pausa")
 			}
-			updated, _ = player.Update(tea.KeyMsg{Type: tea.KeyRight})
+			updated, _ = player.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 			player = updated.(*playerModel)
 			select {
 			case command := <-commands:

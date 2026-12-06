@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
@@ -68,7 +68,7 @@ func TestPlayerGuidedStackedKeepsFullRemoveConfirmation(t *testing.T) {
 			if got := guidedConfirmationText(t, rows); got != want {
 				t.Fatalf("confirmation = %q, want %q:\n%s", got, want, strings.Join(rows, "\n"))
 			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			if len(source.removed()) != 0 {
 				t.Fatal("cancelling removed the track")
 			}
@@ -99,7 +99,7 @@ func TestPlayerGuidedStackedRefusesUnfittableRemoveConfirmation(t *testing.T) {
 	if !strings.Contains(view, "Could not remove") {
 		t.Fatalf("the safe refusal notice is missing:\n%s", view)
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(source.removed()) != 0 {
 		t.Fatal("Enter removed the track without a complete confirmation")
 	}
@@ -116,7 +116,7 @@ func TestPlayerGuidedSplitKeepsContextWhenQueueEmpty(t *testing.T) {
 			state.PlaylistContext = "Soloist Context"
 			state.Queue = nil
 			m, _, _ := libraryNewPlayer(t, size[0], size[1], preferences{Language: "en"}, state, source, nil, "")
-			view := ansi.Strip(m.View())
+			view := ansi.Strip(m.View().Content)
 			for _, want := range []string{"Nothing here yet", "CONTEXT", "Soloist Context", "0 queued"} {
 				if !strings.Contains(view, want) {
 					t.Errorf("%dx%d: missing %q in an empty queue:\n%s", size[0], size[1], want, view)
@@ -161,7 +161,7 @@ func TestPlayerGuidedSplitKeepsFullRemoveConfirmation(t *testing.T) {
 	if strings.Contains(guidedConfirmationText(t, rows), "…") {
 		t.Fatalf("the confirmation was truncated:\n%s", strings.Join(rows, "\n"))
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if len(source.removed()) != 0 {
 		t.Fatal("cancelling removed the track")
 	}
@@ -190,7 +190,7 @@ func TestPlayerGuidedRemoveConfirmationRejectsUnbreakableWord(t *testing.T) {
 			if !strings.Contains(view, "Could not remove") {
 				t.Fatalf("the safe refusal notice is missing:\n%s", view)
 			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if len(source.removed()) != 0 {
 				t.Fatal("Enter removed the track without an unambiguous confirmation")
 			}
@@ -215,7 +215,7 @@ func TestPlayerGuidedSplitRefusesUnfittableRemoveConfirmation(t *testing.T) {
 	if !strings.Contains(view, "Could not remove") {
 		t.Fatalf("the safe refusal notice is missing:\n%s", view)
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(source.removed()) != 0 {
 		t.Fatal("Enter removed the track without a complete confirmation")
 	}
@@ -254,13 +254,13 @@ func TestPlayerGuidedRemoveConfirmationInvalidatedOnResize(t *testing.T) {
 				t.Fatalf("the invalidated confirmation is still drawn:\n%s", view)
 			}
 			if probe.wantPhase == saveConfirming {
-				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 				if len(source.removed()) != 0 {
 					t.Fatal("Esc removed the track")
 				}
 				return
 			}
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if len(source.removed()) != 0 {
 				t.Fatal("Enter removed the track after the confirmation was invalidated")
 			}
@@ -278,7 +278,7 @@ func TestPlayerGuidedRemoveConfirmationInvalidatedOnResize(t *testing.T) {
 		if got := guidedSavePhase(m); got != saveChoosing {
 			t.Fatalf("resize closed the save chooser: %v", got)
 		}
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	})
 }
 
@@ -301,7 +301,7 @@ func TestPlayerGuidedPendingRemovalRevalidatedOnStateNotice(t *testing.T) {
 	if strings.Contains(view, "Remove "+track) {
 		t.Fatalf("the clipped confirmation is still drawn:\n%s", view)
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(source.removed()) != 0 {
 		t.Fatal("Enter removed the track after the confirmation was invalidated")
 	}

@@ -5,21 +5,16 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
 )
 
 // Estas capturas se pueden ejecutar en la base y en el candidato: solo usan
 // servicios falsos y los mismos mensajes públicos del modelo del asistente.
 func TestSetupPreservedNativeFrames(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	catalogTestStore(t)
 	capture := func(scene string, model tea.Model, width, height int, marker string) {
 		t.Helper()
-		view := model.View()
+		view := model.View().Content
 		expectSetupBounds(t, view, width, height)
 		if !strings.Contains(view, marker) {
 			t.Fatalf("%s lost %q", scene, marker)
@@ -75,7 +70,7 @@ func TestSetupPreservedNativeFrames(t *testing.T) {
 				model, _ = model.Update(setupRunes("masked-fixture"))
 			}
 			capture(scene, model, 40, 16, exit)
-			enter := tea.KeyMsg{Type: tea.KeyEnter}
+			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 			switch tc.scene {
 			case "offer":
 				model, cmd := model.Update(enter)

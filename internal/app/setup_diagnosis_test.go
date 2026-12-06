@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dcaceresc/pulso/internal/firewall"
 	"github.com/dcaceresc/pulso/internal/netcheck"
@@ -42,8 +42,8 @@ func completeSetup(t *testing.T, model tea.Model, cmd tea.Cmd) tea.Model {
 	return completeSetup(t, model, next)
 }
 
-func setupDiagnosisKey(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+func setupDiagnosisKey(s string) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Text: s}
 }
 
 func TestPairingDiagnosisDoesNotAssignVPNPolicyToLAN(t *testing.T) {
@@ -167,12 +167,12 @@ func TestSetupPairingDiagnosisWiring(t *testing.T) {
 		},
 	})
 	model = completeSetup(t, model, model.Init())
-	expectSetupText(t, model.View(), "Net 192.168.1.120 · LAN blocked", "d: diagnostics")
+	expectSetupText(t, model.View().Content, "Net 192.168.1.120 · LAN blocked", "d: diagnostics")
 
 	model, _ = model.Update(setupDiagnosisKey("d"))
-	expectSetupText(t, model.View(), "a: apply rules", "sudo ufw allow from 192.168.1.0/24")
+	expectSetupText(t, model.View().Content, "a: apply rules", "sudo ufw allow from 192.168.1.0/24")
 	model, _ = model.Update(setupDiagnosisKey("a"))
-	expectSetupText(t, model.View(), "a: confirm · any other key cancels")
+	expectSetupText(t, model.View().Content, "a: confirm · any other key cancels")
 	model, cmd := model.Update(setupDiagnosisKey("a"))
 	model = completeSetup(t, model, cmd)
 	want := [][]string{{"sudo", "ufw", "allow", "from", "192.168.1.0/24"}}

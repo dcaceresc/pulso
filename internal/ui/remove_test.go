@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
@@ -49,7 +49,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("a read-only catalog scheduled removal work")
 		}
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Remove Tren al Sur") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove Tren al Sur") {
 			t.Fatalf("a read-only catalog asked to remove:\n%s", view)
 		}
 		if len(out) != 0 {
@@ -71,7 +71,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("a row without a snapshot scheduled removal work")
 		}
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Remove Tren al Sur") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove Tren al Sur") {
 			t.Fatalf("a row without a snapshot asked to remove:\n%s", view)
 		}
 		if len(out) != 0 {
@@ -93,7 +93,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("a row without a track URI scheduled removal work")
 		}
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Remove Un episodio") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove Un episodio") {
 			t.Fatalf("a row without a track URI asked to remove:\n%s", view)
 		}
 	})
@@ -104,7 +104,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		m, _, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("/"))
 		m, _ = m.Update(playerViewKey("tren"))
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
 		if m.(*playerModel).removeAvailable() {
 			t.Fatal("search results offered the removal action")
@@ -113,7 +113,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("search results scheduled removal work")
 		}
-		if view := ansi.Strip(m.View()); strings.Contains(view, "Remove ") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove ") {
 			t.Fatalf("search results asked to remove:\n%s", view)
 		}
 	})
@@ -130,7 +130,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		if cmd != nil {
 			t.Fatal("a typed nil catalog scheduled removal work")
 		}
-		if view := ansi.Strip(model.View()); strings.Contains(view, "Remove ") {
+		if view := ansi.Strip(model.View().Content); strings.Contains(view, "Remove ") {
 			t.Fatalf("a typed nil catalog asked to remove:\n%s", view)
 		}
 	})
@@ -171,7 +171,7 @@ func TestRemoveExplainsWhyTheKeyCannotAct(t *testing.T) {
 			if cmd != nil {
 				t.Fatal("the remove key scheduled work without a removable row")
 			}
-			if view := ansi.Strip(m.View()); !strings.Contains(view, tc.want) {
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, tc.want) {
 				t.Fatalf("the key did not explain itself, want %q:\n%s", tc.want, view)
 			}
 		})
@@ -197,11 +197,11 @@ func TestRemoveConfirmsWithTrackAndPlaylist(t *testing.T) {
 	}
 
 	// Esc cierra la confirmación sin tocar nada.
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd != nil {
 		t.Fatal("Esc during the confirmation scheduled work")
 	}
-	view = ansi.Strip(m.View())
+	view = ansi.Strip(m.View().Content)
 	if strings.Contains(view, "from Rock Chileno?") {
 		t.Fatalf("Esc left the confirmation open:\n%s", view)
 	}
@@ -232,7 +232,7 @@ func TestRemoveConfirmsWithTrackAndPlaylist(t *testing.T) {
 		player.pending = true
 		m, _ = m.Update(playerViewState{state: playerState{Connected: true, SessionID: 5}, ok: true})
 		playerViewText(t, m, "Remove Estrechez de Corazón from Rock Chileno?")
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
 		if got := api.removed(); len(got) != 1 {
 			t.Fatalf("removed = %+v, want one removal without a playing track", got)
@@ -291,11 +291,11 @@ func TestRemoveSuccessNotifiesAndReloads(t *testing.T) {
 	m, out, _ := removeWorkspace(t, preferences{}, state, api)
 	m, _ = m.Update(playerViewKey("j"))
 	m, _ = m.Update(playerViewKey("x"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on the confirmation started no removal")
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Removed") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Removed") {
 		t.Fatalf("the workspace announced a removal before Spotify accepted:\n%s", view)
 	}
 	m = librarySettle(t, m, cmd)
@@ -347,7 +347,7 @@ func TestRemoveSuccessNotifiesAndReloads(t *testing.T) {
 	es := newSaveFake(libraryPlaylistsFixture())
 	localized, _, _ := removeWorkspace(t, preferences{Language: "es"}, saveTrackState(), es)
 	localized, _ = localized.Update(playerViewKey("x"))
-	localized, cmd = localized.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	localized, cmd = localized.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	localized = librarySettle(t, localized, cmd)
 	playerViewText(t, localized, "Se quitó Tren al Sur de Rock Chileno.")
 }
@@ -373,7 +373,7 @@ func TestRemoveDuplicatesRemoveOneOccurrence(t *testing.T) {
 	}
 	m, _, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("x"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	if got := api.removed(); len(got) != 1 ||
 		got[0] != (removeCall{playlistURI: "spotify:playlist:rock", trackURI: "spotify:track:one", snapshot: "snapshot-rock"}) {
@@ -405,7 +405,7 @@ func TestRemoveStaleSnapshotReadsAgainAndAsks(t *testing.T) {
 	m, out, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("j"))
 	m, _ = m.Update(playerViewKey("x"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on the confirmation started no removal")
 	}
@@ -414,7 +414,7 @@ func TestRemoveStaleSnapshotReadsAgainAndAsks(t *testing.T) {
 		t.Fatalf("removed = %+v, want one attempt with the stale snapshot", got)
 	}
 	// Nada se informó como quitado y la lista se volvió a leer.
-	if got := ansi.Strip(m.View()); strings.Contains(got, "Removed") {
+	if got := ansi.Strip(m.View().Content); strings.Contains(got, "Removed") {
 		t.Fatalf("a stale snapshot claimed a removal:\n%s", got)
 	}
 	if _, tracks, _ := api.requests(); len(tracks) != 2 || tracks[1] != 0 {
@@ -423,7 +423,7 @@ func TestRemoveStaleSnapshotReadsAgainAndAsks(t *testing.T) {
 	// La pregunta sigue ahí y hay que confirmarla otra vez.
 	playerViewText(t, m, "Remove Estrechez de Corazón from Rock Chileno?")
 
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter after the re-read did not ask Spotify again")
 	}
@@ -479,7 +479,7 @@ func TestRemoveAfterAddUsesTheFreshlyReadSnapshot(t *testing.T) {
 
 	// Guardar la pista en la lista abierta publica la versión 1 de Spotify.
 	m, _ = m.Update(playerViewKey("a"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on the chooser started no save")
 	}
@@ -497,7 +497,7 @@ func TestRemoveAfterAddUsesTheFreshlyReadSnapshot(t *testing.T) {
 	m, _ = m.Update(playerViewKey("j"))
 	m, _ = m.Update(playerViewKey("x"))
 	playerViewText(t, m, "Remove Estrechez de Corazón from Rock Chileno?")
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on the confirmation started no removal")
 	}
@@ -528,14 +528,14 @@ func TestRemoveAsksForWriteScopeThenRetriesOnce(t *testing.T) {
 	m, out, opened := removeWorkspace(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("j"))
 	m, _ = m.Update(playerViewKey("x"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	playerViewText(t, m, "Spotify needs your approval to change playlists. Enter: authorize again.")
 	if len(api.removed()) != 1 || len(upgraded.removed()) != 0 {
 		t.Fatalf("attempts before approval: %+v / %+v", api.removed(), upgraded.removed())
 	}
 
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter did not start the approval")
 	}
@@ -572,9 +572,9 @@ func TestRemoveAsksForWriteScopeThenRetriesOnce(t *testing.T) {
 		m, out, opened := removeWorkspace(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("j"))
 		m, _ = m.Update(playerViewKey("x"))
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
-		m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m, cmd = m.Update(playerViewRun(t, cmd))
 		m = librarySettle(t, m, cmd)
 		view := playerViewText(t, m, "Could not remove Estrechez de Corazón from Rock Chileno.")
@@ -605,9 +605,9 @@ func TestRemoveDeclinedApproval(t *testing.T) {
 	m, out, opened := removeWorkspace(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("j"))
 	m, _ = m.Update(playerViewKey("x"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	view := playerViewText(t, m, "Spotify authorization did not complete; nothing was removed.")
 	if len(api.removed()) != 1 {
@@ -649,7 +649,7 @@ func TestRemoveFailuresAreQuietAndLocalized(t *testing.T) {
 			m, out, _ := removeWorkspace(t, preferences{Language: tt.language}, saveTrackState(), api)
 			m, _ = m.Update(playerViewKey("j"))
 			m, _ = m.Update(playerViewKey("x"))
-			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			view := playerViewText(t, m, tt.want)
 			if strings.Contains(view, secret) {
@@ -672,9 +672,9 @@ func TestRemoveFailuresAreQuietAndLocalized(t *testing.T) {
 	m, _, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 	m, _ = m.Update(playerViewKey("j"))
 	m, _ = m.Update(playerViewKey("x"))
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
-	if _, next := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); next != nil {
+	if _, next := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); next != nil {
 		t.Fatal("a playlist this account cannot change offered an approval")
 	}
 	if _, grants := api.approval(); grants != 0 {
@@ -693,9 +693,9 @@ func TestRemoveWriteRefusalOffersApprovalInsteadOfBlamingThePlaylist(t *testing.
 		m, out, opened := removeWorkspace(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("j"))
 		m, _ = m.Update(playerViewKey("x"))
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
-		if view := ansi.Strip(m.View()); strings.Contains(view, "cannot change that playlist") {
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, "cannot change that playlist") {
 			t.Fatalf("a missing write grant was reported as an unchangeable playlist:\n%s", view)
 		}
 		playerViewText(t, m, "Spotify needs your approval to change playlists. Enter: authorize again.")
@@ -713,7 +713,7 @@ func TestRemoveWriteRefusalOffersApprovalInsteadOfBlamingThePlaylist(t *testing.
 		m, out, opened := removeWorkspace(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("j"))
 		m, _ = m.Update(playerViewKey("x"))
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
 		view := playerViewText(t, m, "Could not remove Estrechez de Corazón from Rock Chileno: this account cannot change that playlist.")
 		if strings.Contains(view, "authorize again") {
@@ -722,7 +722,7 @@ func TestRemoveWriteRefusalOffersApprovalInsteadOfBlamingThePlaylist(t *testing.
 		if len(out) != 0 {
 			t.Fatal("the definite refusal touched playback")
 		}
-		m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if cmd != nil || len(*opened) != 0 {
 			t.Fatalf("the definite refusal scheduled %v and opened %v", cmd, *opened)
 		}
@@ -740,19 +740,19 @@ func TestRemoveKeepsPreExistingKeys(t *testing.T) {
 	playing.Status = "playing"
 	for _, tt := range []struct {
 		name  string
-		key   tea.KeyMsg
+		key   tea.KeyPressMsg
 		state playerState
 		want  []playerCommand
 	}{
-		{"reproducir", tea.KeyMsg{Type: tea.KeySpace}, saveTrackState(), []playerCommand{{Name: "play"}}},
-		{"pausar", tea.KeyMsg{Type: tea.KeySpace}, playing, []playerCommand{{Name: "pause"}}},
+		{"reproducir", tea.KeyPressMsg{Code: tea.KeySpace}, saveTrackState(), []playerCommand{{Name: "play"}}},
+		{"pausar", tea.KeyPressMsg{Code: tea.KeySpace}, playing, []playerCommand{{Name: "pause"}}},
 		{"siguiente", playerViewKey("n"), saveTrackState(), []playerCommand{{Name: "skip_next"}}},
 		{"anterior", playerViewKey("b"), saveTrackState(), []playerCommand{{Name: "skip_prev"}}},
 		{"más volumen", playerViewKey("+"), saveTrackState(), []playerCommand{{Name: "set_volume", Volume: 55}}},
 		{"menos volumen", playerViewKey("-"), saveTrackState(), []playerCommand{{Name: "set_volume", Volume: 45}}},
 		{"aleatorio", playerViewKey("s"), saveTrackState(), []playerCommand{{Name: "set_shuffle", Shuffle: true}, {Name: "get_state"}}},
 		{"repetición", playerViewKey("r"), saveTrackState(), []playerCommand{{Name: "set_repeat", Repeat: "context"}, {Name: "get_state"}}},
-		{"reproducir la lista desde la fila", tea.KeyMsg{Type: tea.KeyEnter}, saveTrackState(), []playerCommand{{Name: "play", URI: "spotify:playlist:rock"}}},
+		{"reproducir la lista desde la fila", tea.KeyPressMsg{Code: tea.KeyEnter}, saveTrackState(), []playerCommand{{Name: "play", URI: "spotify:playlist:rock"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newSaveFake(libraryPlaylistsFixture())
@@ -789,7 +789,7 @@ func TestRemoveKeepsPreExistingKeys(t *testing.T) {
 		m, out, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 		m, _ = m.Update(playerViewKey("a"))
 		playerViewText(t, m, "Save to playlist · Rock Chileno")
-		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = librarySettle(t, m, cmd)
 		if got := api.saved(); len(got) != 1 || got[0] != (saveCall{playlistURI: "spotify:playlist:rock", trackURI: "spotify:track:one"}) {
 			t.Fatalf("saved = %+v, want the approved add flow", got)

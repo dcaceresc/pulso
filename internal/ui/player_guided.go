@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 type guidedPlayerPalette struct {
@@ -25,7 +25,7 @@ const (
 // igual que en el asistente, en vez de caer a la paleta de preferencias.
 func guidedPlayerStyles(styles playerStyles, theme string) playerStyles {
 	c := guidedThemeColors(theme)
-	color := func(hex string) lipgloss.Color { return lipgloss.Color(hex) }
+	color := lipgloss.Color
 	p := guidedPlayerPalette{}
 	p.surface = lipgloss.NewStyle().Foreground(color(c.text)).Background(color(c.bg))
 	p.dim = p.surface.Foreground(color(c.dim))

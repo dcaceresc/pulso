@@ -5,10 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 // compactPlayerTop identifica el marco por su estado, no por las otras cajas.
@@ -29,7 +27,7 @@ func TestCompactPlayerGeometry(t *testing.T) {
 			m := coverSixelPlayer(t, size.w, size.h)
 			m.state.PositionMS = 134000
 			m.state.PlaylistContext = "Rock Chileno"
-			rows := strings.Split(ansi.Strip(m.View()), "\n")
+			rows := strings.Split(ansi.Strip(m.View().Content), "\n")
 			if len(rows) != size.h {
 				t.Fatalf("height %d, want %d", len(rows), size.h)
 			}
@@ -134,28 +132,25 @@ func TestCompactPlayerShowsRemoteDeviceAt60Columns(t *testing.T) {
 // cuando su zona tiene el foco, la cola solo cuando la tabla la muestra, y la
 // caja del reproductor sigue apagada.
 func TestPlayerGuidedSplitFocusAccentsItsHeadings(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	m := e6DeclaredWorkspace(t).(*playerModel)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	for _, step := range []struct {
-		key   tea.KeyMsg
+		key   tea.KeyPressMsg
 		focus playerPanel
 		queue bool
 	}{
-		{tea.KeyMsg{Type: tea.KeyEsc}, playerFocusTable, false},
+		{tea.KeyPressMsg{Code: tea.KeyEsc}, playerFocusTable, false},
 		{playerViewKey("l"), playerFocusSidebar, false},
-		{tea.KeyMsg{Type: tea.KeyTab}, playerFocusSidebar, false},
+		{tea.KeyPressMsg{Code: tea.KeyTab}, playerFocusSidebar, false},
 		{playerViewKey("c"), playerFocusTable, true},
 		{playerViewKey("/"), playerFocusSearch, false},
-		{tea.KeyMsg{Type: tea.KeyEsc}, playerFocusTable, true},
+		{tea.KeyPressMsg{Code: tea.KeyEsc}, playerFocusTable, true},
 	} {
 		m.Update(step.key)
 		if m.focus != step.focus {
 			t.Fatalf("key %v focus %v, want %v", step.key, m.focus, step.focus)
 		}
-		rows := strings.Split(m.View(), "\n")
+		rows := strings.Split(m.View().Content, "\n")
 		styles := guidedPlayerStyles(m.styles(), m.preferences.Theme)
 		heading := m.mainTitle()
 		if m.saveTo.phase == saveIdle && !m.search.active && m.library.open() {

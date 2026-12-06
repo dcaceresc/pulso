@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dcaceresc/pulso/internal/spotify"
 )
 
-func playerViewKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+func playerViewKey(s string) tea.KeyPressMsg { return textKey(s) }
 
 func playerViewRun(t *testing.T, cmd tea.Cmd) tea.Msg {
 	t.Helper()
@@ -36,7 +36,7 @@ func playerViewRun(t *testing.T, cmd tea.Cmd) tea.Msg {
 
 func playerViewText(t *testing.T, m tea.Model, parts ...string) string {
 	t.Helper()
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	for _, part := range parts {
 		if !strings.Contains(view, part) {
 			t.Errorf("missing %q in view:\n%s", part, view)
@@ -51,7 +51,7 @@ func playerViewText(t *testing.T, m tea.Model, parts ...string) string {
 // salida, así que esa palabra sola no se prohíbe.
 func playerViewNoFooter(t *testing.T, m tea.Model) {
 	t.Helper()
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	for _, gone := range []string{"Tab focus", "Tab: library", "Tab: biblioteca", "F1 help",
 		"Esc back/quit", "Esc volver/salir", "S shuffle-list"} {
 		if strings.Contains(view, gone) {
@@ -76,7 +76,7 @@ func playerViewModel(t *testing.T, width, height int, state playerState) (tea.Mo
 func playerViewRows(t *testing.T, m tea.Model, width, height int) []string {
 	t.Helper()
 	m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if width < 1 || height < 1 {
 		if view != "" {
 			t.Fatalf("expected an empty view, got %q", view)
@@ -137,7 +137,7 @@ func TestPlayerViewLifecycle(t *testing.T) {
 	if strings.Contains(view, "Returned") {
 		t.Fatal("closed state stream still displays stale playback")
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace})
 	if cmd != nil || len(out) != 0 {
 		t.Fatal("closed state stream still accepts playback commands")
 	}
@@ -164,8 +164,8 @@ func TestPlayerViewResponsiveAndSafeMetadata(t *testing.T) {
 				return
 			}
 			view := strings.Join(rows, "\n")
-			if strings.ContainsAny(view, "\r\t\x00\x07\x1b") || strings.Contains(m.View(), "UNTRUSTED") || strings.Contains(m.View(), "\x1b[31m") {
-				t.Fatalf("metadata injected controls: %q", m.View())
+			if strings.ContainsAny(view, "\r\t\x00\x07\x1b") || strings.Contains(m.View().Content, "UNTRUSTED") || strings.Contains(m.View().Content, "\x1b[31m") {
+				t.Fatalf("metadata injected controls: %q", m.View().Content)
 			}
 			band := playerBand(size.width, size.height)
 			if band == playerBandInsufficient {
@@ -283,15 +283,15 @@ func TestPlayerViewWorkspaceLocalized(t *testing.T) {
 func TestPlayerViewZoneCommands(t *testing.T) {
 	m, out := playerViewModel(t, 120, 40, playerState{Connected: true})
 	for _, step := range []struct {
-		key   tea.KeyMsg
+		key   tea.KeyPressMsg
 		focus playerPanel
 	}{
 		{playerViewKey("l"), playerFocusSidebar},
 		{playerViewKey("c"), playerFocusTable},
 		{playerViewKey("/"), playerFocusSearch},
-		{tea.KeyMsg{Type: tea.KeyEsc}, playerFocusTable},
+		{tea.KeyPressMsg{Code: tea.KeyEsc}, playerFocusTable},
 		{playerViewKey("l"), playerFocusSidebar},
-		{tea.KeyMsg{Type: tea.KeyEsc}, playerFocusTable},
+		{tea.KeyPressMsg{Code: tea.KeyEsc}, playerFocusTable},
 	} {
 		var cmd tea.Cmd
 		m, cmd = m.Update(step.key)
@@ -307,7 +307,7 @@ func TestPlayerViewZoneCommands(t *testing.T) {
 		}
 	}
 	// Tab ya no cambia el foco y Shift+Tab tampoco.
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyShiftTab}} {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyTab}, {Code: tea.KeyTab, Mod: tea.ModShift}} {
 		before := m.(*playerModel).focus
 		if _, cmd := m.Update(key); cmd != nil {
 			t.Fatalf("%q scheduled work", key.String())
@@ -336,14 +336,14 @@ func TestPlayerViewSearchInputSwallowsCommands(t *testing.T) {
 	if strings.Contains(view, "Search tracks") {
 		t.Fatalf("typing opened the catalog overlay:\n%s", view)
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	playerViewText(t, m, "Search: qsr+-_")
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace})
 	playerViewText(t, m, "Search: qsr+- _")
 	if len(out) != 0 {
 		t.Fatal("typing space toggled playback")
 	}
-	if m.View() == "" {
+	if m.View().Content == "" {
 		t.Fatal("typing quit the workspace")
 	}
 }
@@ -351,10 +351,10 @@ func TestPlayerViewSearchInputSwallowsCommands(t *testing.T) {
 func TestPlayerViewSearchBlur(t *testing.T) {
 	for _, tt := range []struct {
 		name string
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 	}{
-		{"enter", tea.KeyMsg{Type: tea.KeyEnter}},
-		{"escape", tea.KeyMsg{Type: tea.KeyEsc}},
+		{"enter", tea.KeyPressMsg{Code: tea.KeyEnter}},
+		{"escape", tea.KeyPressMsg{Code: tea.KeyEsc}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, out := playerViewModel(t, 100, 21, playerState{Connected: true})
@@ -372,7 +372,7 @@ func TestPlayerViewSearchBlur(t *testing.T) {
 			if strings.Contains(view, "Search: zzr_") {
 				t.Fatalf("blurred input kept its cursor:\n%s", view)
 			}
-			if m.View() == "" {
+			if m.View().Content == "" {
 				t.Fatal("blurring quit the workspace")
 			}
 			// Focus is back on a panel where q quits.
@@ -397,13 +397,13 @@ func TestPlayerViewQuitKeys(t *testing.T) {
 		{"sidebar", "l"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, key := range []tea.KeyMsg{playerViewKey("q"), {Type: tea.KeyCtrlC}} {
+			for _, key := range []tea.KeyPressMsg{playerViewKey("q"), {Code: 'c', Mod: tea.ModCtrl}} {
 				m, out := playerViewModel(t, 100, 30, playerState{Connected: true, Volume: 50})
 				if tt.zone != "" {
 					m, _ = m.Update(playerViewKey(tt.zone))
 				}
 				m, quit := m.Update(key)
-				if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View() != "" {
+				if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View().Content != "" {
 					t.Fatalf("%q did not quit from the %s", key.String(), tt.name)
 				}
 				if len(out) != 0 {
@@ -418,11 +418,11 @@ func TestPlayerViewQuitKeys(t *testing.T) {
 			if zone != "" {
 				m, _ = m.Update(playerViewKey(zone))
 			}
-			m, quit := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m, quit := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			if quit != nil {
 				t.Fatalf("Esc from the %q zone returned a command", zone)
 			}
-			if m.View() == "" {
+			if m.View().Content == "" {
 				t.Fatalf("Esc from the %q zone quit the workspace", zone)
 			}
 			if got := m.(*playerModel).focus; got != playerFocusTable {
@@ -437,7 +437,7 @@ func TestPlayerViewQuitKeys(t *testing.T) {
 		m, _ := playerViewModel(t, 100, 30, playerState{Connected: true})
 		m, _ = m.Update(playerViewKey("/"))
 		m, quit := m.Update(playerViewKey("q"))
-		if quit != nil || m.View() == "" {
+		if quit != nil || m.View().Content == "" {
 			t.Fatal("q quit the workspace from the search field")
 		}
 		playerViewText(t, m, "Search: q_")
@@ -445,8 +445,8 @@ func TestPlayerViewQuitKeys(t *testing.T) {
 	t.Run("ctrl+c in the search field", func(t *testing.T) {
 		m, _ := playerViewModel(t, 100, 30, playerState{Connected: true})
 		m, _ = m.Update(playerViewKey("/"))
-		m, quit := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
-		if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View() != "" {
+		m, quit := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+		if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View().Content != "" {
 			t.Fatal("Ctrl+C did not quit from the search field")
 		}
 	})
@@ -457,15 +457,15 @@ func TestPlayerViewSelectionMoves(t *testing.T) {
 	m, out := playerViewModel(t, 100, 30, playerState{Connected: true, Queue: queue})
 	playerViewText(t, m, "›  1  A")
 	for _, tt := range []struct {
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 		want string
 	}{
 		{playerViewKey("j"), "›  2  B"},
 		{playerViewKey("k"), "›  1  A"},
-		{tea.KeyMsg{Type: tea.KeyDown}, "›  2  B"},
-		{tea.KeyMsg{Type: tea.KeyDown}, "›  3  C"},
-		{tea.KeyMsg{Type: tea.KeyDown}, "›  3  C"},
-		{tea.KeyMsg{Type: tea.KeyUp}, "›  2  B"},
+		{tea.KeyPressMsg{Code: tea.KeyDown}, "›  2  B"},
+		{tea.KeyPressMsg{Code: tea.KeyDown}, "›  3  C"},
+		{tea.KeyPressMsg{Code: tea.KeyDown}, "›  3  C"},
+		{tea.KeyPressMsg{Code: tea.KeyUp}, "›  2  B"},
 	} {
 		var cmd tea.Cmd
 		m, cmd = m.Update(tt.key)
@@ -486,7 +486,7 @@ func TestPlayerViewSelectionMoves(t *testing.T) {
 		{playerState{}, "Queue unavailable"},
 	} {
 		empty, _ := playerViewModel(t, 100, 30, tt.state)
-		for _, key := range []tea.KeyMsg{playerViewKey("j"), playerViewKey("k"), {Type: tea.KeyDown}, {Type: tea.KeyUp}} {
+		for _, key := range []tea.KeyPressMsg{playerViewKey("j"), playerViewKey("k"), {Code: tea.KeyDown}, {Code: tea.KeyUp}} {
 			empty, _ = empty.Update(key)
 		}
 		playerViewText(t, empty, tt.want)
@@ -496,13 +496,13 @@ func TestPlayerViewSelectionMoves(t *testing.T) {
 func TestPlayerViewPlaybackKeys(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
-		key    tea.KeyMsg
+		key    tea.KeyPressMsg
 		status string
 		volume int
 		want   playerCommand
 	}{
-		{"pause", tea.KeyMsg{Type: tea.KeySpace}, "playing", 50, playerCommand{Name: "pause"}},
-		{"resume", tea.KeyMsg{Type: tea.KeySpace}, "paused", 50, playerCommand{Name: "play"}},
+		{"pause", tea.KeyPressMsg{Code: tea.KeySpace}, "playing", 50, playerCommand{Name: "pause"}},
+		{"resume", tea.KeyPressMsg{Code: tea.KeySpace}, "paused", 50, playerCommand{Name: "play"}},
 		{"next", playerViewKey("n"), "playing", 50, playerCommand{Name: "skip_next"}},
 		{"previous", playerViewKey("b"), "playing", 50, playerCommand{Name: "skip_prev"}},
 		{"louder", playerViewKey("+"), "playing", 50, playerCommand{Name: "set_volume", Volume: 55}},
@@ -537,10 +537,10 @@ func TestPlayerViewPlaybackKeys(t *testing.T) {
 func TestPlayerViewNonblockingAndQuit(t *testing.T) {
 	for _, tt := range []struct {
 		name string
-		quit tea.KeyMsg
+		quit tea.KeyPressMsg
 	}{
 		{"q", playerViewKey("q")},
-		{"ctrl+c", tea.KeyMsg{Type: tea.KeyCtrlC}},
+		{"ctrl+c", tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -568,7 +568,7 @@ func TestPlayerViewNonblockingAndQuit(t *testing.T) {
 				t.Fatal("full command channel was changed")
 			}
 			m, quit := m.Update(tt.quit)
-			if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View() != "" {
+			if _, ok := playerViewRun(t, quit).(tea.QuitMsg); !ok || m.View().Content != "" {
 				t.Fatal("quit did not end the view")
 			}
 			if _, again := m.Update(playerViewRun(t, next)); again != nil {
@@ -599,7 +599,7 @@ func TestPlayerViewCatalogKeysNoLongerOpenAnOverlay(t *testing.T) {
 	if next == nil {
 		t.Fatal("the workspace stopped receiving playback state")
 	}
-	before := ansi.Strip(m.View())
+	before := ansi.Strip(m.View().Content)
 	if strings.Contains(before, "Search tracks") || strings.Contains(before, "Fixture result") {
 		t.Fatalf("a catalog overlay is still rendered:\n%s", before)
 	}
@@ -610,7 +610,7 @@ func TestPlayerViewCatalogKeysNoLongerOpenAnOverlay(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("s scheduled work instead of a command")
 	}
-	if after := ansi.Strip(m.View()); after == before {
+	if after := ansi.Strip(m.View().Content); after == before {
 		t.Fatalf("s did not reflect the requested shuffle:\n%s", after)
 	}
 	select {
@@ -635,7 +635,7 @@ func TestPlayerViewCatalogKeysNoLongerOpenAnOverlay(t *testing.T) {
 	if got := m.(*playerModel).focus; got != playerFocusSidebar {
 		t.Fatalf("l left the focus on %v", got)
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "Fixture playlist") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "Fixture playlist") {
 		t.Fatalf("l opened the playlist overlay:\n%s", view)
 	}
 
@@ -661,15 +661,15 @@ func TestPlayerViewPreferenceShortcuts(t *testing.T) {
 	// La ayuda es la única referencia: `F2` y `F3` viven ahí, no en el pie.
 	m, _ = m.Update(playerViewKey("?"))
 	playerViewText(t, m, "Pulso · Help", "Language or theme", "F2 / F3")
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	playerViewText(t, m, "Pulso", "Playback")
 	if len(saved) != 0 {
 		t.Fatalf("startup unexpectedly saved: %v", saved)
 	}
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyF2})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
 	playerViewText(t, m, "Pulso", "Reproducción", "Cargando")
 	for range 3 {
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyF3})
+		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
 	}
 	want := []preferences{{Language: "es", Theme: "standard"}, {Language: "es", Theme: "dark"}, {Language: "es", Theme: "light"}, {Language: "es", Theme: "standard"}}
 	if fmt.Sprint(saved) != fmt.Sprint(want) {
@@ -708,7 +708,7 @@ func TestPlayerViewSearchFieldPreferences(t *testing.T) {
 	}, "fixture-id", nil)
 	m.Init()
 	m, _ = m.Update(playerViewKey("/"))
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyF2})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
 	playerViewText(t, m, "Buscar:")
 	if len(saved) != 1 || saved[0].Language != "es" {
 		t.Fatalf("a shortcut inside the search field did not persist: %v", saved)
@@ -716,7 +716,7 @@ func TestPlayerViewSearchFieldPreferences(t *testing.T) {
 	if len(out) != 0 {
 		t.Fatal("a shortcut inside the search field sent a command")
 	}
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatal("Ctrl+C in the search field did not quit")
 	}
@@ -777,16 +777,16 @@ func playerViewClockModel(t *testing.T, clock func() time.Time, state playerStat
 func TestPlayerViewSeekKeys(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
-		key      tea.KeyMsg
+		key      tea.KeyPressMsg
 		position int64
 		duration int64
 		want     int64
 	}{
-		{"forward", tea.KeyMsg{Type: tea.KeyRight}, 60000, 200000, 70000},
-		{"back", tea.KeyMsg{Type: tea.KeyLeft}, 60000, 200000, 50000},
-		{"forward stops at the duration", tea.KeyMsg{Type: tea.KeyRight}, 195000, 200000, 200000},
-		{"back stops at the start", tea.KeyMsg{Type: tea.KeyLeft}, 3000, 200000, 0},
-		{"unknown duration keeps only the floor", tea.KeyMsg{Type: tea.KeyLeft}, 3000, 0, 0},
+		{"forward", tea.KeyPressMsg{Code: tea.KeyRight}, 60000, 200000, 70000},
+		{"back", tea.KeyPressMsg{Code: tea.KeyLeft}, 60000, 200000, 50000},
+		{"forward stops at the duration", tea.KeyPressMsg{Code: tea.KeyRight}, 195000, 200000, 200000},
+		{"back stops at the start", tea.KeyPressMsg{Code: tea.KeyLeft}, 3000, 200000, 0},
+		{"unknown duration keeps only the floor", tea.KeyPressMsg{Code: tea.KeyLeft}, 3000, 0, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, out := playerViewGlobalKeys(t, preferences{}, playerState{
@@ -811,7 +811,7 @@ func TestPlayerViewSeekKeys(t *testing.T) {
 	}
 	t.Run("disconnected", func(t *testing.T) {
 		m, out := playerViewGlobalKeys(t, preferences{}, playerState{PositionMS: 60000, Track: playerTrack{DurationMS: 200000}})
-		for _, key := range []tea.KeyMsg{{Type: tea.KeyLeft}, {Type: tea.KeyRight}} {
+		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyLeft}, {Code: tea.KeyRight}} {
 			if _, cmd := m.Update(key); cmd != nil {
 				t.Fatal("a disconnected session scheduled work")
 			}
@@ -835,7 +835,7 @@ func TestPlayerViewSeekKeys(t *testing.T) {
 		m := NewPlayerModelWithPreferences(ctx, states, out, 120, 40, preferences{}, nil, "", nil)
 		m.(*playerModel).clock = func() time.Time { return anchor.Add(5 * time.Second) }
 		m, _ = m.Update(playerViewRun(t, m.Init()))
-		if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRight}); cmd != nil {
+		if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyRight}); cmd != nil {
 			t.Fatal("seeking scheduled work")
 		}
 		select {
@@ -868,7 +868,7 @@ func TestPlayerViewTransportCyclesModes(t *testing.T) {
 			m, out := playerViewGlobalKeys(t, preferences{}, playerState{
 				Connected: true, SessionID: 9, Shuffle: tt.shuffle, Repeat: tt.repeat,
 			})
-			before := ansi.Strip(m.View())
+			before := ansi.Strip(m.View().Content)
 			if _, cmd := m.Update(playerViewKey(tt.key)); cmd != nil {
 				t.Fatal("a mode key scheduled work")
 			}
@@ -891,7 +891,7 @@ func TestPlayerViewTransportCyclesModes(t *testing.T) {
 			default:
 			}
 			// The requested mode shows until Soloist reports its own value.
-			if after := ansi.Strip(m.View()); after == before {
+			if after := ansi.Strip(m.View().Content); after == before {
 				t.Fatalf("the requested mode was not reflected:\n%s", after)
 			}
 		})
@@ -918,7 +918,7 @@ func TestPlayerViewSeekWorksFromEveryZone(t *testing.T) {
 			if tt.zone != "" {
 				m, _ = m.Update(playerViewKey(tt.zone))
 			}
-			if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRight}); cmd != nil {
+			if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyRight}); cmd != nil {
 				t.Fatalf("the seek scheduled work in the %s zone", tt.name)
 			}
 			select {
@@ -958,7 +958,7 @@ func TestPlayerViewShuffleAndRepeatWorkOutsideTheBar(t *testing.T) {
 				if tt.zone != "" {
 					m, _ = m.Update(playerViewKey(tt.zone))
 				}
-				before := ansi.Strip(m.View())
+				before := ansi.Strip(m.View().Content)
 				if _, cmd := m.Update(playerViewKey(tc.key)); cmd != nil {
 					t.Fatal("a mode key scheduled work")
 				}
@@ -980,7 +980,7 @@ func TestPlayerViewShuffleAndRepeatWorkOutsideTheBar(t *testing.T) {
 				default:
 				}
 				// The requested mode shows until Soloist reports its own value.
-				if after := ansi.Strip(m.View()); after == before {
+				if after := ansi.Strip(m.View().Content); after == before {
 					t.Fatalf("%q was not reflected in the workspace:\n%s", tc.key, after)
 				}
 			}
@@ -1293,7 +1293,7 @@ func TestPlayerViewPanelStateRows(t *testing.T) {
 				}
 				m, _ = m.Update(playerViewKey("/"))
 				m, _ = m.Update(playerViewKey("tren"))
-				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if got := playerViewSearchState(t, m); got != v.unauthorized {
 					t.Fatalf("search unauthorized row = %q", got)
 				}
@@ -1545,13 +1545,13 @@ func playerViewRetiredZone(t *testing.T, zone string) (tea.Model, chan playerCom
 // zonas y tampoco emiten un comando de reproducción.
 func TestPlayerViewRetiredKeysDoNothing(t *testing.T) {
 	for _, zone := range []string{"queue", "playlist", "library", "results"} {
-		for _, key := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyShiftTab},
-			{Type: tea.KeyF1}, playerViewKey("p"), playerViewKey("S")} {
+		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyTab}, {Code: tea.KeyTab, Mod: tea.ModShift},
+			{Code: tea.KeyF1}, playerViewKey("p"), playerViewKey("S")} {
 			t.Run(zone+"/"+key.String(), func(t *testing.T) {
 				m, out := playerViewRetiredZone(t, zone)
 				player := m.(*playerModel)
 				focus := player.focus
-				before := ansi.Strip(m.View())
+				before := ansi.Strip(m.View().Content)
 				after, cmd := m.Update(key)
 				player = after.(*playerModel)
 				if cmd != nil {
@@ -1563,7 +1563,7 @@ func TestPlayerViewRetiredKeysDoNothing(t *testing.T) {
 				if player.help {
 					t.Fatalf("%q opened the help view", key.String())
 				}
-				if got := ansi.Strip(after.View()); got != before {
+				if got := ansi.Strip(after.View().Content); got != before {
 					t.Fatalf("%q changed the workspace:\n%s", key.String(), got)
 				}
 				// El canal se vacía: una tecla que solo emitiera un comando falla aquí.
@@ -1585,16 +1585,16 @@ func TestPlayerViewTransportIsGlobal(t *testing.T) {
 		t.Run(zone, func(t *testing.T) {
 			keys := []struct {
 				name string
-				key  tea.KeyMsg
+				key  tea.KeyPressMsg
 				want playerCommand
 			}{
-				{"space", tea.KeyMsg{Type: tea.KeySpace}, playerCommand{Name: "play"}},
+				{"space", tea.KeyPressMsg{Code: tea.KeySpace}, playerCommand{Name: "play"}},
 				{"n", playerViewKey("n"), playerCommand{Name: "skip_next"}},
 				{"b", playerViewKey("b"), playerCommand{Name: "skip_prev"}},
 				{"+", playerViewKey("+"), playerCommand{Name: "set_volume", Volume: 55}},
 				{"-", playerViewKey("-"), playerCommand{Name: "set_volume", Volume: 45}},
-				{"left", tea.KeyMsg{Type: tea.KeyLeft}, playerCommand{Name: "seek", PositionMS: 50000}},
-				{"right", tea.KeyMsg{Type: tea.KeyRight}, playerCommand{Name: "seek", PositionMS: 70000}},
+				{"left", tea.KeyPressMsg{Code: tea.KeyLeft}, playerCommand{Name: "seek", PositionMS: 50000}},
+				{"right", tea.KeyPressMsg{Code: tea.KeyRight}, playerCommand{Name: "seek", PositionMS: 70000}},
 			}
 			for _, tt := range keys {
 				t.Run(tt.name, func(t *testing.T) {
@@ -1648,7 +1648,7 @@ func TestPlayerViewSearchReachableAtEverySize(t *testing.T) {
 					playerViewText(t, m, "Search:")
 				}
 				// Esc blurs the empty field, so the next zone starts from the table.
-				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			}
 		})
 	}
@@ -1662,7 +1662,7 @@ func TestPlayerViewAccentContrast(t *testing.T) {
 			p := preferences{Language: "en", Theme: theme}
 			model := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, p, nil, "", nil)
 			styles := model.(*playerModel).styles()
-			palette := p.Palette()
+			palette := p.Palette(true)
 			if styles.banner.GetForeground() != palette.AccentText || styles.banner.GetBackground() != palette.Accent {
 				t.Fatalf("the banner does not pair accent text with the accent surface: %+v", styles.banner)
 			}
@@ -1691,11 +1691,11 @@ func TestPlayerViewUnauthorizedSearchEnterStartsAuth(t *testing.T) {
 	m, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true}, nil, authorize, "fixture-client")
 	m, _ = m.Update(playerViewKey("/"))
 	m, _ = m.Update(playerViewKey("tren"))
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got := m.(*playerModel).focus; got != playerFocusTable {
 		t.Fatalf("submitting a search focused %v", got)
 	}
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter on the unauthorized row did not start authorization")
 	}
@@ -1708,7 +1708,7 @@ func TestPlayerViewUnauthorizedSearchEnterStartsAuth(t *testing.T) {
 	default:
 		t.Fatal("the authorize seam was never called")
 	}
-	if m, _ = m.Update(msg); m.View() == "" {
+	if m, _ = m.Update(msg); m.View().Content == "" {
 		t.Fatal("a failed authorization blanked the workspace")
 	}
 }
@@ -1732,7 +1732,7 @@ func TestPlayerViewRendersNoFooter(t *testing.T) {
 				playerViewRows(t, m, size.width, size.height)
 				playerViewNoFooter(t, m)
 				if zone == "/" {
-					m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+					m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 				}
 			}
 		})
@@ -1901,7 +1901,7 @@ func TestPlayerViewProfileFailureKeepsPlaceholder(t *testing.T) {
 		t.Fatalf("raw failure text reached the view:\n%s", view)
 	}
 	// La barra sigue respondiendo: ninguna tecla repite la petición.
-	for _, key := range []tea.KeyMsg{playerViewKey("j"), playerViewKey("k"), playerViewKey("l"), playerViewKey("/"), playerViewKey("a")} {
+	for _, key := range []tea.KeyPressMsg{playerViewKey("j"), playerViewKey("k"), playerViewKey("l"), playerViewKey("/"), playerViewKey("a")} {
 		var cmd tea.Cmd
 		m, cmd = m.Update(key)
 		if cmd != nil {
@@ -1953,7 +1953,7 @@ func TestPlayerViewProfileAfterAuthorization(t *testing.T) {
 	playerViewText(t, m, "@user")
 	// La autorización instala el catálogo y pide el nombre una sola vez.
 	m = libraryFocusSidebar(t, m)
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = librarySettle(t, m, cmd)
 	playerViewText(t, m, "@beto")
 	if got := api.requests(); got != 1 {
@@ -2444,7 +2444,7 @@ func TestPlayerGuidedSplitPresets(t *testing.T) {
 				if playerViewFindRow(playerViewRows(t, m, w, h), "en foco") >= 0 {
 					t.Fatal("table retained inverse focus after l")
 				}
-				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 				m.Update(playerViewKey("c"))
 				rows = playerViewRows(t, m, w, h)
 				if playerViewFindRow(rows, "Reproducción · 2 canciones") < 0 ||
@@ -2724,7 +2724,7 @@ func TestPlayerViewPromotesOverflowSentence(t *testing.T) {
 		return nil, errors.New("offline fixture")
 	}
 	unauthorized, _, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true}, nil, authorize, "fixture-client")
-	if view := ansi.Strip(unauthorized.View()); !strings.Contains(view, "No Spotify. Enter: connect") {
+	if view := ansi.Strip(unauthorized.View().Content); !strings.Contains(view, "No Spotify. Enter: connect") {
 		t.Fatalf("the library lost its connection action:\n%s", view)
 	}
 }
@@ -3122,7 +3122,7 @@ func TestDiscoverPlaysARecommendationFromThePlayingSeed(t *testing.T) {
 	if seeds := fake.requestedSeeds(); len(seeds) != 1 || seeds[0] != "spotify:track:seed" {
 		t.Fatalf("seeds = %v", seeds)
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "recommendations") || strings.Contains(view, "Discover") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "recommendations") || strings.Contains(view, "Discover") {
 		t.Fatalf("a successful discovery left a notice:\n%s", view)
 	}
 }
@@ -3245,7 +3245,7 @@ func TestDiscoverDropsALateAnswerAfterANewerAction(t *testing.T) {
 		apply func(t *testing.T, m tea.Model, out chan playerCommand) tea.Model
 	}{
 		{"playback command", func(t *testing.T, m tea.Model, out chan playerCommand) tea.Model {
-			m, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace})
 			select {
 			case command := <-out:
 				if command.Name != "pause" {
@@ -3280,7 +3280,7 @@ func TestDiscoverDropsALateAnswerAfterANewerAction(t *testing.T) {
 			if len(out) != 0 {
 				t.Fatalf("a late answer still played after a newer action (%d commands)", len(out))
 			}
-			if view := ansi.Strip(m.View()); strings.Contains(view, "recommendation") || strings.Contains(view, "Discover") {
+			if view := ansi.Strip(m.View().Content); strings.Contains(view, "recommendation") || strings.Contains(view, "Discover") {
 				t.Fatalf("a late answer left a notice:\n%s", view)
 			}
 		})

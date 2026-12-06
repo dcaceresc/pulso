@@ -9,10 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/dcaceresc/pulso/internal/firewall"
 	"github.com/dcaceresc/pulso/internal/netcheck"
@@ -149,7 +148,7 @@ func TestSetupGuidedSplitNavigatorAndTask(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := setupGuidedModel(t, SetupAwaitPairing, tc.language)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 108, 23)
 			expectSetupText(t, view, tc.title, tc.context, tc.required,
 				tc.install, tc.key, tc.pair, tc.catalog,
@@ -198,7 +197,7 @@ func TestSetupGuidedSplitCurrentStepFollowsNativeProgress(t *testing.T) {
 			state := map[string]SetupState{"install": SetupMissing, "key": SetupNeedsKey, "catalog": SetupReady}[tc.state]
 			model := setupGuidedModel(t, state, tc.language)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 108, 23)
 			expectSetupText(t, view, tc.current, tc.count)
 			for _, part := range tc.task {
@@ -227,7 +226,7 @@ func TestSetupGuidedNavigatorAlwaysFourRequiredSteps(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := setupGuidedModel(t, SetupAwaitPairing, tc.language)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 108, 23)
 			expectSetupText(t, view, tc.summary)
 			expectSetupText(t, view, tc.rows...)
@@ -239,7 +238,7 @@ func TestSetupGuidedNavigatorAlwaysFourRequiredSteps(t *testing.T) {
 			expectGuidedNavigator(t, view, 108)
 
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			view = model.View()
+			view = plainSetupView(model)
 			expectSetupBounds(t, view, 64, 22)
 			expectSetupText(t, view, tc.summary)
 			for _, banned := range []string{"OPTIONAL", "OPCIONAL", "Optional", "Opcional", "F4"} {
@@ -274,7 +273,7 @@ func TestSetupGuidedNarrowKeepsOneOrientationLine(t *testing.T) {
 			state := map[string]SetupState{"key": SetupNeedsKey, "pair": SetupAwaitPairing, "catalog": SetupReady}[tc.state]
 			model := setupGuidedModel(t, state, tc.language)
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 64, 22)
 			expectSetupText(t, view, tc.summary)
 			for _, part := range tc.body {
@@ -300,14 +299,14 @@ func TestSetupGuidedNarrowKeepsOneOrientationLine(t *testing.T) {
 func TestSetupGuidedTinyKeepsExistingEssentials(t *testing.T) {
 	model := setupGuidedModel(t, SetupNeedsKey, "en")
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 40, 16)
 	expectSetupText(t, view, "Welcome to Pulso", "[ SETUP ]", "Soloist key", "Waiting for key", "Key:", "Enter: start", "Quit: Esc")
 	expectNoNavigator(t, view)
 
 	model = setupGuidedModel(t, SetupAwaitPairing, "es")
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 25, Height: 8})
-	view = model.View()
+	view = plainSetupView(model)
 	expectSetupBounds(t, view, 25, 8)
 	expectSetupText(t, setupFlat(view), "Esperando el emparejamiento")
 	expectSetupText(t, view, "Salir: Esc")
@@ -333,7 +332,7 @@ func TestSetupGuidedBreakpoints(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			model := setupGuidedModel(t, SetupAwaitPairing, "en")
 			model, _ = model.Update(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, tc.width, tc.height)
 			if got := strings.Contains(view, "This session's path"); got != tc.split {
 				t.Fatalf("%dx%d split navigator = %v, want %v:\n%s", tc.width, tc.height, got, tc.split, view)
@@ -360,7 +359,7 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 		Install:       func(context.Context) error { return nil },
 	}, preferences{})
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 108, 23)
 	expectSetupText(t, setupGuidedFlat(view), "Install Soloist", "Pulso needs Soloist to play audio through the official Spotify client.",
 		"Source: official Spotify build", "Permissions: user folder only", "No administrator rights are needed and PATH is not modified.",
@@ -380,7 +379,7 @@ func TestSetupGuidedInstallKeepsExplanationsAndTarget(t *testing.T) {
 	expectNoDuplicateOrientation(t, view)
 
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-	view = model.View()
+	view = plainSetupView(model)
 	expectSetupBounds(t, view, 64, 22)
 	expectSetupText(t, view, "Required 0/4 · now: Install")
 	if strings.Contains(view, "optional:") || strings.Contains(view, "OPTIONAL") || strings.Contains(view, "opcional:") {
@@ -398,7 +397,7 @@ func TestSetupGuidedInstallFailureKeepsRecoveryVisible(t *testing.T) {
 	model := setupInstallFailure(t, func() (string, error) { return setupInstallTarget, nil }, preferences{},
 		context.DeadlineExceeded)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 64, 22)
 	flat := setupFlat(view)
 	expectSetupText(t, flat, "Installation failed", "Soloist download timed out.", "Check your connection and retry.",
@@ -420,11 +419,11 @@ func TestSetupGuidedInstallingShowsTruthfulState(t *testing.T) {
 		Install:       func(context.Context) error { return nil },
 	}, preferences{})
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-	model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("install did not wait for its command")
 	}
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 64, 22)
 	expectSetupText(t, setupFlat(view), "Installing Soloist", "Working",
 		"Downloading the official Spotify build and installing it in your user folder.",
@@ -467,18 +466,18 @@ func TestSetupGuidedApplyGateUsesTaskSpace(t *testing.T) {
 	model = completeSetup(t, model, model.Init())
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 34})
 	model, _ = model.Update(setupRunes("d"))
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 108, 34)
 	expectSetupText(t, view, "a: apply rules", "CAUSE", "COMMANDS")
 	expectGuidedNavigator(t, view, 108)
 
 	model, _ = model.Update(setupRunes("a"))
-	expectSetupText(t, model.View(), "a: confirm · any other key cancels")
+	expectSetupText(t, plainSetupView(model), "a: confirm · any other key cancels")
 
 	// El alto real de la tarea ya no admite el aviso completo aunque el ancho
 	// original de la terminal siga siendo 108: la confirmación se invalida.
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	view = model.View()
+	view = plainSetupView(model)
 	expectSetupBounds(t, view, 108, 23)
 	expectSetupText(t, setupFlat(view), "Enlarge the window to review and apply the rules.")
 	for _, banned := range []string{"a: apply rules", "a: confirm"} {
@@ -486,7 +485,7 @@ func TestSetupGuidedApplyGateUsesTaskSpace(t *testing.T) {
 			t.Fatalf("task space kept %q without a complete preview:\n%s", banned, view)
 		}
 	}
-	for _, key := range []tea.KeyMsg{setupRunes("a"), setupRunes("a"), setupRunes("A"), setupRunes("A")} {
+	for _, key := range []tea.KeyPressMsg{setupRunes("a"), setupRunes("a"), setupRunes("A"), setupRunes("A")} {
 		var cmd tea.Cmd
 		model, cmd = model.Update(key)
 		if cmd != nil || applied != 0 {
@@ -495,9 +494,9 @@ func TestSetupGuidedApplyGateUsesTaskSpace(t *testing.T) {
 	}
 
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 34})
-	expectSetupText(t, model.View(), "a: apply rules", "CAUSE", "COMMANDS")
+	expectSetupText(t, plainSetupView(model), "a: apply rules", "CAUSE", "COMMANDS")
 	model, _ = model.Update(setupRunes("a"))
-	expectSetupText(t, model.View(), "a: confirm · any other key cancels")
+	expectSetupText(t, plainSetupView(model), "a: confirm · any other key cancels")
 	if applied != 0 {
 		t.Fatalf("arming executed %d commands", applied)
 	}
@@ -509,7 +508,7 @@ func TestSetupGuidedCatalogLinkUsesTaskSpace(t *testing.T) {
 	link := "https://accounts.spotify.com/authorize?client_id=0123456789abcdef0123456789abcdef&state=" + strings.Repeat("y", 1500-len("https://accounts.spotify.com/authorize?client_id=0123456789abcdef0123456789abcdef&state="))
 	model := catalogPendingModel(t, link, preferences{})
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
-	view := model.View()
+	view := plainSetupView(model)
 	expectSetupBounds(t, view, 108, 23)
 	expectSetupText(t, setupGuidedFlat(view), "Enlarge the terminal to see the authorization link.")
 	expectSetupText(t, view, "e: edit Client ID", "Quit: Esc")
@@ -524,7 +523,7 @@ func TestSetupGuidedCatalogLinkUsesTaskSpace(t *testing.T) {
 	expectNoDuplicateOrientation(t, view)
 
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 40})
-	view = model.View()
+	view = plainSetupView(model)
 	expectSetupBounds(t, view, 108, 40)
 	expectSetupText(t, setupGuidedFlat(view), "If the browser did not open, use this exact link", "Join the rows without spaces or line breaks:")
 	if !strings.Contains(setupGuidedTask(view), link) {
@@ -587,7 +586,7 @@ func TestSetupGuidedReinspectionDoesNotClaimReady(t *testing.T) {
 			}, preferences{Language: tc.language}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
 			model, _ = model.Update(setupRunes("spak_fixture"))
-			model, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil {
 				t.Fatal("submitting a key should start Soloist")
 			}
@@ -595,14 +594,14 @@ func TestSetupGuidedReinspectionDoesNotClaimReady(t *testing.T) {
 			// la pantalla debe seguir siendo honesta mientras está pendiente.
 			model, _ = model.Update(cmd())
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			view := model.View()
+			view := plainSetupView(model)
 			expectSetupBounds(t, view, 64, 22)
 			expectSetupText(t, view, tc.summary, tc.heading, tc.working)
 			if strings.Contains(view, tc.ready) {
 				t.Fatalf("pending reinspection claimed %q:\n%s", tc.ready, view)
 			}
 			model, _ = model.Update(setupInspection{err: context.DeadlineExceeded})
-			view = model.View()
+			view = plainSetupView(model)
 			expectSetupBounds(t, view, 64, 22)
 			expectSetupText(t, view, tc.failedSummary, tc.failedAction)
 			if strings.Contains(view, tc.ready) {
@@ -632,7 +631,7 @@ func TestSetupGuidedCatalogStatesHaveDistinctSummaries(t *testing.T) {
 			}, preferences{Language: tc.language}, nil)
 			entry, _ = runSetupCmd(t, entry, entry.Init())
 			entry, _ = entry.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			expectSetupText(t, entry.View(), tc.required, tc.entryStatus)
+			expectSetupText(t, plainSetupView(entry), tc.required, tc.entryStatus)
 
 			pending := NewSetupModelWithPreferences(t.Context(), SetupService{
 				Inspect:  func(context.Context) (SetupState, error) { return SetupReady, nil },
@@ -642,14 +641,14 @@ func TestSetupGuidedCatalogStatesHaveDistinctSummaries(t *testing.T) {
 				},
 			}, preferences{Language: tc.language}, nil)
 			pending, _ = runSetupCmd(t, pending, pending.Init())
-			pending, cmd := pending.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			pending, cmd := pending.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil {
 				t.Fatal("confirming a Client ID should start authorization")
 			}
 			pending, _ = pending.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			expectSetupText(t, pending.View(), tc.pending, tc.waiting)
-			if strings.Contains(pending.View(), tc.retry) {
-				t.Fatalf("pending catalog claimed a retry:\n%s", pending.View())
+			expectSetupText(t, plainSetupView(pending), tc.pending, tc.waiting)
+			if strings.Contains(plainSetupView(pending), tc.retry) {
+				t.Fatalf("pending catalog claimed a retry:\n%s", plainSetupView(pending))
 			}
 
 			failed := NewSetupModelWithPreferences(t.Context(), SetupService{
@@ -660,16 +659,16 @@ func TestSetupGuidedCatalogStatesHaveDistinctSummaries(t *testing.T) {
 				},
 			}, preferences{Language: tc.language}, nil)
 			failed, _ = runSetupCmd(t, failed, failed.Init())
-			failed, cmd = failed.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			failed, cmd = failed.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if cmd == nil {
 				t.Fatal("confirming a Client ID should start authorization")
 			}
 			failed, _ = runSetupCmd(t, failed, cmd)
 			failed, _ = failed.Update(tea.WindowSizeMsg{Width: 64, Height: 22})
-			expectSetupText(t, failed.View(), tc.retry, tc.failedStatus)
+			expectSetupText(t, plainSetupView(failed), tc.retry, tc.failedStatus)
 			for _, pendingWord := range []string{tc.pending, "Catalog (pending)", "Catálogo (pendiente)"} {
-				if strings.Contains(failed.View(), pendingWord) {
-					t.Fatalf("failed catalog kept pending state %q:\n%s", pendingWord, failed.View())
+				if strings.Contains(plainSetupView(failed), pendingWord) {
+					t.Fatalf("failed catalog kept pending state %q:\n%s", pendingWord, plainSetupView(failed))
 				}
 			}
 		})
@@ -677,9 +676,6 @@ func TestSetupGuidedCatalogStatesHaveDistinctSummaries(t *testing.T) {
 }
 
 func TestSetupGuidedStandardThemeFocusContrast(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	for _, tc := range []struct{ theme, focus, bg string }{
 		{"standard", "98;214;238", "17;23;32"},
 		{"dark", "96;165;250", "17;23;32"},
@@ -689,7 +685,7 @@ func TestSetupGuidedStandardThemeFocusContrast(t *testing.T) {
 			model := setupGuidedThemeModel(t, SetupAwaitPairing, "en", tc.theme)
 			for _, size := range []tea.WindowSizeMsg{{Width: 108, Height: 23}, {Width: 64, Height: 22}} {
 				model, _ = model.Update(size)
-				view := model.View()
+				view := model.View().Content
 				want := "\x1b[1;38;2;" + tc.focus + ";48;2;" + tc.bg + "m"
 				focus := "▸ Pair"
 				if size.Width == 64 {
