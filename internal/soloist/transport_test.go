@@ -104,6 +104,58 @@ func playerTestCommand(t *testing.T, commands chan<- Command, command Command) {
 	}
 }
 
+func TestPlayerTransportRefreshesCappedQueue(t *testing.T) {
+	const request = `{"type":"command","command":"get_queue"}`
+	const getState = `{"type":"command","command":"get_state"}`
+	queue := func(count int) string {
+		items := make([]string, count)
+		for i := range items {
+			items[i] = `{"item":` + playerTestItem + `}`
+		}
+		return `{"type":"queue_changed","upcoming":[` + strings.Join(items, ",") + `]}`
+	}
+
+	broadcast, exact := make(chan struct{}), make(chan struct{})
+	dir := t.TempDir()
+	server := playerTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
+		if !playerTestSend(t, ctx, conn, `{"type":"auth_state","logged_in":true}`) ||
+			!playerTestRead(t, ctx, conn, getState) || !playerTestRead(t, ctx, conn, request) ||
+			!playerTestSend(t, ctx, conn, queue(21)) {
+			return
+		}
+		select {
+		case <-broadcast:
+		case <-ctx.Done():
+			return
+		}
+		if !playerTestSend(t, ctx, conn, queue(10)) || !playerTestRead(t, ctx, conn, request) ||
+			!playerTestSend(t, ctx, conn, queue(16)) {
+			return
+		}
+		select {
+		case <-exact:
+		case <-ctx.Done():
+			return
+		}
+		if !playerTestSend(t, ctx, conn, queue(10)) || !playerTestRead(t, ctx, conn, request) ||
+			!playerTestSend(t, ctx, conn, queue(10)) || !playerTestRead(t, ctx, conn, getState) {
+			return
+		}
+		playerTestSend(t, ctx, conn, `{"type":"volume_changed","volume":42}`)
+	})
+	playerTestMarkers(t, dir, server.URL)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	states, commands := NewStream(ctx, func() (string, error) { return dir, nil })
+	playerTestState(t, states, func(s State) bool { return len(s.Queue) == 21 })
+	close(broadcast)
+	playerTestState(t, states, func(s State) bool { return len(s.Queue) == 16 })
+	close(exact)
+	state := playerTestState(t, states, func(s State) bool { return len(s.Queue) == 10 })
+	playerTestCommand(t, commands, Command{Name: "get_state", SessionID: state.SessionID})
+	playerTestState(t, states, func(s State) bool { return s.Volume == 42 })
+}
+
 func TestPlayerTransportEventsAndCommands(t *testing.T) {
 	dir := t.TempDir()
 	upgraded, auth, next, complete := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -156,7 +208,7 @@ func TestPlayerTransportEventsAndCommands(t *testing.T) {
 			return
 		}
 		if !playerTestSend(t, ctx, conn, `{"type":"auth_state","logged_in":true,"device_name":"Living Room"}`) ||
-			!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_state"}`) || !playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue","limit":10}`) {
+			!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_state"}`) || !playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue"}`) {
 			return
 		}
 		for i, step := range steps {
@@ -281,7 +333,7 @@ func TestPlaylistShuffleSwitchover(t *testing.T) {
 			server := playerTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
 				if !playerTestSend(t, ctx, conn, `{"type":"auth_state","logged_in":true}`) ||
 					!playerTestRead(t, ctx, conn, stateRequest) ||
-					!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue","limit":10}`) ||
+					!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue"}`) ||
 					!playerTestRead(t, ctx, conn, play) {
 					done <- false
 					return
@@ -354,7 +406,7 @@ func TestPlaylistShuffleSwitchover(t *testing.T) {
 func TestPlaylistShuffleReconnectsAfterUnansweredPlay(t *testing.T) {
 	const (
 		stateRequest = `{"type":"command","command":"get_state"}`
-		queueRequest = `{"type":"command","command":"get_queue","limit":10}`
+		queueRequest = `{"type":"command","command":"get_queue"}`
 		oldPlay      = `{"type":"command","command":"play","uri":"spotify:playlist:Old"}`
 		legacyPlay   = `{"type":"command","command":"play","uri":"spotify:track:Legacy"}`
 		newPlay      = `{"type":"command","command":"play","uri":"spotify:playlist:Fresh"}`
@@ -488,7 +540,7 @@ func TestPlayerTransportReconnect(t *testing.T) {
 				}
 			}
 			if !playerTestSend(t, ctx, conn, `{"type":"auth_state","logged_in":true,"device_name":"`+device+`"}`) ||
-				!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_state"}`) || !playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue","limit":10}`) {
+				!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_state"}`) || !playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue"}`) {
 				return
 			}
 			if gate == nil {
@@ -560,7 +612,7 @@ func TestPlayerTransportRejectsUnsafeFrames(t *testing.T) {
 			send := make(chan struct{})
 			server := playerTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
 				if !playerTestSend(t, ctx, conn, `{"type":"auth_state","logged_in":true,"device_name":"Desk"}`) ||
-					!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_state"}`) || !playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue","limit":10}`) {
+					!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_state"}`) || !playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue"}`) {
 					return
 				}
 				select {
@@ -802,7 +854,7 @@ func TestPlayerTransportOptionsSeekAndModes(t *testing.T) {
 	server := playerTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
 		if !playerTestSend(t, ctx, conn, `{"type":"auth_state","logged_in":true,"device_name":"Desk"}`) ||
 			!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_state"}`) ||
-			!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue","limit":10}`) {
+			!playerTestRead(t, ctx, conn, `{"type":"command","command":"get_queue"}`) {
 			return
 		}
 		for _, step := range steps {

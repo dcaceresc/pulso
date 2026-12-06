@@ -242,6 +242,8 @@ The guided scenes always draw the compact cover: a slot of 7 columns by 4 rows �
 
 ## Data
 
+For a live check, start a playlist with more than ten tracks, open Queue with `c`, and scroll past the tenth entry. Skip a track or toggle shuffle and confirm that the list and upcoming count refresh. The queue reflects the entries currently available from Soloist. [Soloist WebSocket API](https://developer.spotify.com/documentation/soloist/reference/websocket-api)
+
 | Element | Source | State |
 | --- | --- | --- |
 | Playlists and owners | `GET /v1/me/playlists` | delivered, paged |
@@ -252,7 +254,7 @@ The guided scenes always draw the compact cover: a slot of 7 columns by 4 rows �
 | Recommendations for the playing track | `GET /v1/recommendations?seed_tracks=…&limit=20` | delivered; the seed is the id of the playing track, the key starts one of the results at random and Spotify's Autoplay continues from there; no new scope |
 | Shuffle, repeat, volume and playing state | Soloist `playback_state.options` and its events | delivered; the box shows what Soloist reported, never an optimistic guess beyond the pending intent |
 | Confirmed playlist context | Soloist `playback_state.context` and `context_changed` | delivered; only a validated playlist entity is named |
-| Queue | Soloist `get_queue` | delivered; the guided queue column (or summary) and the table's `c` view read it |
+| Queue | Soloist `get_queue` | requests all available upcoming entries on connection and refreshes when a broadcast reaches Soloist’s ten-entry cap; the count describes the upcoming entries received |
 | Seek | `seek` command and `position_sync` | delivered; the bar moves at once and Soloist corrects it |
 | Saving the playing track | `POST /v1/playlists/…/items` with `uris` and Soloist's `item.uri` | delivered; needs the write scopes, recovered with one explicit reauthorization |
 | Removing a playlist track | `DELETE /v1/playlists/…/items` with `items` and the playlist's `snapshot_id` | delivered; removes one occurrence, reads the listing again on a stale snapshot and reuses the same single reauthorization |
