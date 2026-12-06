@@ -38,16 +38,16 @@ func barStyled(m *playerModel) (styled, plain string) {
 // TestPlayerBarHighlightsActiveModes destaca aleatorio y repetición solo cuando
 // están activos, sin tocar el texto que muestran.
 func TestPlayerBarHighlightsActiveModes(t *testing.T) {
-	bold := lipgloss.NewStyle().Bold(true).Render
+	accent := barModel(t, "en", "standard", time.Time{}).styles().accent.Render
 	t.Run("shuffle", func(t *testing.T) {
 		on, _ := barStyled(barModel(t, "en", "standard", time.Time{}))
 		off := barModel(t, "en", "standard", time.Time{})
 		off.state.Shuffle = false
 		offStyled, _ := barStyled(off)
-		if !strings.Contains(on, bold("⇄ on")) {
+		if !strings.Contains(on, accent("Shuffle: on")) {
 			t.Fatalf("el aleatorio activo no se destaca: %q", ansi.Strip(on))
 		}
-		if strings.Contains(offStyled, bold("⇄ off")) {
+		if strings.Contains(offStyled, accent("Shuffle: off")) {
 			t.Fatalf("el aleatorio apagado no debería destacarse: %q", ansi.Strip(offStyled))
 		}
 	})
@@ -56,10 +56,10 @@ func TestPlayerBarHighlightsActiveModes(t *testing.T) {
 		off := barModel(t, "en", "standard", time.Time{})
 		off.state.Repeat = "off"
 		offStyled, _ := barStyled(off)
-		if !strings.Contains(all, bold("↻ all")) {
+		if !strings.Contains(all, accent("Repeat: All")) {
 			t.Fatalf("la repetición activa no se destaca: %q", ansi.Strip(all))
 		}
-		if strings.Contains(offStyled, bold("↻ off")) {
+		if strings.Contains(offStyled, accent("Repeat: off")) {
 			t.Fatalf("la repetición en off no debería destacarse: %q", ansi.Strip(offStyled))
 		}
 	})
@@ -218,7 +218,7 @@ func TestPlayerActionNoticesExpire(t *testing.T) {
 		t.Fatalf("aviso de aleatorio apagado = %q", got)
 	}
 	m.state.Repeat = "context"
-	if got := m.repeatNotice(); got != "Repeat: all." {
+	if got := m.repeatNotice(); got != "Repeat: All." {
 		t.Fatalf("aviso de repetición = %q", got)
 	}
 

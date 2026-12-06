@@ -20,44 +20,44 @@ type helpSection struct {
 	entries []helpEntry
 }
 
-// helpSections enumera cada control una vez, zona por zona: el transporte y la
-// salida globales, las tres letras de zona y las teclas de cada zona. `?` es la
-// única referencia de teclas: el pie ya no anuncia ninguna.
+// helpSections agrupa los controles por panel y las acciones globales.
 func (m *playerModel) helpSections() []helpSection {
 	return []helpSection{
 		{m.text("Global", "Global"), []helpEntry{
-			{"q / Ctrl+C", m.text("Quit", "Salir")},
-			{"Space", m.text("Play or pause", "Reproducir o pausar")},
-			{"←→", m.text("10 s", "10 s")},
+			{"q / <Ctrl+C>", m.text("Quit", "Salir")},
+			{m.text("<Space>", "<Espacio>"), m.text("Play or pause", "Reproducir o pausar")},
+			{"<←→>", m.text("10 s", "10 s")},
 			{"n / b", m.text("next or previous track", "pista siguiente o anterior")},
 			{"+/-", m.text("volume", "volumen")},
 			{"s", m.text("shuffle playback", "aleatorio de la reproducción")},
-			{"r", m.text("repeat off, all, one", "repetir apagado, todo, una")},
+			{"r", m.text("repeat off, all, or track", "repetir apagado, todo o pista")},
 			{"d", m.text("discover songs similar to the playing track", "descubrir canciones parecidas a la que suena")},
-			{"F2 / F3", m.text("Language or theme", "Idioma o tema")},
+			{"<F2> / <F3>", m.text("Language or theme", "Idioma o tema")},
 			{"?", m.text("Help", "Ayuda")},
-			{"Esc", m.text("back to the table or cancel", "volver a la tabla o cancelar")},
+			{"<Esc>", m.text("back to the table or cancel", "volver a la tabla o cancelar")},
 		}},
 		{m.text("Zones", "Zonas"), []helpEntry{
-			{"l", m.text("Library", "Biblioteca")},
-			{"/", m.text("search: q s r + - are text", "búsqueda: q s r + - son texto")},
+			{"1 / /", m.text("Search", "Búsqueda")},
+			{"2", m.text("Library", "Biblioteca")},
+			{"3", m.text("Playlists", "Listas de reproducción")},
+			{"4", m.text("Content", "Contenido")},
 			{"c", m.text("Queue", "Cola")},
 		}},
-		{m.text("Library", "Biblioteca"), []helpEntry{
-			{"↑↓/jk", m.text("move the cursor", "mover el cursor")},
-			{"Enter", m.text("open the playlist or play it", "abrir la lista o reproducirla")},
+		{m.text("Library and playlists", "Biblioteca y listas"), []helpEntry{
+			{"<↑↓> / jk", m.text("move the cursor", "mover el cursor")},
+			{"<Enter>", m.text("open the section or playlist", "abrir la sección o lista")},
 			{"s", m.text("shuffle the selected playlist", "reproducir la lista al azar")},
 		}},
 		{m.text("Table", "Tabla"), []helpEntry{
-			{"↑↓/jk", m.text("move the cursor", "mover el cursor")},
-			{"Enter", m.text("play the row", "reproducir la fila")},
+			{"<↑↓> / jk", m.text("move the cursor", "mover el cursor")},
+			{"<Enter>", m.text("play the row", "reproducir la fila")},
 			{"a", m.text("save the playing track to a playlist", "guardar la pista en una lista")},
 			{"x", m.text("remove the highlighted track from the open playlist", "quitar la pista marcada de la lista abierta")},
 		}},
 		{m.text("Search", "Búsqueda"), []helpEntry{
-			{"Enter", m.text("search", "buscar")},
-			{"Backspace", m.text("delete", "borrar")},
-			{"Esc", m.text("leave the field", "salir del campo")},
+			{"<Enter>", m.text("search", "buscar")},
+			{"<Backspace>", m.text("delete", "borrar")},
+			{"<Esc>", m.text("leave the field", "salir del campo")},
 		}},
 	}
 }
@@ -94,7 +94,7 @@ func (m *playerModel) helpView() string {
 	rows := []string{
 		playerRenderRow(playerRow{
 			text: playerSpread(m.text("Pulso · Help", "Pulso · Ayuda"),
-				m.text("Esc/? close", "Esc/?: cerrar"), m.width),
+				m.text("<Esc> / ? close", "<Esc> / ?: cerrar"), m.width),
 			style: styles.banner,
 		}, m.width),
 	}

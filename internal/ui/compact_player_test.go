@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -60,28 +59,6 @@ func TestCompactPlayerGeometry(t *testing.T) {
 	}
 }
 
-// TestPlayerGuidedSplitAdjacentFramesAndContext fija que el reparto guiado
-// conserva la cola y su contexto sobre la franja, sin el recuadro alto: la
-// franja ocupa las cuatro filas anteriores a la regla del pie y su propia regla
-// la separa del cuerpo.
-func TestPlayerGuidedSplitAdjacentFramesAndContext(t *testing.T) {
-	m := e6DeclaredWorkspace(t)
-	rows := playerViewRows(t, m, 120, 30)
-	strip := guidedCatalogStripTop(t, rows, "es")
-	if strip+guidedPlaybackRows != len(rows)-2 || rows[len(rows)-2] != strings.Repeat("─", 120) {
-		t.Fatalf("the strip does not end above the footer rule:\n%s", strings.Join(rows, "\n"))
-	}
-	if strings.TrimSpace(rows[strip-1]) != strings.Repeat("─", 120) {
-		t.Fatalf("the body is not separated from the strip by a rule:\n%s", strings.Join(rows, "\n"))
-	}
-	if !strings.Contains(strings.Join(rows[:strip-1], "\n"), "CONTEXTO") {
-		t.Fatal("queue context removed")
-	}
-	if rows[2] != strings.Repeat("─", 120) {
-		t.Fatal("header separator removed")
-	}
-}
-
 // Los textos largos y las dos lenguas conservan tiempo completo y controles.
 func TestCompactPlayerPreservesLongValues(t *testing.T) {
 	for _, language := range []string{"en", "es"} {
@@ -112,11 +89,15 @@ func TestCompactPlayerShowsRemoteDeviceAt60Columns(t *testing.T) {
 		Track: playerTrack{Title: "Track", DurationMS: 180000},
 	})
 	m.(*playerModel).preferences.Language = "en"
-	for _, row := range playerViewRows(t, m, 60, 20) {
+	rows := playerViewRows(t, m, 60, 20)
+	if playerViewFindRow(rows, "Device Kitchen") < 0 {
+		t.Fatal("the player lost the device label")
+	}
+	for _, row := range rows {
 		if !compactPlayerTop(row) {
 			continue
 		}
-		for _, want := range []string{"Playing", "⇄ off", "↻ off", "Volume 37%", "Device Kitchen"} {
+		for _, want := range []string{"Playing", "Shuffle: off", "Repeat: off", "Volume: 37%"} {
 			if !strings.Contains(row, want) {
 				t.Errorf("player header lost %q: %q", want, row)
 			}
@@ -124,60 +105,4 @@ func TestCompactPlayerShowsRemoteDeviceAt60Columns(t *testing.T) {
 		return
 	}
 	t.Fatal("missing player header")
-}
-
-// TestPlayerGuidedSplitFocusAccentsItsHeadings sustituye el foco de marcos
-// completos del respaldo clásico —inalcanzable sobre el piso guiado— por el de
-// la composición que sí se dibuja: cada encabezado de columna toma el acento
-// cuando su zona tiene el foco, la cola solo cuando la tabla la muestra, y la
-// caja del reproductor sigue apagada.
-func TestPlayerGuidedSplitFocusAccentsItsHeadings(t *testing.T) {
-	m := e6DeclaredWorkspace(t).(*playerModel)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	for _, step := range []struct {
-		key   tea.KeyPressMsg
-		focus playerPanel
-		queue bool
-	}{
-		{tea.KeyPressMsg{Code: tea.KeyEsc}, playerFocusTable, false},
-		{playerViewKey("l"), playerFocusSidebar, false},
-		{tea.KeyPressMsg{Code: tea.KeyTab}, playerFocusSidebar, false},
-		{playerViewKey("c"), playerFocusTable, true},
-		{playerViewKey("/"), playerFocusSearch, false},
-		{tea.KeyPressMsg{Code: tea.KeyEsc}, playerFocusTable, true},
-	} {
-		m.Update(step.key)
-		if m.focus != step.focus {
-			t.Fatalf("key %v focus %v, want %v", step.key, m.focus, step.focus)
-		}
-		rows := strings.Split(m.View().Content, "\n")
-		styles := guidedPlayerStyles(m.styles(), m.preferences.Theme)
-		heading := m.mainTitle()
-		if m.saveTo.phase == saveIdle && !m.search.active && m.library.open() {
-			heading = m.text("TRACKS · ", "PISTAS · ") + heading
-		}
-		header := playerViewFindRow(rows, m.text("LIBRARY", "BIBLIOTECA"), heading, m.text("QUEUE", "COLA"))
-		if header < 0 {
-			t.Fatalf("missing the three guided headings:\n%s", strings.Join(rows, "\n"))
-		}
-		check := func(label string, width int, active bool) {
-			style := styles.muted
-			if active {
-				style = styles.accent
-			}
-			if !strings.Contains(rows[header], style.Render(playerPad(label, width))) {
-				t.Fatalf("heading %q does not use the expected focus: %q", label, rows[header])
-			}
-		}
-		check(m.text("LIBRARY", "BIBLIOTECA"), playerSplitLibraryZone, m.focus == playerFocusSidebar)
-		check(heading, m.guidedTableWidth(), m.focus == playerFocusTable)
-		check(m.text("QUEUE", "COLA"), playerSplitQueueZone, step.queue)
-		strip := guidedCatalogStripTop(t, rows, "es")
-		if !strings.Contains(rows[strip], styles.guided.success.Render("● Conectado")) {
-			t.Fatalf("the connection indicator does not use the success role: %q", rows[strip])
-		}
-		if !strings.HasPrefix(rows[strip], styles.guided.surface.Render(strings.Repeat(" ", coverSixelColumn-1))) {
-			t.Fatalf("the strip does not paint the scene surface: %q", rows[strip])
-		}
-	}
 }

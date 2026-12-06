@@ -72,16 +72,18 @@ func TestPlayerRefinementContrast(t *testing.T) {
 				rows := strings.Split(m.View().Content, "\n")
 				top := len(rows) - 7
 				header := rows[top]
-				word := m.text("Paused", "En pausa")
+				state := m.text("❚❚ Paused", "❚❚ En pausa")
+				stateStyle := lipgloss.NewStyle().Bold(true)
 				if status == "playing" {
-					word = m.text("Playing", "Reproduciendo")
+					state = m.text("▶ Playing", "▶ Reproduciendo")
+					stateStyle = m.styles().accent
 				}
-				for _, value := range []string{word} {
-					playerRefinementPrimary(t, header, value)
+				if !strings.Contains(header, stateStyle.Render(state)) {
+					t.Fatalf("unexpected playback state style: %q", header)
 				}
 				// El volumen ya no es un valor primario: se destaca solo mientras dura
 				// su cambio, así que en reposo queda atenuado.
-				volume := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), 85)
+				volume := fmt.Sprintf(m.text("Volume: %d%%", "Volumen: %d%%"), 85)
 				if !strings.Contains(header, m.styles().muted.Render(volume)) {
 					t.Fatalf("el volumen en reposo debe quedar atenuado: %q", header)
 				}
@@ -101,7 +103,6 @@ func TestPlayerRefinementContrast(t *testing.T) {
 func TestPlayerRefinementPreservesTransport(t *testing.T) {
 	for _, zone := range []string{"table", "queue", "library"} {
 		m, out := playerViewRetiredZone(t, zone)
-		focus := m.(*playerModel).focus
 		m.View()
 		m.Update(tea.KeyPressMsg{Code: tea.KeySpace})
 		select {
@@ -112,8 +113,8 @@ func TestPlayerRefinementPreservesTransport(t *testing.T) {
 		default:
 			t.Fatalf("transport lost from %s", zone)
 		}
-		if m.(*playerModel).focus != focus {
-			t.Fatal("transport must not focus the player")
+		if m.(*playerModel).focus != playerFocusPlayback {
+			t.Fatal("transport must focus playback")
 		}
 	}
 }

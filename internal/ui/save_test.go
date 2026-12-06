@@ -653,8 +653,10 @@ func TestSaveWritableCatalogKeepsExistingCommands(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newSaveFake(libraryPlaylistsFixture())
 			m, out, _ := savePlayer(t, preferences{}, tt.state, api)
-			if _, cmd := m.Update(tt.key); cmd != nil {
-				t.Fatal("the key scheduled work instead of a playback command")
+			_, cmd := m.Update(tt.key)
+			wantRefresh := tt.key.String() == "s" || tt.key.String() == "r"
+			if (cmd != nil) != wantRefresh {
+				t.Fatalf("notice refresh scheduled = %t, want %t", cmd != nil, wantRefresh)
 			}
 			for _, want := range tt.want {
 				want.SessionID = tt.state.SessionID

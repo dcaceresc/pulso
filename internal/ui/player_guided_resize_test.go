@@ -25,72 +25,6 @@ func guidedResizeBanner(rows []string) bool {
 	return false
 }
 
-// TestPlayerGuidedResizeFollowsSharedFloor fija la regla compartida con
-// Configuración (S1): por debajo del piso 60×22 se conserva el respaldo, entre
-// 60 y 107 columnas el reproductor apila y desde 108 reparte en tres columnas.
-// Cada caso redimensiona el mismo modelo para probar el encaminamiento real.
-func TestPlayerGuidedResizeFollowsSharedFloor(t *testing.T) {
-	m := guidedSplitModel(t, 64, 22, "es", true, "")
-	for _, probe := range []struct {
-		name           string
-		width, height  int
-		stacked, split bool
-	}{
-		{"below width floor", 59, 30, false, false},
-		{"below height floor", 120, 21, false, false},
-		{"shared floor", 60, 22, true, false},
-		{"narrow preset", 64, 22, true, false},
-		{"compact width", 80, 24, true, false},
-		{"medium width", 100, 24, true, false},
-		{"last stacked column", 107, 30, true, false},
-		{"first split column", 108, 22, false, true},
-		{"panoramic preset", 108, 23, false, true},
-		{"wide request", 120, 30, false, true},
-		{"extra wide", 140, 40, false, true},
-	} {
-		t.Run(probe.name, func(t *testing.T) {
-			rows := playerViewRows(t, m, probe.width, probe.height)
-			if len(rows) != probe.height {
-				t.Fatalf("height = %d, want %d", len(rows), probe.height)
-			}
-			playerViewExactWidth(t, rows, probe.width)
-			guided := guidedResizeBanner(rows)
-			if guided != (probe.stacked || probe.split) {
-				t.Fatalf("guided = %t at %dx%d:\n%s", guided, probe.width, probe.height, strings.Join(rows, "\n"))
-			}
-			if probe.stacked {
-				if playerViewFindRow(rows, "BIBLIOTECA: ♪ Rock Chileno", "l biblioteca") < 0 {
-					t.Fatalf("missing the stacked library switcher at %dx%d:\n%s", probe.width, probe.height, strings.Join(rows, "\n"))
-				}
-				if playerViewFindRow(rows, "BIBLIOTECA", "PISTAS ·", "COLA") >= 0 {
-					t.Fatalf("stacked view drew the three-column headings at %dx%d:\n%s", probe.width, probe.height, strings.Join(rows, "\n"))
-				}
-			}
-			if probe.split {
-				if playerViewFindRow(rows, "BIBLIOTECA", "PISTAS ·", "COLA") < 0 {
-					t.Fatalf("missing the three-column headings at %dx%d:\n%s", probe.width, probe.height, strings.Join(rows, "\n"))
-				}
-				if playerViewFindRow(rows, "BIBLIOTECA: ♪") >= 0 {
-					t.Fatalf("split view drew the stacked switcher at %dx%d:\n%s", probe.width, probe.height, strings.Join(rows, "\n"))
-				}
-			}
-			if !guided {
-				if !strings.HasSuffix(strings.TrimRight(rows[0], " "), "playing") {
-					t.Fatalf("legacy banner missing at %dx%d: %q", probe.width, probe.height, rows[0])
-				}
-				if playerViewFindRow(rows, "Buscar:") < 0 || playerViewFindRow(rows, "BIBLIOTECA:") < 0 {
-					t.Fatalf("legacy fallback lost its chrome at %dx%d:\n%s", probe.width, probe.height, strings.Join(rows, "\n"))
-				}
-			}
-		})
-	}
-
-	insufficient := playerViewRows(t, m, 39, 11)
-	if len(insufficient) != 1 || !strings.Contains(ansi.Strip(insufficient[0]), "Mínimo 40×12 · ahora 39×11") {
-		t.Fatalf("the insufficient fallback changed: %v", insufficient)
-	}
-}
-
 // TestPlayerGuidedResizePaintsThemeSurface redimensiona el mismo modelo por
 // 80×24, 100×24 y 120×30 en los tres temas y con y sin fuente del catálogo
 // (S2, S6): la paleta guiada y su superficie cubren la única escena, y sin
@@ -102,16 +36,16 @@ func TestPlayerGuidedResizePaintsThemeSurface(t *testing.T) {
 		"light":    ";48;2;248;250;252m",
 	}
 	accents := map[string]string{
-		"standard": ";48;2;98;214;238m",
-		"dark":     ";48;2;96;165;250m",
-		"light":    ";48;2;29;78;216m",
+		"standard": ";48;2;98;214;238;1m",
+		"dark":     ";48;2;96;165;250;1m",
+		"light":    ";48;2;29;78;216;1m",
 	}
 	for _, catalog := range []bool{true, false} {
 		for _, theme := range []string{"standard", "dark", "light"} {
 			t.Run(fmt.Sprintf("catalog=%t/%s", catalog, theme), func(t *testing.T) {
 				m := guidedSplitModel(t, 100, 24, "en", catalog, "")
 				m.preferences.Theme = theme
-				m.state.Notice = "Reintentando Soloist"
+				m.setActionNotice("Reintentando Soloist")
 				for _, size := range [][2]int{{60, 22}, {80, 24}, {100, 24}, {120, 30}} {
 					rows := playerViewRows(t, m, size[0], size[1])
 					raw := strings.Split(m.View().Content, "\n")
@@ -193,7 +127,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			// Sin catálogo la franja conserva la misma geometría de carátula (S6).
 			m := coverSixelPlayer(t, size[0], size[1])
-			label, row, column := "● Playing", 1, coverSixelColumn
+			label, row, column := "● Playing", 2, coverSixelColumn+1
 			view := m.View().Content
 			rows := strings.Split(ansi.Strip(view), "\n")
 			playerViewExactWidth(t, rows, size[0])
@@ -255,8 +189,8 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 
 			m, _ = m.Update(playerViewKey("c"))
 			rows := playerViewRows(t, m, size[0], size[1])
-			if playerViewFindRow(rows, "Reproducción · 2 canciones") < 0 ||
-				playerViewFindRow(rows, "Huelga de Dolores", "en foco") < 0 {
+			if playerViewFindRow(rows, "[4] Contenido · COLA") < 0 ||
+				playerViewFindRow(rows, "Huelga de Dolores", "›") < 0 {
 				t.Fatalf("%dx%d does not show the focused queue:\n%s", size[0], size[1], strings.Join(rows, "\n"))
 			}
 
@@ -265,7 +199,7 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 			if m.View().Content == "" {
 				t.Fatalf("%dx%d quit while typing in the search field", size[0], size[1])
 			}
-			if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: Ctrl+C") {
+			if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Buscar: q_") || !strings.Contains(view, "Salir: <Ctrl+C>") {
 				t.Fatalf("%dx%d search field did not consume q:\n%s", size[0], size[1], view)
 			}
 			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -281,86 +215,5 @@ func TestPlayerGuidedResizeKeepsNavigationAndDialogs(t *testing.T) {
 				t.Fatalf("%dx%d did not cancel the save chooser:\n%s", size[0], size[1], view)
 			}
 		})
-	}
-}
-
-// TestPlayerGuidedResizeKeepsSectionOrder fija el orden que la auditoría pide
-// comprobar en los presets existentes y en los tamaños nuevos (S1, S3, S6):
-// contexto, regla, estado, búsqueda, contenido, franja y leyenda, con y sin
-// fuente del catálogo.
-func TestPlayerGuidedResizeKeepsSectionOrder(t *testing.T) {
-	for _, catalog := range []bool{true, false} {
-		m := guidedSplitModel(t, 64, 22, "es", catalog, "")
-		for _, size := range [][2]int{{64, 22}, {80, 24}, {100, 24}, {108, 23}, {120, 30}} {
-			t.Run(fmt.Sprintf("catalog=%t/%dx%d", catalog, size[0], size[1]), func(t *testing.T) {
-				rows := playerViewRows(t, m, size[0], size[1])
-				if len(rows) != size[1] {
-					t.Fatalf("height = %d, want %d", len(rows), size[1])
-				}
-				if !guidedResizeBanner(rows) {
-					t.Fatalf("row 0 is not the guided context: %q", rows[0])
-				}
-				if !strings.Contains(rows[size[1]-1], "Salir: q") {
-					t.Fatalf("the legend is not the last row: %q", rows[size[1]-1])
-				}
-				if strings.TrimSpace(rows[size[1]-2]) != strings.Repeat("─", size[0]) {
-					t.Fatalf("the rule is not directly above the legend: %q", rows[size[1]-2])
-				}
-				if catalog {
-					strip := guidedCatalogStripTop(t, rows, "es")
-					if strip < 3 || strings.TrimSpace(rows[strip-1]) != strings.Repeat("─", size[0]) {
-						t.Fatalf("the strip starts at row %d without its rule:\n%s", strip, strings.Join(rows, "\n"))
-					}
-					// La fila de estado dedicada desapareció: el encabezado queda con
-					// banner, selector apilado o búsqueda, y su regla.
-					if size[0] < playerSplitWideWidth {
-						if !strings.Contains(rows[1], "BIBLIOTECA: ♪ Rock Chileno") ||
-							!strings.HasPrefix(rows[2], "/ Buscar:") ||
-							strings.TrimSpace(rows[3]) != strings.Repeat("─", size[0]) {
-							t.Fatalf("the stacked order is not library, search, rule:\n%s", strings.Join(rows, "\n"))
-						}
-					} else if !strings.HasPrefix(rows[1], "/ Buscar:") ||
-						strings.TrimSpace(rows[2]) != strings.Repeat("─", size[0]) {
-						t.Fatalf("the split header order changed:\n%s", strings.Join(rows, "\n"))
-					}
-					heading := playerViewFindRow(rows, "PISTAS ·")
-					if heading < 3 || heading >= strip {
-						t.Fatalf("the track heading is outside the body: %d", heading)
-					}
-					if size[0] < playerSplitWideWidth {
-						summary := playerViewFindRow(rows, "COLA", "Huelga de Dolores")
-						if summary != strip+guidedPlaybackRows {
-							t.Fatalf("the stacked queue summary is not below the strip:\n%s", strings.Join(rows, "\n"))
-						}
-					} else {
-						if playerViewFindRow(rows, "BIBLIOTECA", "PISTAS ·", "COLA") < 0 ||
-							playerViewFindRow(rows, "CONTEXTO") <= heading {
-							t.Fatalf("the split headings or context are out of order:\n%s", strings.Join(rows, "\n"))
-						}
-					}
-					return
-				}
-				// Sin fuente la única escena conserva el orden: selector apilado,
-				// búsqueda y regla; la llamada de conexión sigue viva y el indicador
-				// dice la verdad sobre la reproducción (S6).
-				if !strings.Contains(strings.Join(rows, "\n"), "● Conectado") ||
-					strings.Contains(strings.Join(rows, "\n"), "● Sin conexión") {
-					t.Fatalf("the indicator denied the live playback connection:\n%s", strings.Join(rows, "\n"))
-				}
-				if !strings.Contains(strings.Join(rows, "\n"), "Sin Spotify. Enter: conectar") {
-					t.Fatal("the library lost its connection call to action")
-				}
-				if size[0] < playerSplitWideWidth {
-					if !strings.Contains(rows[1], "BIBLIOTECA: ") || !strings.Contains(rows[1], "Sin Spotify. Enter: conectar") ||
-						!strings.HasPrefix(rows[2], "/ Buscar:") ||
-						strings.TrimSpace(rows[3]) != strings.Repeat("─", size[0]) {
-						t.Fatalf("the stacked order is not library, search, rule:\n%s", strings.Join(rows, "\n"))
-					}
-				} else if !strings.HasPrefix(rows[1], "/ Buscar:") ||
-					strings.TrimSpace(rows[2]) != strings.Repeat("─", size[0]) {
-					t.Fatalf("the split header order changed:\n%s", strings.Join(rows, "\n"))
-				}
-			})
-		}
 	}
 }

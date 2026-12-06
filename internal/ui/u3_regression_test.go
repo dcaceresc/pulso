@@ -118,14 +118,14 @@ func TestPlayerUnknownModesRenderNeutral(t *testing.T) {
 	m := NewPlayerModel(ctx, states, nil, 120, 21)
 	m, _ = m.Update(playerViewRun(t, m.Init()))
 	view := ansi.Strip(m.View().Content)
-	if strings.Contains(view, "⇄ off") || strings.Contains(view, "↻ off") {
+	if strings.Contains(view, "Shuffle: off") || strings.Contains(view, "Repeat: off") {
 		t.Fatalf("unknown modes were rendered as off:\n%s", view)
 	}
 	m.(*playerModel).pending = true
 	m, _ = m.Update(playerViewState{state: playerState{Connected: true, SessionID: 1, OptionsKnown: true,
 		Track: playerTrack{Title: "Song", DurationMS: 1000}}, ok: true})
 	view = ansi.Strip(m.View().Content)
-	if !strings.Contains(view, "⇄ off") || !strings.Contains(view, "↻ off") {
+	if !strings.Contains(view, "Shuffle: off") || !strings.Contains(view, "Repeat: off") {
 		t.Fatalf("confirmed off modes were not rendered:\n%s", view)
 	}
 }

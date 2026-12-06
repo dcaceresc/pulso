@@ -4,91 +4,86 @@ The workspace as it ships: one screen with library, track list and queue, and th
 
 ## Layout
 
-From the shared floor of **60 columns by 22 rows** the player is the guided scene: a full-width banner, the library selection in the stacked form, the catalog search row and a rule, then the body and the adjacent four-row playback strip, separated from the body by its own rule, with the contextual legend on the last row. Below that floor the classic fallback keeps the previous composition: two header rows, one rule, its zones and the player box. Every row measures the window width exactly; the table is the only part that gives up rows.
+At **60 columns by 22 rows** and above, five bordered panels share the screen. The active panel uses the theme accent on its entire border. Search spans the top. Library sits above Playlists on the left, and Content uses the space on the right. Playback spans the bottom with the compact 7×4 cover. Below that floor the classic fallback preserves playback and uses a shared space for catalog navigation.
 
-- **Banner:** in the guided scenes, `Pulso` on the left of the accent bar and the focused zone on the right, always as `player | zone` — `Library`, `Tracks`, `Queue` or `Search` in English, `Biblioteca`, `Pistas`, `Cola` or `Búsqueda` in Spanish — because naming where the focus is matters more than naming the catalog. The table reports the content it shows: the queue when the queue is back, `Search` while its results are listed, and `Tracks` with the open playlist. The fallback keeps the session word on the right instead.
-- **Search row:** the guided catalog draws the stacked library selection and `/ Search:` — the dedicated status row, the account label and the catalog word are gone. The connection indicator closes the playback strip's first row: a green `● Connected | <device>` with the remote device Soloist names, only `● Connected` when no name is known, and the honest negative state in the warning role while the session is loading or disconnected. The indicator follows the playback connection alone, so a session whose catalog source is missing still shows the green mark and the library row tells the catalog state with its connection call to action. The fallback keeps the `Search:` field with its cursor or placeholder and the Spotify account label (`@name`) until it does not fit.
-- **Zones:** the guided split composes library, track list and queue as columns separated by ` │ `; the guided stack puts the one-row library switcher and the search row above the rule, then the track heading and the list, with the queue summary below the playback strip. The fallback keeps the classic boxes: each one has its title on the top border and an accented whole frame, including heading and horizontal runs, while it has the focus; inactive frames and headings are muted gray. The library lists playlists with the owner when the name leaves room; the table names what it shows — the open playlist and its total, the submitted query and its total, or `Playback` with the queue length — and the queue ends with the `CONTEXT` block.
-- **Player strip:** the guided catalog scene always draws the same four unboxed rows, one per compact 7×4 cover row: the real status with shuffle, repeat and volume beside the artwork and the right-aligned connection indicator closing the row, then the title and artist, the album, and the time line `elapsed / total (remaining)` with the bar stretched to the right edge. When the strip is narrow the modes give up their cells to the album row first and the volume next, so the bar keeps the whole progress row. The strip has no outer frame; its own rule separates it from the body, and it is the only player composition. The fallback player box keeps its own band-resolved interior and border. The player never takes the focus.
-
-In the guided panoramic layout, a session sentence too long for its column — such as a confirmation or permission notice — moves above the playback strip's rule at full width, and the column keeps only its state mark. The guided layout caps exceptional multi-row notices to leave space for playback and navigation. In both guided layouts the destructive remove confirmation is wrapped by words at the window width and promoted above the playback strip's rule: Enter never acts on clipped text. If it cannot be shown completely, the existing removal-failure notice is used and nothing is removed. A window resize dismisses a pending removal confirmation in the guided scenes, so Enter cannot execute a prompt that was drawn for another size; classic layouts keep their resize behavior. Below the floor the fallback keeps its own promotion and clipping rules.
+Playback and session notices appear as a toast at the upper right with theme-accent text and the normal surface background. The destructive removal confirmation must fit completely before Enter can confirm it. Resizing dismisses a pending confirmation in the guided layout.
 
 The mockups below are the app's own render at the size each heading names, not a drawing of an intended screen. Current Markdown snapshots omit trailing blank cells; an empty line still represents one full blank row. Tests restore only that final padding to the declared width, reject overwide records, independently require exact dimensions of the actual Go View, and compare decoded expected rows byte-for-byte. Visible text, internal alignment and row counts are never normalized.
 
-### Guided split — 120×34
+### Five panels — 120×34
 
 From 108 columns and 22 rows the guided catalog scene keeps three columns: the 22-column library, the track list and the 25-column queue with its real context. Extra width goes to the track list. The playback strip is the shared four rows with the compact 7×4 cover and no outer frame.
 
 ```
 Pulso                                                                                               reproductor | Pistas
-/ Buscar: escribe para buscar
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-BIBLIOTECA             │ PISTAS · Rock Chileno · 42 canciones                                │ COLA
-────────────────────── │ ─────────────────────────────────────────────────────────────────── │ ─────────────────────────
-> ♪ Rock Chileno · ana │ ›  1  Tren al Sur              Los Prisioneros         5:36 en foco │ 1  Huelga de Dolores 4:18
-  Jazz · beto          │ ·  2  Estrechez de Corazón     Los Prisioneros         6:21         │
-                       │ ·  3  Llueve sobre la Ciudad   Los Bunkers             3:56         │
-                       │ ·  4  Página dos               Artista                 3:20         │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │
-                       │                                                                     │ CONTEXTO
-                       │                                                                     │ Rock Chileno
-                       │                                                                     │ 1 en cola
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   ┌─────┐  ● Reproduciendo  ⇄ activado · ↻ todo  Volumen 85%                                                ● Conectado
-   │     │  Estrechez de Corazón · Los Prisioneros
-   │ EC  │  La Cultura de la Basura
-   └─────┘  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────────────────────────────────────────────
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Ayuda: ? | Salir: q
+┌─ [1] Búsqueda ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│/ Buscar: escribe para buscar                                                                                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ [2] Biblioteca ───────────────┐ ┌─ [4] Contenido · PISTAS · Rock Chileno · 42 canciones ────────────────────────────┐
+│› Álbumes                       │ │›  1  Tren al Sur                          Los Prisioneros                     5:36│
+│  Artistas que sigo             │ │·  2  Estrechez de Corazón                 Los Prisioneros                     6:21│
+│  Canciones que me gustan       │ │·  3  Llueve sobre la Ciudad               Los Bunkers                         3:56│
+│  Descubrir                     │ │·  4  Página dos                           Artista                             3:20│
+│  Pódcasts                      │ │                                                                                   │
+│  Reproducidos recientemente    │ │                                                                                   │
+└────────────────────────────────┘ │                                                                                   │
+┌─ [3] Listas de reproducción ───┐ │                                                                                   │
+│> ♪ Rock Chileno · ana          │ │                                                                                   │
+│  Jazz · beto                   │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+│                                │ │                                                                                   │
+└────────────────────────────────┘ └───────────────────────────────────────────────────────────────────────────────────┘
+┌─ ● Reproduciendo  Aleatorio: activado · Repetición: Todo  Volumen: 85%                                   ● Conectado ┐
+│   ┌─────┐  Estrechez de Corazón                                                                                      │
+│   │     │  Los Prisioneros                                                                                           │
+│   │ EC  │  La Cultura de la Basura                                                                                   │
+│   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────────────────────────────────────────────│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q
 ```
 
-### Guided stacked — 100×30
+### Five panelsed — 100×30
 
-With a catalog, between 60 and 107 columns the guided scene stacks: the one-row library switcher, the search row and its rule, the track heading and the list, the shared four-row playback strip and the queue summary below it. `c` returns the queue to the focused list and `/` opens the catalog search.
+The same five panels fit the narrow reference width.
 
 ### Guided stacked — 80×24
 
-The same stacked scene at the compact reference size. The playback strip keeps its compact 7×4 cover, the queue summary names the next titles and the legend reads `Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Salir: q`: the help item is dropped whole when the width does not reach it, never clipped.
+The compact reference keeps the cover and all five panel headings visible.
 
 ```
 Pulso                                                       reproductor | Pistas
-BIBLIOTECA: ♪ Rock Chileno                                          l biblioteca
-/ Buscar: escribe para buscar
-────────────────────────────────────────────────────────────────────────────────
-PISTAS · Rock Chileno · 42 canciones
-›  1  Tren al Sur                    Los Prisioneros                5:36 en foco
-·  2  Estrechez de Corazón           Los Prisioneros                6:21
-·  3  Llueve sobre la Ciudad         Los Bunkers                    3:56
-·  4  Página dos                     Artista                        3:20
-
-
-
-
-
-
-
-────────────────────────────────────────────────────────────────────────────────
-   ┌─────┐  ● Reproduciendo  ⇄ activado · ↻ todo  Volumen 85%        ● Conectado
-   │     │  Estrechez de Corazón · Los Prisioneros
-   │ EC  │  La Cultura de la Basura
-   └─────┘  0:00 / 6:21 (-6:21)  ╸──────────────────────────────────────────────
-COLA  Huelga de Dolores
-────────────────────────────────────────────────────────────────────────────────
-Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Salir: q
+┌─ [1] Búsqueda ───────────────────────────────────────────────────────────────┐
+│/ Buscar: escribe para buscar                                                 │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌─ [2] Biblioteca ────────────┐ ┌─ [4] Contenido · PISTAS · Rock Chileno · 42… ┐
+│› Álbumes                    │ │›  1  Tren al Sur          Los Prisioner… 5:36│
+│  Artistas que sigo          │ │·  2  Estrechez de Corazón Los Prisioner… 6:21│
+│  Canciones que me gustan    │ │·  3  Llueve sobre la Ciu… Los Bunkers    3:56│
+│  Descubrir                  │ │·  4  Página dos           Artista        3:20│
+│  Pódcasts                   │ │                                              │
+│  Reproducidos recientemente │ │                                              │
+└─────────────────────────────┘ │                                              │
+┌─ [3] Listas de reproducción ┐ │                                              │
+│> ♪ Rock Chileno · ana       │ │                                              │
+│  Jazz · beto                │ │                                              │
+│                             │ │                                              │
+└─────────────────────────────┘ └──────────────────────────────────────────────┘
+┌─ ● Reproduciendo  Volumen: 85%                                   ● Conectado ┐
+│   ┌─────┐  Estrechez de Corazón                                              │
+│   │     │  Los Prisioneros                                                   │
+│   │ EC  │  La Cultura de la Basura · Aleatorio: activado · Repetición: Todo  │
+│   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────│
+└──────────────────────────────────────────────────────────────────────────────┘
+Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q
 ```
 
 ### Minimum band — 40×12
@@ -100,7 +95,7 @@ Pulso                            playing
 Buscar: escribe para buscar     @usuario
 ────────────────────────────────────────
 BIBLIOTECA: ♪ Rock Chileno  l biblioteca
-┌─ ▶ ▸ ⇄ activado ▸ ↻ todo ▸ 85% ──────┐
+┌─ ▶ Reproduciendo ▸ Volumen: 85% ─────┐
 │  Estrechez de Corazón                │
 │  Los Prisioneros                     │
 │  La Cultura de la Basura             │
@@ -112,17 +107,7 @@ BIBLIOTECA: ♪ Rock Chileno  l biblioteca
 
 ### Guided reference captures — 108×23 and 64×22
 
-The two player presets in `02-guided-split.html` (108×23 panoramic and 64×22 narrow) are the reference sizes of the guided scene. These address audit items **1–2 and 14–17** in [the visual audit](auditoria-visual-navegador-y-tarea.md).
-
-- **1–2: Header and palette.** `Pulso` sits on a full-width cyan bar with the focused zone named on the right: `reproductor | <zona>` in Spanish, `player | <zone>` in English. In Standard, the guide supplies charcoal `#111720`, text `#e7eef8`, secondary `#98a5b8`, dim `#7b8a9f`, rules `#344052`, cyan `#62d6ee`, inverse selection `#a4ecfa`, and green/yellow/red status roles `#7ed9a0`, `#e8c56f`, `#ef8f8f`. Light and Dark take the same per-theme guided palette from a single source shared with the setup wizard — Light `#f8fafc` surface with `#1d4ed8` accent, Dark `#111720` surface with `#60a5fa` accent — so surface, rules and status roles agree between both surfaces; the other layouts are unchanged.
-- **14: Now playing and keys.** The catalog modes use an unboxed four-row strip, one row per compact cover row. Playback status, modes and volume share its first row with the right-aligned connection indicator; title and artist, album, and elapsed/total/remaining with the bar stretched to the right edge follow on the next three rows, in the catalog scene that is now the only one. The footer is one left-aligned list with the action first and the key second — `Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Ayuda: ? | Salir: q` — and drops whole items when they do not fit, keeping the play/pause action and `Salir: q`; while editing search it lists only the keys that really work in the field: `Buscar: Enter | Volver: Esc | Salir: Ctrl+C`. The full key reference is still `?`.
-- **15–16: Catalog.** From 108 columns, library/tracks/queue use **22/55/25** cells at 108 columns, separated by ` │ `; extra width goes to tracks. Queue entries show order and known duration; context shows the actual playback playlist if Soloist names it, and the queue count. From 60 to 107 columns, the library selection, the search row and its rule sit above the track list. The summary below the strip shows up to two titles on the first line, then a third with its known duration and the remaining count if present. A track is marked as playing by the live URI, never by title. The focused row is separately inverse and can also be the playing row. `l`, `/`, `c` and the existing cursor keep their behavior.
-- **17: Local player.** The local scene no longer exists: the decision of 6 December makes the catalog a required step and the player keeps a single catalog layout. When the session has no catalog source, the same catalog scene renders with the library's connection call to action and the transport strip keeps working.
-- **Install pulse (working scene).** During the Soloist download, both the guided task and the single-column install screen follow the artboard's working scene without its demo percentage: an indeterminate bar sits under the status line, aligned with the task body, with the theme accent travelling over the dim track and no `ACTIVITY` label. The pulse is driven by a `tea.Tick` command that re-arms itself only while the phase is still installing — cancellation, failure, completion, any phase change or a resize leave the chain stopped — and the frame index travels in a message the tests send directly, so both layouts show the same phase at the same frame. The bar shows no percentage and no number: `soloist.Install` returns a single final result, so no measurement exists to display.
-
-**Retained native differences:** The player uses the real 7×4 slot rather than the prototype's 8×3 texture: the Sixel image starts on the first artwork row of the catalog strip, and the existing half-block or initials fallback occupies exactly the same row and column. The catalog strip shares its last artwork row with progress, so a progress change redraws those four text rows after the image. Progress shares the strip's last row beside the artwork, never over its cells. Native playback state, device, volume and durations replace demo values; there is no invented setup-complete message, named Spotify account, fixed playlist categories (songs/albums/artists), or fabricated queue context. Catalog availability does not certify a live Spotify connection; the connection indicator describes the playback connection alone, and the library's call to action tells the catalog state. A queue with no duration leaves it off. The mock's `Esc` exit is not adopted; it would contradict the live bindings. Terminals without truecolor can approximate the Standard colors.
-
-Deterministic native frame captures: `go test ./internal/ui -run '^TestPlayerGuidedSplitPresets$' -count=1 -v` renders the four frames from fake state without invoking the player or network.
+These frames show the same panels at 108×23 and 64×22. The player and setup wizard share the Standard, Dark and Light palettes. Sixel and half-block art use the same first row and column of the Playback interior.
 
 <!-- guided-player-captures -->
 
@@ -130,55 +115,55 @@ Deterministic native frame captures: `go test ./internal/ui -run '^TestPlayerGui
 
 ```text
 Pulso                                                                                   reproductor | Pistas
-/ Buscar: escribe para buscar
-────────────────────────────────────────────────────────────────────────────────────────────────────────────
-BIBLIOTECA             │ PISTAS · Rock Chileno · 42 canciones                    │ COLA
-────────────────────── │ ─────────────────────────────────────────────────────── │ ─────────────────────────
-> ♪ Rock Chileno · ana │ ›  1  Tren al Sur          Los Prisioneros 5:36 en foco │ 1  Huelga de Dolores 4:18
-  Jazz · beto          │ ▶  2  Estrechez de Corazón Los Prisioneros 6:21 sonando │ 2  Mañana en el pue… 3:36
-                       │ ·  3  Llueve sobre la Ciu… Los Bunkers     3:56         │
-                       │ ·  4  Página dos           Artista         3:20         │
-                       │                                                         │
-                       │                                                         │
-                       │                                                         │
-                       │                                                         │
-                       │                                                         │ CONTEXTO
-                       │                                                         │ Rock Chileno
-                       │                                                         │ 2 en cola
-────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   ┌─────┐  ● Reproduciendo  ⇄ activado · ↻ todo  Volumen 37%                                    ● Conectado
-   │     │  Estrechez de Corazón · Los Prisioneros
-   │ EC  │  La Cultura de la Basura
-   └─────┘  1:02 / 6:21 (-5:19)  ━━━━━━━━━━━━╸──────────────────────────────────────────────────────────────
-────────────────────────────────────────────────────────────────────────────────────────────────────────────
-Pausa: Espacio | 10 s: ← → | Biblioteca: l | Buscar: / | Cola: c | Ayuda: ? | Salir: q
+┌─ [1] Búsqueda ───────────────────────────────────────────────────────────────────────────────────────────┐
+│/ Buscar: escribe para buscar                                                                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ [2] Biblioteca ───────────────┐ ┌─ [4] Contenido · PISTAS · Rock Chileno · 42 canciones ────────────────┐
+│› Álbumes                       │ │›  1  Tren al Sur                    Los Prisioneros               5:36│
+│  Artistas que sigo             │ │▶  2  Estrechez de Corazón           Los Prisioneros               6:21│
+│  Canciones que me gustan       │ │·  3  Llueve sobre la Ciudad         Los Bunkers                   3:56│
+│  Descubrir                     │ │·  4  Página dos                     Artista                       3:20│
+│  Pódcasts                      │ │                                                                       │
+│  Reproducidos recientemente    │ │                                                                       │
+└────────────────────────────────┘ │                                                                       │
+┌─ [3] Listas de reproducción ───┐ │                                                                       │
+│> ♪ Rock Chileno · ana          │ │                                                                       │
+│  Jazz · beto                   │ │                                                                       │
+└────────────────────────────────┘ └───────────────────────────────────────────────────────────────────────┘
+┌─ ● Reproduciendo  Aleatorio: activado · Repetición: Todo  Volumen: 37%                       ● Conectado ┐
+│   ┌─────┐  Estrechez de Corazón                                                                          │
+│   │     │  Los Prisioneros                                                                               │
+│   │ EC  │  La Cultura de la Basura                                                                       │
+│   └─────┘  1:02 / 6:21 (-5:19)  ━━━━━━━━━━━╸─────────────────────────────────────────────────────────────│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q
 ```
 
 #### 64×22 — catalog
 
 ```text
 Pulso                                       reproductor | Pistas
-BIBLIOTECA: ♪ Rock Chileno                          l biblioteca
-/ Buscar: escribe para buscar
-────────────────────────────────────────────────────────────────
-PISTAS · Rock Chileno · 42 canciones
-›  1  Tren al Sur            Los Prisioneros        5:36 en foco
-▶  2  Estrechez de Corazón   Los Prisioneros        6:21 sonando
-·  3  Llueve sobre la Ciudad Los Bunkers            3:56
-·  4  Página dos             Artista                3:20
-
-
-
-
-
-────────────────────────────────────────────────────────────────
-   ┌─────┐  ● Reproduciendo  Volumen 37%             ● Conectado
-   │     │  Estrechez de Corazón · Los Prisioneros
-   │ EC  │  La Cultura de la Basura · ⇄ activado · ↻ todo
-   └─────┘  1:02 / 6:21 (-5:19)  ━━━━━╸─────────────────────────
-COLA  Huelga de Dolores · Mañana en el puerto
-────────────────────────────────────────────────────────────────
-Pausa: Espacio | 10 s: ← → | Biblioteca: l | Salir: q
+┌─ [1] Búsqueda ───────────────────────────────────────────────┐
+│/ Buscar: escribe para buscar                                 │
+└──────────────────────────────────────────────────────────────┘
+┌─ [2] Biblioteca ────────────┐ ┌─ [4] Contenido · PISTAS · R… ┐
+│› Álbumes                    │ │›  1  Tren al Sur         5:36│
+│  Artistas que sigo          │ │▶  2  Estrechez de Coraz… 6:21│
+│  Canciones que me gustan    │ │·  3  Llueve sobre la Ci… 3:56│
+│  Descubrir                  │ │·  4  Página dos          3:20│
+│  Pódcasts                   │ │                              │
+│  Reproducidos recientemente │ │                              │
+└─────────────────────────────┘ │                              │
+┌─ [3] Listas de reproducción ┐ │                              │
+│> ♪ Rock Chileno · ana       │ │                              │
+└─────────────────────────────┘ └──────────────────────────────┘
+┌─ ● Reproduciendo  Volumen: 37%                   ● Conectado ┐
+│   ┌─────┐  Estrechez de Corazón                              │
+│   │     │  Los Prisioneros                                   │
+│   │ EC  │  La Cultu… · Aleatorio: activado · Repetición: Todo│
+│   └─────┘  1:02 / 6:21 (-5:19)  ━━━━╸────────────────────────│
+└──────────────────────────────────────────────────────────────┘
+Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Salir: q
 ```
 
 <!-- /guided-player-captures -->
@@ -189,17 +174,16 @@ Below 40 columns or 12 rows one centred row says `Minimum 40×12 · now 39×11`;
 
 ## Sizes (one matrix)
 
-The guided scene takes over from 60 columns and 22 rows; below that floor the classic fallback keeps the previous ladder, where the width conditions are floors and the height decides: a height that misses a band falls to the next richer shape that fits, never to the poorest. Inside the guided scene the width alone chooses between the stacked and split compositions. This matrix is the single source of truth and is copied from the feature document.
+The guided scene takes over from 60 columns and 22 rows; below that floor the classic fallback keeps the previous ladder, where the width conditions are floors and the height decides: a height that misses a band falls to the next richer shape that fits, never to the poorest. The guided panels adjust their widths within the same layout. This matrix is the single source of truth and is copied from the feature document.
 
 | Band | Condition | Zones | Player box | Cover | Proof |
 | --- | --- | --- | --- | --- | --- |
-| Guided panoramic | width ≥ 108 and height ≥ 22 | library, track list and queue/context columns | 4 rows | yes (7×4) | 108×23, 120×30 |
-| Guided narrow | width ≥ 60 and width ≤ 107 and height ≥ 22 | library switcher, search, track list and queue summary below the strip | 4 rows | yes (7×4) | 64×22, 80×24 |
+| Guided | width ≥ 60 and height ≥ 22 | five focusable panels | 4 rows | yes (7×4) | 64×22, 108×23 |
 | Compact | width ≥ 80 and height ≥ 20 and height ≤ 21 | library switcher + table | 5 interior rows | yes (7×4) | 80×20 |
 | Minimum | width ≥ 40 and height ≥ 12 outside the rows above | library switcher and the player box, and the table when the height leaves rows for its header | 6 interior rows at 40×12 | no | 40×12 |
 | Insufficient | width < 40 or height < 12 | size message, no frame | — | — | 39×11 |
 
-In the guided scene the catalog playback strip always has four rows, one per compact cover row: status with modes and volume, title and artist, album, and progress with the bar to the right edge. Its cover is always the compact 7×4 slot. Below the floor, the compact fallback keeps five interior rows and the same compact slot; the minimum fallback keeps six interior rows at 40×12 and no slot. Playback status, volume and times use bold normal terminal foreground; the strip's rules, secondary modes, separators and bar stay muted. The player never takes focus. The table cedes rows first; no row overflows the width.
+In the guided scene the catalog playback strip always has four rows for the compact cover, track title, artist, album and progress. The title and artist use separate rows, and the playing track keeps the play icon in Content. Its row uses the theme accent outside focus and the standard selection style when focused. Its cover is always the compact 7×4 slot. Below the floor, the compact fallback keeps five interior rows and the same compact slot; the minimum fallback keeps six interior rows at 40×12 and no slot. Playing, the connected device, and active shuffle and repeat modes use the theme accent. Inactive modes, separators and the progress bar stay muted. Playback gains focus when a transport shortcut sends a command. Mode and volume labels use the name and value separated by a colon. On narrow terminals the modes can move into the album row. Action and session toasts expire after three seconds. The table cedes rows first; no row overflows the width.
 
 ## Controls (one key, one action)
 
@@ -217,9 +201,11 @@ In the guided scene the catalog playback strip always has four rows, one per com
 | Global | `F2` / `F3` | Language / theme |
 | Global | `?` | Full key reference |
 | Global | `Esc` | Back to the table or cancel what has the focus |
-| Zone | `l` | Library |
-| Zone | `/` | Search (the field swallows `q`, `s`, `r`, `+`, `-`) |
-| Zone | `c` | The table shows the queue and takes the focus (the guided queue column is informative only) |
+| Panel | `1` / `/` | Search |
+| Panel | `2` | Library categories |
+| Panel | `3` | Playlists |
+| Panel | `4` | Content |
+| Content | `c` | Return to the queue |
 | Library | `j` / `k`, `Enter` | Move the cursor, open the playlist |
 | Library | `s` | Play the selected playlist shuffled |
 | Table | `j` / `k`, `Enter` | Move the cursor, play the row |
@@ -262,7 +248,7 @@ For a live check, start a playlist with more than ten tracks, open Queue with `c
 
 Playlist shuffle sends `play` with the playlist URI, waits for acceptance and confirmation of that playlist on the current Soloist session, then sends `set_shuffle`. An intervening observed change away from the confirmed context cancels the pending action. The commands are not atomic: an unobserved context switch between confirmation and command execution can still affect different playback. The first track is not guaranteed to be random. Spotify manages Autoplay; Pulso does not modify or simulate it.
 
-`d` (discover) extracts the id from the playing track's `spotify:track:` URI and sends one request to `/v1/recommendations` with that id as the only seed and twenty tracks, which is the endpoint's default page; the response is read with the track shape of the playlist items — name, artists, duration, URI and cover — and the endpoint uses the playlist scopes the session already has, so no authorization changes. Soloist accepts one target per `play`, so the key starts one of the returned tracks, chosen at random, through the same playback path and Spotify's Autoplay continues from there: Pulso never builds a queue of its own. A session with nothing playing, or an item that is not a Spotify track, sends no request — never an empty seed — and the notice row says why. A `403` means this Spotify app has no access to recommendations: one localized line says so, playback is untouched, no fallback list is invented and nothing is retried, and any other failure is reported without naming Spotify's response body.
+`d` (discover) extracts the id from the playing track's `spotify:track:` URI and sends one request to `/v1/recommendations` with that id as the only seed and twenty tracks, which is the endpoint's default page; the response is read with the track shape of the playlist items — name, artists, duration, URI and cover — and the endpoint uses the playlist scopes the session already has, so no authorization changes. Soloist accepts one target per `play`, so the key starts one of the returned tracks, chosen at random, through the same playback path and Spotify's Autoplay continues from there: Pulso never builds a queue of its own. A session with nothing playing, or an item that is not a Spotify track, sends no request — never an empty seed — and a toast says why. A `403` means this Spotify app has no access to recommendations: a localized toast says so, playback is untouched, no fallback list is invented and nothing is retried, and any other failure is reported without naming Spotify's response body.
 
 Save keeps Soloist's `item.uri` only when it is a track URI, so a missing or non-track item leaves the action unavailable instead of saving the wrong thing. Both write paths use Spotify's current playlist-items route: adding keeps the `uris` body and removing sends `items` with the playlist's `snapshot_id`. A `403` that does not clearly state that this account cannot change that particular playlist offers one explicit reauthorization with the wizard's browser-and-link presentation and retries once; a refusal that names the playlist the account cannot edit is reported as such without a retry. Playback is never touched and Spotify response bodies are never rendered.
 

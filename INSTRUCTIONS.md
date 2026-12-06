@@ -131,35 +131,28 @@ Después de la primera aprobación, la sesión queda guardada y se renueva sola.
 
 ## Uso diario
 
-La pantalla es un único espacio de trabajo con tres zonas y el reproductor al pie:
+Desde 60 columnas y 22 filas, cada caja usa el acento del tema en todo su borde cuando tiene el foco.
 
-- **Barra superior:** la búsqueda; la etiqueta de tu usuario de Spotify solo aparece en el respaldo clásico.
-- **Biblioteca:** tus listas de reproducción, con el cursor y la letra `l` que lleva el foco ahí. La lista de la que proviene la canción en reproducción se marca con `♪ ` y el color de acento, y puede convivir con el cursor `"> "` en la misma fila.
-- **Tabla:** las canciones de la lista elegida, los resultados de la búsqueda o la cola, con número, título, artista y duración.
-- **Cola:** en las ventanas anchas una tercera caja muestra lo que sigue y el contexto de la reproducción; `c` devuelve la cola a la tabla y le da el foco.
-- **Reproductor:** sobre el piso guiado, una franja de cuatro filas sin marco exterior, una por cada fila de la carátula compacta: el estado con el aleatorio, la repetición y el volumen junto a la carátula real, y el indicador de conexión `● Conectado | dispositivo` en verde de éxito al extremo derecho de esa fila —solo `● Conectado` cuando Soloist no nombra dispositivo, y el estado negativo en el rol de aviso mientras la sesión carga o cae—; después título y artista, álbum, y la fila de tiempo con la barra estirada hasta el borde derecho. En la franja estrecha los modos ceden primero su hueco a la fila del álbum y el volumen después. Es la única composición del reproductor: cuando el catálogo no está conectado, la misma escena muestra la biblioteca con su acción de conectar y la franja sigue respondiendo, sin inventar pistas ni cola. Por debajo del piso, la caja clásica al pie: su borde superior lleva el estado —reproduciendo, en pausa, sin conexión—, el aleatorio, la repetición y el volumen; dentro van la carátula de la pista en reproducción —o un bloque con sus iniciales cuando no hay imagen—, el título, el artista, el álbum, el tiempo con la forma `transcurrido / total (restante)` y la barra juntos en la última fila interior, hasta el borde de la caja sin el margen de la imagen. El dispositivo remoto aparece en el borde superior si cabe, sin quitar los controles esenciales. La lista solo se nombra en el contexto de la cola.
-
-Los marcos superiores, incluidos sus títulos y tramos horizontales, usan el acento del tema solo con foco; sin foco usan el gris atenuado. El reproductor no toma foco: en el respaldo clásico su marco completo sigue gris, sin apariencia de foco, con esquinas `┌┐` y `└┘`, y sus cajas se apilan directamente, sin regla ni fila vacía intermedia; ese espacio vuelve a las listas. La franja guiada del catálogo no dibuja marco: una regla la separa del cuerpo y la cola resumida queda debajo.
+- **[1] Búsqueda** recibe una consulta. Mientras editas, los números forman parte del texto. Pulsa Enter para buscar o Esc para volver a Contenido.
+- **[2] Biblioteca** agrupa Álbumes, Artistas que sigo, Canciones que me gustan, Descubrir, Pódcasts y Reproducidos recientemente, en orden alfabético según el idioma activo.
+- **[3] Listas de reproducción** muestra las listas de tu cuenta.
+- **[4] Contenido** muestra la sección, la lista, la búsqueda o la cola activa. Pulsa `c` para volver a la cola.
+- **Reproducción** se enfoca al usar un control de transporte. El borde muestra el estado, los modos y el volumen. Los avisos breves aparecen en una caja flotante arriba a la derecha durante tres segundos.
 
 Las listas de reproducción y las canciones de la lista abierta se muestran en cuanto llega la primera página. Pulso carga hasta 50 elementos por petición en segundo plano hasta llegar al final que indica Spotify.
 
-El foco se mueve solo con la letra de cada zona: `l` lleva a la biblioteca, `/` a la búsqueda y `c` a la cola. Dentro del espacio de trabajo `Esc` nunca cierra Pulso: vuelve a la tabla o cancela lo enfocado; el asistente, en cambio, sí sale con `Esc`. Tampoco hay ciclo de foco ni línea de pistas al pie: cada zona tiene su tecla y `?` abre la ayuda, la única referencia de teclas, que las enumera por ámbitos —global, zonas, biblioteca, tabla y búsqueda— y muestra el estado real de la sesión (estado, dispositivo, aleatorio, repetición y volumen), también mientras el catálogo no está conectado.
-
-El tamaño de la ventana decide la forma de la pantalla: desde 60 columnas y 22 filas manda la escena guiada, y por debajo queda el respaldo clásico. Con catálogo, dentro de la escena guiada solo el ancho elige entre el reparto apilado por debajo de 108 columnas y el panorámico desde 108. En el respaldo clásico las condiciones de ancho son pisos y el alto decide: si el alto no alcanza para una banda, Pulso usa la forma siguiente más rica que sí quepa, nunca la más pobre.
+Usa las flechas y Enter para moverte y abrir una selección. Pulsa `?` para ver la ayuda. Pulso solicita los permisos de lectura de guardados, artistas seguidos e historial al conectar Spotify durante el inicio. Si faltan en tu sesión guardada, el asistente pide una nueva aprobación.
 
 | Tamaño | Qué se ve | Reproductor | Carátula |
 | --- | --- | --- | --- |
-| ancho ≥ 108 y alto ≥ 22 | biblioteca, tabla y cola con su contexto en columnas | 4 filas | sí (7×4) |
-| ancho ≥ 60 y ancho ≤ 107 y alto ≥ 22 | catálogo por debajo de 108: la biblioteca, la búsqueda, su regla, la lista de pistas y el resumen de la cola bajo la franja | 4 filas | sí (7×4) |
+| ancho ≥ 60 y alto ≥ 22 | cinco cajas con foco visible | 4 filas interiores | sí (7×4) |
 | ancho ≥ 80 y alto ≥ 20 y alto ≤ 21 | una fila con la biblioteca encima de la tabla (respaldo clásico) | 5 filas interiores | sí (7×4) |
 | ancho ≥ 40 y alto ≥ 12 fuera de las filas anteriores | la fila de la biblioteca y el reproductor, y la tabla cuando el alto deja filas para su encabezado | 6 filas interiores a 40×12 | no |
 | ancho < 40 o alto < 12 | un mensaje con el tamaño mínimo, sin marco | — | — |
 
-El reparto guiado no añade una banda ni un atajo: desde 60 columnas y 22 filas manda la escena guiada. Desde 108 columnas la biblioteca (22 columnas), la tabla y la cola (25 columnas) recuperan sus columnas. Entre 60 y 107 columnas la escena apila el selector de la biblioteca, la búsqueda, su regla, la lista de pistas, la franja del reproductor con carátula compacta 7×4 y un resumen real de la cola debajo; el aviso de sesión va después del resumen. Por debajo del piso queda el respaldo clásico con su escalera de bandas. Todas las escenas llenan la ventana, conservan el foco, el cursor, la cola y el reproductor, y usan las iniciales cuando la carátula aún no llegó. No se inventa ninguna pista, lista ni carátula.
-
 Las capturas actuales de la documentación omiten solo los espacios finales de cada fila; una línea vacía representa una fila completa. Sus pruebas reconstruyen ese relleno hasta el ancho declarado, rechazan registros más anchos, comprueban independientemente las dimensiones exactas de la vista Go y comparan las filas completas byte a byte, sin normalizar texto, alineación interior ni número de filas.
 
-Estado de reproducción, volumen y tiempos usan el primer plano normal del terminal en negrita; las reglas de la franja, los modos secundarios, los separadores y la barra permanecen atenuados. El reproductor nunca toma el foco. La tabla es la que cede filas y ninguna fila desborda el ancho. Las escenas guiadas usan siempre la ranura compacta de siete columnas por cuatro filas: la misma regla decide cuándo pedir y dibujar la imagen, y su primera fila de la franja es el ancla. El respaldo clásico conserva sus dos ranuras y la banda resuelta decide cuál: las bandas amplia y media gastan doce columnas por seis filas y la compacta siete columnas por cuatro filas. La banda mínima no gasta ninguna carátula. En el respaldo clásico la carátula empieza en la fila interior 0, con título, artista y álbum centrados verticalmente, y la banda mínima conserva tiempo y barra en filas separadas cuando caben. A 40×12 conserva seis filas interiores, con metadatos y progreso. Solo el reparto panorámico guiado promueve a todo el ancho una frase de estado que no cabe en su columna —un aviso de autorización largo, por ejemplo—, y la columna conserva la marca corta; en el apilado y la mínima el aviso es una fila normal, se envuelve y cede filas antes que la conexión.
+Estado de reproducción, volumen y tiempos usan el primer plano normal del terminal en negrita; las reglas de la franja, los modos secundarios, los separadores y la barra permanecen atenuados. La caja Reproducción toma el foco cuando se envía un comando de transporte. La tabla es la que cede filas y ninguna fila desborda el ancho. Las escenas guiadas usan siempre la ranura compacta de siete columnas por cuatro filas: la misma regla decide cuándo pedir y dibujar la imagen, y su primera fila de la franja es el ancla. El respaldo clásico conserva sus dos ranuras y la banda resuelta decide cuál: las bandas amplia y media gastan doce columnas por seis filas y la compacta siete columnas por cuatro filas. La banda mínima no gasta ninguna carátula. En el respaldo clásico la carátula empieza en la fila interior 0, con título, artista y álbum centrados verticalmente, y la banda mínima conserva tiempo y barra en filas separadas cuando caben. A 40×12 conserva seis filas interiores, con metadatos y progreso. Solo el reparto panorámico guiado promueve a todo el ancho una frase de estado que no cabe en su columna —un aviso de autorización largo, por ejemplo—, y la columna conserva la marca corta; en el apilado y la mínima el aviso es una fila normal, se envuelve y cede filas antes que la conexión.
 
 `a` abre el selector de lista para guardar la canción que suena: `↑` `↓` o `j` `k` eligen la lista, el título del panel nombra la lista apuntada, `Enter` guarda y `Esc` cancela. El aviso de éxito aparece solo cuando Spotify confirmó la lista, y un fallo se muestra como una línea que no interrumpe la reproducción.
 
@@ -187,9 +180,11 @@ Cada tecla hace una sola cosa. `?` abre la ayuda, la referencia completa por ám
 | Global | `F2` / `F3` | Idioma o tema |
 | Global | `?` | Ayuda: la única referencia de teclas |
 | Global | `Esc` | Volver a la tabla o cancelar lo enfocado |
-| Zona | `l` | Biblioteca |
-| Zona | `/` | Búsqueda: `q`, `s`, `r`, `+` y `-` son texto |
-| Zona | `c` | La tabla muestra la cola y toma el foco; la columna de la ventana ancha solo informa |
+| Caja | `1` / `/` | Búsqueda |
+| Caja | `2` | Biblioteca |
+| Caja | `3` | Listas de reproducción |
+| Caja | `4` | Contenido |
+| Contenido | `c` | Volver a la cola |
 | Biblioteca | `j` / `k`, `Enter` | Mover el cursor, abrir la lista |
 | Biblioteca | `s` | Reproducir la lista seleccionada en aleatorio |
 | Tabla | `j` / `k`, `Enter` | Mover el cursor, reproducir la fila |

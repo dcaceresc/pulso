@@ -117,12 +117,32 @@ func TestPlayerGuidedSplitKeepsContextWhenQueueEmpty(t *testing.T) {
 			state.Queue = nil
 			m, _, _ := libraryNewPlayer(t, size[0], size[1], preferences{Language: "en"}, state, source, nil, "")
 			view := ansi.Strip(m.View().Content)
-			for _, want := range []string{"Nothing here yet", "CONTEXT", "Soloist Context", "0 queued"} {
+			for _, want := range []string{"Nothing here yet", "CONTEXT", "Soloist Context", "Upcoming: 0"} {
 				if !strings.Contains(view, want) {
 					t.Errorf("%dx%d: missing %q in an empty queue:\n%s", size[0], size[1], want, view)
 				}
 			}
 		})
+	}
+}
+
+func TestPlayerGuidedQueueScrollsPastTen(t *testing.T) {
+	state := guidedSplitState("")
+	state.PlaylistContext = "Playlist context"
+	state.Queue = make([]playerTrack, 15)
+	for i := range state.Queue {
+		state.Queue[i].Title = fmt.Sprintf("Upcoming %02d", i+1)
+	}
+	m, _, _ := libraryNewPlayer(t, 108, 23, preferences{Language: "en"}, state,
+		newSaveFake(libraryPlaylistsFixture()), nil, "")
+	m, _ = m.Update(playerViewKey("c"))
+	for range 14 {
+		m, _ = m.Update(playerViewKey("j"))
+	}
+	rows := playerViewRows(t, m, 108, 23)
+	if playerViewFindRow(rows, "› 15", "Upcoming 15") < 0 ||
+		playerViewFindRow(rows, "Upcoming: 15") < 0 {
+		t.Fatalf("queue lost the last track or upcoming count:\n%s", strings.Join(rows, "\n"))
 	}
 }
 
@@ -282,27 +302,26 @@ func TestPlayerGuidedRemoveConfirmationInvalidatedOnResize(t *testing.T) {
 	})
 }
 
-// TestPlayerGuidedPendingRemovalRevalidatedOnStateNotice fija que la
-// confirmación no se queda armada si un aviso nuevo le quita las filas que
-// necesitaba: se invalida antes de dibujarse recortada y Enter no quita nada.
-func TestPlayerGuidedPendingRemovalRevalidatedOnStateNotice(t *testing.T) {
-	track := strings.Repeat("Palabra ", 30)
-	playlist := strings.Repeat("Lista ", 30)
+// TestPlayerGuidedRemovalKeepsItsRowsWithToast fija que los avisos flotantes
+// no consumen el espacio reservado para una confirmación.
+func TestPlayerGuidedRemovalKeepsItsRowsWithToast(t *testing.T) {
+	track := strings.Repeat("Palabra ", 14)
+	playlist := strings.Repeat("Lista ", 14)
 	m, source := guidedOpenRemoval(t, 60, 22, track, playlist)
 	if got := guidedSavePhase(m); got != saveConfirming {
 		t.Fatalf("phase = %v, want saveConfirming before the notice", got)
 	}
 	state := guidedSplitState(strings.Repeat("Retrying Spotify. ", 10))
 	m, _ = m.Update(playerViewState{state: state, ok: true})
-	if got := guidedSavePhase(m); got != saveIdle {
-		t.Fatalf("phase = %v, want the invalidated removal", got)
+	if got := guidedSavePhase(m); got != saveConfirming {
+		t.Fatalf("phase = %v, want the intact confirmation", got)
 	}
-	view := strings.Join(playerViewRows(t, m, 60, 22), "\n")
-	if strings.Contains(view, "Remove "+track) {
-		t.Fatalf("the clipped confirmation is still drawn:\n%s", view)
+	rows := playerViewRows(t, m, 60, 22)
+	if row := playerViewFindRow(rows, "Retrying Spotify."); row != 2 {
+		t.Fatalf("session notice appeared on row %d instead of in the toast", row)
 	}
-	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if len(source.removed()) != 0 {
-		t.Fatal("Enter removed the track after the confirmation was invalidated")
+		t.Fatal("closing the confirmation removed the track")
 	}
 }

@@ -188,7 +188,7 @@ func librarySettle(t *testing.T, m tea.Model, cmd tea.Cmd) tea.Model {
 		msg := playerViewRun(t, cmd)
 		cmd = nil
 		switch value := msg.(type) {
-		case nil:
+		case nil, playerTickMsg:
 		case tea.BatchMsg:
 			for _, inner := range value {
 				m = librarySettle(t, m, inner)
@@ -225,7 +225,7 @@ func TestLibraryStartupLoadsPlaylists(t *testing.T) {
 		t.Fatalf("startup requested %v, want one first playlist page", playlists)
 	}
 	view := ansi.Strip(m.View().Content)
-	for _, want := range []string{"LIBRARY", "> Rock Chileno", "ana", "Jazz", "beto"} {
+	for _, want := range []string{"[3] Playlists", "> Rock Chileno", "ana", "Jazz", "beto"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q in the sidebar:\n%s", want, view)
 		}
@@ -370,7 +370,7 @@ func TestLibraryPlayingMarkCoexistsWithSelection(t *testing.T) {
 
 func TestLibrarySidebarDropsOwnerWhenNarrow(t *testing.T) {
 	source := &libraryFake{playlists: func(context.Context, int) ([]libraryPlaylist, int, bool, error) {
-		return []libraryPlaylist{{Name: "Rock Chileno Clasico", Owner: "owner", URI: "spotify:playlist:rock", Total: 1}}, 1, false, nil
+		return []libraryPlaylist{{Name: "Rock Chileno Clasico", Owner: "playlist owner", URI: "spotify:playlist:rock", Total: 1}}, 1, false, nil
 	}}
 	m, _, _ := libraryNewPlayer(t, 100, 30, preferences{}, playerState{Connected: true}, source, nil, "")
 	view := ansi.Strip(m.View().Content)
@@ -378,7 +378,7 @@ func TestLibrarySidebarDropsOwnerWhenNarrow(t *testing.T) {
 		t.Fatalf("missing the playlist name:\n%s", view)
 	}
 	if strings.Contains(view, "owner") {
-		t.Fatalf("the owner did not fit the sidebar:\n%s", view)
+		t.Fatalf("the owner should not fit the sidebar:\n%s", view)
 	}
 }
 
@@ -666,10 +666,10 @@ func TestLibraryCompactCallToActionNeverMidword(t *testing.T) {
 		language      string
 		want          string
 	}{
-		{64, 22, "es", "! Spotify no disponible. Enter: reintentar."},
-		{60, 22, "es", "! Spotify no disponible. Enter: reintentar."},
-		{64, 22, "en", "! Spotify unavailable. Enter: retry."},
-		{60, 22, "en", "! Spotify unavailable. Enter: retry."},
+		{64, 22, "es", "! Spotify no disponible; la reproducción funciona. Enter: reintentar."},
+		{60, 22, "es", "! Spotify no disponible; la reproducción funciona. Enter: reintentar."},
+		{64, 22, "en", "! Spotify unavailable; playback works. Enter: retry."},
+		{60, 22, "en", "! Spotify unavailable; playback works. Enter: retry."},
 	} {
 		t.Run(fmt.Sprintf("%dx%d/%s", probe.width, probe.height, probe.language), func(t *testing.T) {
 			authorize := func(context.Context, string, func(string)) (CatalogAPI, error) {
@@ -680,13 +680,13 @@ func TestLibraryCompactCallToActionNeverMidword(t *testing.T) {
 			m, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = librarySettle(t, m, cmd)
 			rows := playerViewRows(t, m, probe.width, probe.height)
-			row := playerViewFindRow(rows, probe.want)
-			if row < 0 {
+			plain := strings.Join(strings.Fields(strings.Join(rows, " ")), " ")
+			if !strings.Contains(plain, probe.want) {
 				t.Fatalf("the compact call to action %q is missing:\n%s", probe.want, strings.Join(rows, "\n"))
 			}
 			// La frase entera vive en la línea del selector: ninguna palabra
 			// queda cortada a mitad.
-			plain := ansi.Strip(rows[row])
+
 			if strings.Count(plain, probe.want) != 1 {
 				t.Fatalf("the switcher line does not carry the whole sentence once: %q", plain)
 			}

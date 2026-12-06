@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -27,7 +26,7 @@ func (m *playerModel) guidedPlaybackStatus(styles playerStyles) (string, lipglos
 	}
 	switch strings.ToLower(playerText(m.state.Status)) {
 	case "playing":
-		return m.text("Playing", "Reproduciendo"), styles.guided.success
+		return m.text("Playing", "Reproduciendo"), styles.accent
 	case "paused":
 		return m.text("Paused", "En pausa"), styles.guided.warning
 	case "stopped":
@@ -49,14 +48,12 @@ const (
 	guidedStripGap    = 2
 )
 
-// guidedPlayback dibuja la franja compacta del catálogo sin recuadro: cuatro
-// filas alineadas con la carátula, el estado con sus modos y dispositivo, el
-// título, el artista y el álbum, y el progreso real. La primera celda de la
-// imagen sigue en coverSixelColumn, la coordenada que usa coverSixelFrame.
-func (m *playerModel) guidedPlayback(styles playerStyles, width int) []string {
+// guidedPlayback dibuja el interior con la carátula, la identidad y el progreso.
+// El borde superior se compone por separado con el estado y los controles.
+func (m *playerModel) guidedPlayback(styles playerStyles, width int, reflow string) []string {
 	w := width
 	p := styles.guided
-	slot := playerSceneArtSlot(w, m.height)
+	slot := playerSceneArtSlot(m.width, m.height)
 	live := m.playerBoxCondition() == playerBoxLive
 	var art []string
 	var colored bool
@@ -69,35 +66,24 @@ func (m *playerModel) guidedPlayback(styles playerStyles, width int) []string {
 	}
 	textWidth := max(0, w-textColumn)
 	title, artist, album := m.playerBoxText()
-	statusLine, reflow := m.guidedStripStatus(styles, textWidth)
-	const identityGap = " · "
-	sharedWidth := textWidth - lipgloss.Width(identityGap)
-	titleWidth := textWidth
-	// Reserva primero parte de la fila para el artista, sin quitarle al título
-	// más de la mitad del espacio compartido si ambos nombres son largos.
-	if artist != "" && sharedWidth >= 2 {
-		titleWidth = sharedWidth - min(lipgloss.Width(artist), sharedWidth/2)
-	}
-	visibleTitle := playerEllipsis(title, titleWidth)
-	identity := styles.accent.Render(visibleTitle)
-	if room := sharedWidth - lipgloss.Width(visibleTitle); artist != "" && room > 0 {
-		identity += styles.muted.Render(identityGap + playerEllipsis(artist, room))
-	}
-	// El dispositivo y, si tampoco cabe, los modos bajan a la fila del álbum:
-	// la franja conserva el estado y la identidad antes que el resto.
-	details := album
+	details := styles.muted.Render(playerEllipsis(album, textWidth))
 	if reflow != "" {
-		if details != "" {
-			details += reflow
-		} else {
-			details = strings.TrimPrefix(reflow, " · ")
+		// Los controles desplazados conservan su color y tienen prioridad sobre el álbum.
+		details = reflow
+		if room := textWidth - lipgloss.Width(reflow) - 3; album != "" && room > 0 {
+			details = styles.muted.Render(playerEllipsis(album, room)+" · ") + reflow
 		}
 	}
 	progress := ""
 	if live {
 		progress = m.guidedStripProgress(styles, textWidth)
 	}
-	lines := []string{statusLine, identity, styles.muted.Render(playerEllipsis(details, textWidth)), progress}
+	lines := []string{
+		styles.accent.Render(playerEllipsis(title, textWidth)),
+		styles.muted.Render(playerEllipsis(artist, textWidth)),
+		details,
+		progress,
+	}
 	rows := make([]string, 0, guidedPlaybackRows)
 	for i := 0; i < guidedPlaybackRows; i++ {
 		left := p.surface.Render(strings.Repeat(" ", guidedStripIndent))
@@ -124,7 +110,7 @@ func (m *playerModel) guidedPlayback(styles playerStyles, width int) []string {
 
 // guidedConnectionIndicator es el indicador compacto del extremo derecho de la
 // primera fila de la franja (S3): describe la conexión de la reproducción
-// (Soloist ↔ dispositivo), no la disponibilidad del catálogo. Es verde con la
+// (Soloist ↔ dispositivo), no la disponibilidad del catálogo. Usa el acento del tema con la
 // sesión viva, haya o no fuente del catálogo —de eso avisa la llamada de
 // conexión de la biblioteca—; con la sesión cargando o caída, el estado
 // negativo es explícito y usa el rol de aviso. El dispositivo solo acompaña al
@@ -135,7 +121,7 @@ func (m *playerModel) guidedConnectionIndicator(styles playerStyles) string {
 		if device := playerRemoteDevice(m.state.Device); device != "" {
 			label += " | " + device
 		}
-		return styles.guided.success.Render("● " + label)
+		return styles.accent.Render("● " + label)
 	}
 	if m.playerBoxCondition() == playerBoxLoading {
 		return styles.guided.warning.Render("● " + m.text("Loading", "Cargando"))
@@ -143,11 +129,8 @@ func (m *playerModel) guidedConnectionIndicator(styles playerStyles) string {
 	return styles.guided.warning.Render("● " + m.text("Disconnected", "Sin conexión"))
 }
 
-// guidedStripStatus compone la primera fila de la franja: el estado real a la
-// izquierda, el volumen junto a los modos y el indicador de conexión al extremo
-// derecho (S3, S5). Cuando la franja es estrecha los modos ceden primero su
-// hueco a la fila del álbum y el volumen después; el estado y el indicador
-// nunca desaparecen y la fila no desborda.
+// guidedStripStatus compone el borde superior con estado, modos, volumen y conexión.
+// Si falta espacio, los modos y el volumen pasan a la fila del álbum.
 func (m *playerModel) guidedStripStatus(styles playerStyles, width int) (string, string) {
 	status, tone := m.guidedPlaybackStatus(styles)
 	base := tone.Render("● " + status)
@@ -162,42 +145,31 @@ func (m *playerModel) guidedStripStatus(styles playerStyles, width int) (string,
 		// real y el indicador honesto.
 		return compose(base, baseWidth), ""
 	}
-	modes := "⇄ " + m.shuffleMode() + " · ↻ " + m.repeatMode()
-	volumeWord := fmt.Sprintf(m.text("Volume %d%%", "Volumen %d%%"), playerVolume(m.state.Volume))
-	volumeStyle := styles.guided.dim
-	if m.volumeHighlighted() {
-		volumeStyle = styles.accent
-	}
-	fits := func(withModes, withVolume bool) (string, int, bool) {
-		left := base
-		leftWidth := baseWidth
-		if withModes {
-			left += styles.guided.surface.Render("  ") + styles.guided.dim.Render(modes)
-			leftWidth += 2 + lipgloss.Width(modes)
+	modeStyle := func(active bool) lipgloss.Style {
+		if active {
+			return styles.accent
 		}
-		if withVolume {
-			left += styles.guided.surface.Render("  ") + volumeStyle.Render(volumeWord)
-			leftWidth += 2 + lipgloss.Width(volumeWord)
+		return styles.guided.dim
+	}
+	modes := modeStyle(m.shuffleWanted()).Render(m.shuffleLabel()) +
+		styles.guided.dim.Render(" · ") + modeStyle(m.repeatActive()).Render(m.repeatLabel())
+	volume := modeStyle(m.volumeHighlighted()).Render(m.volumeLabel())
+	for _, option := range []struct{ head, tail string }{
+		{"  " + modes + "  " + volume, ""},
+		{"  " + volume, modes},
+	} {
+		left := base + option.head
+		if leftWidth := lipgloss.Width(left); leftWidth+1+indicatorWidth <= width {
+			return compose(left, leftWidth), option.tail
 		}
-		if leftWidth+1+indicatorWidth > width {
-			return "", 0, false
-		}
-		return compose(left, leftWidth), leftWidth, true
 	}
-	if line, _, ok := fits(true, true); ok {
-		return line, ""
-	}
-	if line, _, ok := fits(false, true); ok {
-		return line, " · " + modes
-	}
-	if line, _, ok := fits(false, false); ok {
-		return line, " · " + modes + " · " + volumeWord
-	}
-	// Sin sitio ni para el estado y el indicador: el indicador se recorta antes
-	// que desaparecer el estado real de la fila.
-	trimmed := playerEllipsis(indicator, max(0, width-baseWidth-1))
-	gap := strings.Repeat(" ", max(1, width-baseWidth-lipgloss.Width(trimmed)))
-	return base + gap + trimmed, " · " + modes + " · " + volumeWord
+
+	// En el ancho mínimo se abrevia el dispositivo para conservar el volumen.
+	left := base + "  " + volume
+	leftWidth := lipgloss.Width(left)
+	trimmed := playerEllipsis(indicator, width-leftWidth-1)
+	gap := strings.Repeat(" ", max(1, width-leftWidth-lipgloss.Width(trimmed)))
+	return left + gap + trimmed, modes
 }
 
 // guidedStripProgress llena la última fila de la franja con el tiempo y la

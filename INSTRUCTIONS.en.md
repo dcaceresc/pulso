@@ -131,35 +131,28 @@ After the first approval the session is stored and refreshed automatically. You 
 
 ## Daily use
 
-The screen is one workspace with three zones and the player at the bottom:
+At 60 columns by 22 rows and above, each panel has a border that changes to the theme accent when focused.
 
-- **Top bar:** search; the Spotify account label only appears in the classic fallback.
-- **Library:** your playlists, with the cursor and the `l` key that brings the focus there. The playlist the playing track comes from is marked with `♪ ` and the accent colour, and it can share a row with the `"> "` cursor.
-- **Table:** tracks of the selected playlist, search results, or the queue, with number, title, artist and duration.
-- **Queue:** in wide windows a third box shows what comes next and the playback context; `c` brings the queue back into the table and gives it the focus.
-- **Player:** above the shared floor, a four-row strip without an outer frame, one row per compact cover row: the status with shuffle, repeat and volume beside the real cover, and the connection indicator `● Connected | <device>` in the success green at the right end of that row — only `● Connected` when Soloist names no device, and the honest negative state in the warning role while the session loads or drops; then title and artist, album, and the time row with the bar stretched to the right edge. On a narrow strip the modes give up their cells to the album row first and the volume next. It is the only player composition: when the catalog is not connected, the same scene shows the library with its connection call to action and the strip keeps responding, without inventing tracks or a queue. Below the floor, the classic box at the bottom: its top border carries the state — playing, paused, disconnected —, shuffle, repeat and volume; inside are the cover of the playing track — or a block with its initials when there is no image —, the title, the artist, the album, the time line `elapsed / total (remaining)` and bar together on the final interior row, leaving one blank row below the wide/medium cover and reaching the box's edge without the image indentation. The remote device appears in the top border when space permits, without hiding essential controls. Only the queue context names the playlist.
-
-Upper frames, including headings and horizontal runs, use the theme accent only with focus and muted gray otherwise. The player never takes focus: in the classic fallback its entire frame stays gray, without a focused appearance, with `┌┐` and `└┘` corners, and its panes stack directly without an extra rule or blank row; that space returns to the lists. The guided catalog strip draws no frame: a rule separates it from the body and the queue summary sits below it.
+- **[1] Search** accepts a track query. Digits enter the query while the field is active. Press Enter to search or Esc to return to Content.
+- **[2] Library** groups Albums, Discover, Followed artists, Liked songs, Podcasts and Recently played in alphabetical order for the active language.
+- **[3] Playlists** lists the signed-in user's playlists.
+- **[4] Content** shows the current section, playlist, search results or queue. Press `c` to return to the queue.
+- **Playback** gains focus when you use a transport shortcut. The border shows status, modes and volume. Brief notices appear in a floating box at the upper right for three seconds.
 
 Playlists and tracks in the open playlist appear as soon as the first page arrives. Pulso fetches up to 50 items per request in the background until Spotify indicates the last page.
 
-Focus moves only with the zone keys: `l` goes to the library, `/` to search and `c` to the queue. Inside the workspace `Esc` never quits Pulso: it returns to the table or cancels what has the focus; the wizard, in turn, does quit on `Esc`. There is no focus cycle and no key hint line at the bottom either: every zone has its letter, and `?` opens help, the only key reference, which lists them by scope — global, zones, library, table and search — and shows the real session state (status, remote device, shuffle, repeat and volume), including while the catalog is not connected.
-
-The window size decides the shape of the screen: from 60 columns and 22 rows the guided scene takes over, and below that floor the classic fallback remains. With a catalog, inside the guided scene only the width chooses between the stacked composition below 108 columns and the panoramic one from 108. In the classic fallback the width conditions are floors and the height decides: when the height misses a band, Pulso uses the next richer shape that does fit, never the poorest.
+Use the arrow keys and Enter to move and open a selection. Press `?` for help. Pulso requests read access to saved items, followed artists and listening history during Spotify setup. The wizard prompts for approval again if your saved session lacks those permissions.
 
 | Size | What you see | Player | Cover |
 | --- | --- | --- | --- |
-| width ≥ 108 and height ≥ 22 | library, table and queue with its context in columns | 4 rows | yes (7×4) |
-| width ≥ 60 and width ≤ 107 and height ≥ 22 | catalog below 108: library, search, its rule, the track list and the queue summary below the strip | 4 rows | yes (7×4) |
+| width ≥ 60 and height ≥ 22 | five panels with visible focus | 4 interior rows | yes (7×4) |
 | width ≥ 80 and height ≥ 20 and height ≤ 21 | one library row above the table (classic fallback) | 5 interior rows | yes (7×4) |
 | width ≥ 40 and height ≥ 12 outside the rows above | the library row and the player, and the table when the height leaves rows for its header | 6 interior rows at 40×12 | no |
 | width < 40 or height < 12 | one message with the minimum size, no frame | — | — |
 
-The guided split adds no band or shortcut: from 60 columns and 22 rows the guided scene takes over. From 108 columns the library (22 columns), table and queue (25 columns) get their columns back. From 60 to 107 columns the scene stacks the library selector, search, its rule, the track list, the player strip with the compact 7×4 cover and a real queue summary below; the session notice follows the summary. Below the floor the classic fallback keeps its band ladder. Every scene fills the window, keeps focus, cursor, queue and player, and uses initials while the cover is pending. No sample track, playlist or cover is invented.
-
 Current documentation snapshots omit only trailing spaces; an empty line represents one full blank row. Tests restore that padding to the declared width, reject overwide records, independently verify exact Go View dimensions, and compare complete rows byte-for-byte without normalizing visible text, internal alignment or row counts.
 
-Playback status, volume and times use the terminal's normal foreground in bold; the strip's rules, secondary modes, separators and bar remain muted. The player never takes focus. The table is the part that gives up rows and no row overflows the width. The guided scenes always use the compact slot of seven columns by four rows, the same rule decides when to request and draw the image, and the strip's first row anchors it. The classic fallback keeps its two slots and the resolved band decides which: the wide and medium bands spend twelve columns by six rows and the compact band seven columns by four rows. The minimum band spends none on artwork, however many rows its cropped box keeps. In the classic fallback the cover starts on interior row 0, with title, artist and album vertically centered, and the minimum band keeps time and bar on separate rows when they fit. At 40×12 it retains six interior rows, including metadata and progress. Only the guided panoramic split promotes a session sentence that does not fit inside its column — a long authorization notice, for example — to the full width and keeps the short state mark; in the stacked and minimum scenes the notice is an ordinary row, wraps, and gives up rows before the connection action.
+Playback status, volume and times use the terminal's normal foreground in bold; the strip's rules, secondary modes, separators and bar remain muted. The Playback panel gains focus when a transport command is sent. The table is the part that gives up rows and no row overflows the width. The guided scenes always use the compact slot of seven columns by four rows, the same rule decides when to request and draw the image, and the strip's first row anchors it. The classic fallback keeps its two slots and the resolved band decides which: the wide and medium bands spend twelve columns by six rows and the compact band seven columns by four rows. The minimum band spends none on artwork, however many rows its cropped box keeps. In the classic fallback the cover starts on interior row 0, with title, artist and album vertically centered, and the minimum band keeps time and bar on separate rows when they fit. At 40×12 it retains six interior rows, including metadata and progress. Only the guided panoramic split promotes a session sentence that does not fit inside its column — a long authorization notice, for example — to the full width and keeps the short state mark; in the stacked and minimum scenes the notice is an ordinary row, wraps, and gives up rows before the connection action.
 
 `a` opens the playlist chooser for the playing track: `↑` `↓` or `j` `k` choose the playlist, the panel title names the targeted playlist, `Enter` saves and `Esc` cancels. The success notice appears only once Spotify confirmed the playlist, and a failure shows as one row that does not interrupt playback.
 
@@ -187,9 +180,11 @@ Every key does one thing. `?` opens help, the complete reference by scope: it re
 | Global | `F2` / `F3` | Language or theme |
 | Global | `?` | Help: the only key reference |
 | Global | `Esc` | Back to the table or cancel what has the focus |
-| Zone | `l` | Library |
-| Zone | `/` | Search: `q`, `s`, `r`, `+` and `-` are text |
-| Zone | `c` | The table shows the queue and takes the focus; the wide window's column is informative only |
+| Panel | `1` / `/` | Search |
+| Panel | `2` | Library |
+| Panel | `3` | Playlists |
+| Panel | `4` | Content |
+| Content | `c` | Return to the queue |
 | Library | `j` / `k`, `Enter` | Move the cursor, open the playlist |
 | Library | `s` | Play the selected playlist shuffled |
 | Table | `j` / `k`, `Enter` | Move the cursor, play the row |

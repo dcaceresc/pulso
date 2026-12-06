@@ -46,7 +46,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 			t.Fatal("a read-only catalog offered the removal action")
 		}
 		m, cmd = m.Update(playerViewKey("x"))
-		if cmd != nil {
+		if _, ok := playerViewRun(t, cmd).(playerTickMsg); !ok {
 			t.Fatal("a read-only catalog scheduled removal work")
 		}
 		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove Tren al Sur") {
@@ -68,7 +68,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 			t.Fatal("a row without a snapshot offered the removal action")
 		}
 		m, cmd := m.Update(playerViewKey("x"))
-		if cmd != nil {
+		if _, ok := playerViewRun(t, cmd).(playerTickMsg); !ok {
 			t.Fatal("a row without a snapshot scheduled removal work")
 		}
 		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove Tren al Sur") {
@@ -90,7 +90,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		}
 		m, _, _ := removeWorkspace(t, preferences{}, saveTrackState(), api)
 		m, cmd := m.Update(playerViewKey("x"))
-		if cmd != nil {
+		if _, ok := playerViewRun(t, cmd).(playerTickMsg); !ok {
 			t.Fatal("a row without a track URI scheduled removal work")
 		}
 		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove Un episodio") {
@@ -110,7 +110,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 			t.Fatal("search results offered the removal action")
 		}
 		m, cmd = m.Update(playerViewKey("x"))
-		if cmd != nil {
+		if _, ok := playerViewRun(t, cmd).(playerTickMsg); !ok {
 			t.Fatal("search results scheduled removal work")
 		}
 		if view := ansi.Strip(m.View().Content); strings.Contains(view, "Remove ") {
@@ -127,7 +127,7 @@ func TestRemoveActionAvailability(t *testing.T) {
 		model := NewPlayerModelWithCatalog(ctx, states, nil, 120, 40, preferences{}, nil, missing, nil, "")
 		model = librarySettle(t, model, model.Init())
 		model, cmd := model.Update(playerViewKey("x"))
-		if cmd != nil {
+		if _, ok := playerViewRun(t, cmd).(playerTickMsg); !ok {
 			t.Fatal("a typed nil catalog scheduled removal work")
 		}
 		if view := ansi.Strip(model.View().Content); strings.Contains(view, "Remove ") {
@@ -168,7 +168,7 @@ func TestRemoveExplainsWhyTheKeyCannotAct(t *testing.T) {
 			m := tc.setup(t)
 			model, cmd := m.Update(playerViewKey("x"))
 			m = model
-			if cmd != nil {
+			if _, ok := playerViewRun(t, cmd).(playerTickMsg); !ok {
 				t.Fatal("the remove key scheduled work without a removable row")
 			}
 			if view := ansi.Strip(m.View().Content); !strings.Contains(view, tc.want) {
@@ -255,12 +255,15 @@ func removeListingRows(t *testing.T, m tea.Model, width, height int) string {
 		// La escena guiada nombra la tabla con su encabezado y salta su regla;
 		// el respaldo clásico usa el encabezado de columnas.
 		if start < 0 && strings.Contains(plain, "TRACKS · ") {
-			start = i + 2
+			start = i + 1
 		}
 		if start < 0 && strings.Contains(plain, "#") && strings.Contains(plain, "Title") {
 			start = i
 		}
-		if start >= 0 && (compactPlayerTop(plain) || strings.HasPrefix(plain, "┌─") ||
+		if start >= 0 && playerGuidedEligible(width, height) && strings.HasPrefix(plain, "└") && strings.Count(plain, "┘") == 2 {
+			return strings.Join(rows[start:i], "\n")
+		}
+		if start >= 0 && (compactPlayerTop(plain) || strings.HasPrefix(plain, "┌─ ● ") ||
 			strings.Contains(plain, "● Conectado") || strings.Contains(plain, "● Connected")) {
 			return strings.Join(rows[start:i], "\n")
 		}
@@ -761,8 +764,10 @@ func TestRemoveKeepsPreExistingKeys(t *testing.T) {
 			if !m.(*playerModel).removeAvailable() {
 				t.Fatal("the highlighted row lost the removal action")
 			}
-			if _, cmd := m.Update(tt.key); cmd != nil {
-				t.Fatal("the key scheduled work instead of a playback command")
+			_, cmd := m.Update(tt.key)
+			wantRefresh := tt.key.String() == "s" || tt.key.String() == "r"
+			if (cmd != nil) != wantRefresh {
+				t.Fatalf("notice refresh scheduled = %t, want %t", cmd != nil, wantRefresh)
 			}
 			for _, want := range tt.want {
 				want.SessionID = tt.state.SessionID
