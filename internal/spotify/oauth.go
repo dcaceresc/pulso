@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -25,7 +26,7 @@ const (
 	spotifyAuthorizationTimeout = 3 * time.Minute
 	// Guardar una pista en una lista privada o pública exige las dos variantes
 	// de escritura; la lectura se conserva tal cual.
-	spotifyScopes = "playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public"
+	spotifyScopes = "playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-library-read user-follow-read user-read-recently-played"
 )
 
 var (
@@ -49,6 +50,7 @@ var (
 type spotifyToken struct {
 	access, refresh string
 	expires         time.Time
+	scopes          string
 }
 
 // Authorize restores the saved session when possible and otherwise
@@ -89,6 +91,17 @@ func authorizeSpotifyAt(ctx context.Context, sessionPath, clientID string, showU
 		return catalog, nil
 	}
 	return approveSpotify(ctx, sessionPath, clientID, client, showURL)
+}
+
+// hasSpotifyLibraryScopes verifica los permisos de lectura añadidos a Biblioteca.
+func hasSpotifyLibraryScopes(raw string) bool {
+	scopes := strings.Fields(raw)
+	for _, required := range []string{"user-library-read", "user-follow-read", "user-read-recently-played"} {
+		if !slices.Contains(scopes, required) {
+			return false
+		}
+	}
+	return true
 }
 
 // ReauthorizeWrites repite la aprobación con los permisos de escritura que una
@@ -164,9 +177,16 @@ func approveSpotify(ctx context.Context, sessionPath, clientID string, client *h
 	if err != nil {
 		return nil, err
 	}
+	// OAuth permite omitir scope cuando Spotify concede los permisos solicitados.
+	if token.scopes == "" {
+		token.scopes = spotifyScopes
+	}
+	if !hasSpotifyLibraryScopes(token.scopes) {
+		return nil, ErrLibraryReadScope
+	}
 	// Best effort: the approved session is what makes the next launch silent.
 	if sessionPath != "" {
-		_ = saveSpotifySessionAt(sessionPath, spotifySession{access: token.access, refresh: token.refresh, expires: token.expires})
+		_ = saveSpotifySessionAt(sessionPath, spotifySession{access: token.access, refresh: token.refresh, expires: token.expires, scopes: token.scopes})
 	}
 	return newSpotifyCatalog(client, clientID, token, sessionPath), nil
 }
@@ -183,7 +203,7 @@ func restoreSpotifyCatalog(ctx context.Context, sessionPath, clientID string, cl
 		return nil, false, err
 	}
 	session, ok := loadSpotifySessionAt(sessionPath)
-	if !ok {
+	if !ok || !hasSpotifyLibraryScopes(session.scopes) {
 		return nil, false, nil
 	}
 	if time.Now().Before(session.expires) {
@@ -204,7 +224,13 @@ func restoreSpotifyCatalog(ctx context.Context, sessionPath, clientID string, cl
 	if token.refresh == "" {
 		token.refresh = session.refresh
 	}
-	_ = saveSpotifySessionAt(sessionPath, spotifySession{access: token.access, refresh: token.refresh, expires: token.expires})
+	if token.scopes == "" {
+		token.scopes = session.scopes
+	}
+	if !hasSpotifyLibraryScopes(token.scopes) {
+		return nil, false, nil
+	}
+	_ = saveSpotifySessionAt(sessionPath, spotifySession{access: token.access, refresh: token.refresh, expires: token.expires, scopes: token.scopes})
 	return newSpotifyCatalog(client, clientID, token, sessionPath), true, nil
 }
 
@@ -363,12 +389,13 @@ func exchangeSpotifyToken(ctx context.Context, client *http.Client, form url.Val
 		Access  string `json:"access_token"`
 		Refresh string `json:"refresh_token"`
 		Type    string `json:"token_type"`
+		Scope   string `json:"scope"`
 		Expires int64  `json:"expires_in"`
 	}
 	if !readSpotifyJSON(resp.Body, 64<<10, &token) || !strings.EqualFold(token.Type, "Bearer") || !spotifyBearer.MatchString(token.Access) || token.Expires <= 0 || token.Expires > int64((1<<63-1)/time.Second) {
 		return spotifyToken{}, resp.StatusCode, errSpotifyToken
 	}
-	return spotifyToken{access: token.Access, refresh: token.Refresh, expires: time.Now().Add(time.Duration(token.Expires) * time.Second)}, resp.StatusCode, nil
+	return spotifyToken{access: token.Access, refresh: token.Refresh, expires: time.Now().Add(time.Duration(token.Expires) * time.Second), scopes: token.Scope}, resp.StatusCode, nil
 }
 
 func readSpotifyJSON(r io.Reader, limit int64, dst any) bool {
@@ -398,7 +425,7 @@ func newSpotifyCatalog(client *http.Client, clientID string, token spotifyToken,
 	catalog := &Catalog{client: client, clientID: clientID, sessionPath: sessionPath, token: token}
 	if sessionPath != "" {
 		catalog.persist = func(refreshed spotifyToken) {
-			_ = saveSpotifySessionAt(sessionPath, spotifySession{access: refreshed.access, refresh: refreshed.refresh, expires: refreshed.expires})
+			_ = saveSpotifySessionAt(sessionPath, spotifySession{access: refreshed.access, refresh: refreshed.refresh, expires: refreshed.expires, scopes: refreshed.scopes})
 		}
 	}
 	return catalog

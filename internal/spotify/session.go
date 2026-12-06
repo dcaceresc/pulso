@@ -18,6 +18,7 @@ const spotifySessionReadLimit = 4096
 type spotifySession struct {
 	access, refresh string
 	expires         time.Time
+	scopes          string
 }
 
 // spotifySessionRecord is the on-disk shape. Keys are decoded one by one so an
@@ -26,10 +27,11 @@ type spotifySessionRecord struct {
 	Access  string `json:"access_token"`
 	Refresh string `json:"refresh_token"`
 	Expires string `json:"expires_at"`
+	Scopes  string `json:"scope,omitempty"`
 }
 
 func (s spotifySession) token() spotifyToken {
-	return spotifyToken{access: s.access, refresh: s.refresh, expires: s.expires}
+	return spotifyToken{access: s.access, refresh: s.refresh, expires: s.expires, scopes: s.scopes}
 }
 
 func (s spotifySession) normalized() (spotifySession, bool) {
@@ -84,7 +86,7 @@ func decodeSpotifySession(data []byte) (spotifySession, bool) {
 		return spotifySession{}, false
 	}
 	var record spotifySessionRecord
-	var seenAccess, seenRefresh, seenExpires bool
+	var seenAccess, seenRefresh, seenExpires, seenScopes bool
 	for decoder.More() {
 		key, err := decoder.Token()
 		if err != nil {
@@ -100,6 +102,8 @@ func decodeSpotifySession(data []byte) (spotifySession, bool) {
 			record.Access, seenAccess = text, true
 		case key == "refresh_token" && !seenRefresh:
 			record.Refresh, seenRefresh = text, true
+		case key == "scope" && !seenScopes:
+			record.Scopes, seenScopes = text, true
 		case key == "expires_at" && !seenExpires:
 			record.Expires, seenExpires = text, true
 		default:
@@ -116,7 +120,7 @@ func decodeSpotifySession(data []byte) (spotifySession, bool) {
 	if err != nil {
 		return spotifySession{}, false
 	}
-	session := spotifySession{access: record.Access, refresh: record.Refresh, expires: expires}
+	session := spotifySession{access: record.Access, refresh: record.Refresh, expires: expires, scopes: record.Scopes}
 	return session.normalized()
 }
 
@@ -150,7 +154,7 @@ func saveSpotifySessionAt(path string, session spotifySession) error {
 	if err := stage.Chmod(0o600); err != nil {
 		return err
 	}
-	record := spotifySessionRecord{Access: session.access, Refresh: session.refresh, Expires: session.expires.UTC().Format(time.RFC3339Nano)}
+	record := spotifySessionRecord{Access: session.access, Refresh: session.refresh, Expires: session.expires.UTC().Format(time.RFC3339Nano), Scopes: session.scopes}
 	if err := json.NewEncoder(stage).Encode(record); err != nil {
 		return err
 	}

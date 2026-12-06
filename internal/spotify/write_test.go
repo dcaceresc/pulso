@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const spotifyWriteFixtureScope = "playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public"
+const spotifyWriteFixtureScope = "playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-library-read user-follow-read user-read-recently-played"
 
 // spotifyTestTransport envía cada petición al servidor local de pruebas
 // mientras el código sigue hablando con los hosts de producción.

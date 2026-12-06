@@ -567,6 +567,9 @@ func (c *Catalog) accessToken(ctx context.Context) (string, error) {
 	if token.refresh == "" {
 		token.refresh = c.token.refresh
 	}
+	if token.scopes == "" {
+		token.scopes = c.token.scopes
+	}
 	c.token = token
 	if c.persist != nil {
 		c.persist(token)
