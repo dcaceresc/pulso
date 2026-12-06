@@ -240,7 +240,8 @@ func TestHelpKeepsOneStateSetForEverySession(t *testing.T) {
 			state.Device = "Desk Speaker"
 			m, _, _ := libraryNewPlayer(t, probe.width, probe.height, preferences{Language: probe.language}, state, probe.source, nil, "")
 			main := ansi.Strip(m.View())
-			// La única escena escribe el estado real en su franja.
+			// La única escena escribe el estado real en su franja; el indicador
+			// conectado nombra el dispositivo aunque no haya fuente del catálogo.
 			for _, want := range map[string][]string{
 				"en": {"Desk Speaker", "⇄ on", "↻ all"},
 				"es": {"Desk Speaker", "⇄ activado", "↻ todo"},

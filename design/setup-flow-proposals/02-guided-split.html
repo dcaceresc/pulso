@@ -242,7 +242,6 @@ const B = {
   progress: pct => ({ type:'progress', pct }),
   action: (text, key='Enter') => ({ type:'action', text, key }),
   secondary: (key, label) => ({ type:'secondary', key, label }),
-  details: text => ({ type:'details', text }),
   note: text => ({ type:'note', text }),
   check: (text, tone='ok', mark='✓') => ({ type:'check', text, tone, mark }),
   gap: () => ({ type:'gap' })
@@ -266,7 +265,6 @@ const CONTENT = {
     B.action('Instalar Soloist'),
     B.secondary('Esc','Salir'),
     B.gap(),
-    B.details('Detalles · verificación, PATH y desinstalación')
   ],
   working: [
     B.title('Instalando Soloist'),
@@ -300,7 +298,6 @@ const CONTENT = {
     B.action('Reintentar'),
     B.secondary('Esc','Salir'),
     B.gap(),
-    B.details('Detalles · mensaje técnico de la descarga')
   ],
   key: [
     B.title('Clave de Soloist'),
@@ -316,7 +313,6 @@ const CONTENT = {
     B.action('Continuar'),
     B.secondary('Esc','Salir'),
     B.gap(),
-    B.details('Detalles · cómo se guarda la clave')
   ],
   pairing: [
     B.title('Vincula Spotify con este equipo'),
@@ -331,7 +327,6 @@ const CONTENT = {
     B.action('Comprobar de nuevo'),
     B.secondary('Esc','Salir'),
     B.gap(),
-    B.details('Diagnóstico de vinculación · no es un paso')
   ],
   diagnosis: [
     B.title('Diagnóstico de vinculación'),
@@ -351,7 +346,6 @@ const CONTENT = {
     B.action('Volver a comprobar'),
     B.secondary('Esc','Volver a la vinculación'),
     B.gap(),
-    B.details('Detalles · qué comprueba este diagnóstico')
   ],
   catalog: [
     B.title('Catálogo de Spotify'),
@@ -368,7 +362,6 @@ const CONTENT = {
     B.gap(),
     B.note('La configuración no termina hasta conectar el catálogo.'),
     B.gap(),
-    B.details('Detalles · qué se guarda y cómo revocar')
   ],
   pending: [
     B.title('Aprobación en el navegador'),
@@ -382,7 +375,6 @@ const CONTENT = {
     B.gap(),
     B.note('Si no se abrió, revisa las ventanas del navegador.'),
     B.gap(),
-    B.details('Detalles · qué ocurre en el navegador')
   ],
   handoff: [
     B.title('Todo listo'),
@@ -475,15 +467,6 @@ function renderBlocks(blocks, innerWidth){
     }
     if (block.type === 'secondary'){
       lines.push([seg('  '), seg(block.key, 'key'), seg('   ' + block.label, 'muted')]);
-      continue;
-    }
-    if (block.type === 'details'){
-      const parts = wrap(block.text, Math.max(10, innerWidth - 8));
-      parts.forEach((part, index) => {
-        lines.push(index === 0
-          ? [seg('  '), seg('d', 'key'), seg('  ▸ ', 'accent'), seg(part, 'muted')]
-          : [seg('        '), seg(part, 'muted')]);
-      });
       continue;
     }
     if (block.type === 'note'){

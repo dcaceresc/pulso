@@ -14,7 +14,7 @@ type guidedPlayerPalette struct {
 // estas cuentas, así una confirmación que se dibuja entera no puede quedarse sin
 // filas de cuerpo ni al contrario.
 const (
-	guidedCatalogHeaderRows = 4 // banner, estado, búsqueda y su regla
+	guidedCatalogHeaderRows = 3 // banner, búsqueda y su regla
 	guidedNarrowLibraryRows = 1 // selector de biblioteca antes de la búsqueda
 	guidedStripRuleRows     = 1 // regla que separa el cuerpo de la franja
 	guidedNoticeRows        = 3 // avisos de sesión como máximo
@@ -53,6 +53,27 @@ func guidedPlayerCell(row playerRow, width int, styles playerStyles) string {
 	return playerRenderRow(playerRow{text: row.text, style: row.style.Inherit(styles.guided.surface)}, width)
 }
 
+// guidedZone nombra la zona con el foco real para el contexto del banner
+// (T2, S2): la misma fuente de verdad que la tabla y su acento de cola usan
+// (m.focus, la búsqueda activa y la lista abierta), no una adivinanza. La
+// tabla con cola dice cola, porque es lo que el usuario está mirando; con
+// resultados de búsqueda dice búsqueda aunque el foco vuelva a la tabla.
+func (m *playerModel) guidedZone() string {
+	switch m.focus {
+	case playerFocusSidebar:
+		return m.text("player | Library", "reproductor | Biblioteca")
+	case playerFocusSearch:
+		return m.text("player | Search", "reproductor | Búsqueda")
+	}
+	if m.search.active {
+		return m.text("player | Search", "reproductor | Búsqueda")
+	}
+	if m.library.open() {
+		return m.text("player | Tracks", "reproductor | Pistas")
+	}
+	return m.text("player | Queue", "reproductor | Cola")
+}
+
 func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	// S5: el catálogo es obligatorio y la escena es única. Sin fuente, la misma
 	// composición del catálogo sigue dibujándose con la llamada de conexión de
@@ -60,8 +81,7 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	// local retirada (S6).
 	styles = guidedPlayerStyles(styles, m.preferences.Theme)
 	w, h := m.width, m.height
-	context := m.text("player", "reproductor") + m.text(" · catalog", " · catálogo")
-	rows := []string{styles.banner.Render(playerSpread("Pulso", context, w))}
+	rows := []string{styles.banner.Render(playerSpread("Pulso", m.guidedZone(), w))}
 	rule := styles.guided.rule.Render(strings.Repeat("─", w))
 	appendRows := func(content []playerRow) {
 		for _, row := range content {
@@ -75,7 +95,6 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	}
 	limit := h - 2 - len(notice)
 	play := m.guidedPlayback(styles, w)
-	appendRows([]playerRow{m.guidedCatalogStatus(styles)})
 	narrow := m.guidedNarrow()
 	if narrow {
 		// La maqueta apilada abre con la biblioteca real y después busca.
@@ -136,40 +155,14 @@ func (m *playerModel) guidedPlayerView(styles playerStyles) string {
 	return strings.Join(rows, "\n")
 }
 
-func (m *playerModel) guidedCatalogStatus(styles playerStyles) playerRow {
-	status, tone := m.guidedPlaybackStatus(styles)
-	if m.playerBoxCondition() == playerBoxLive {
-		status, tone = m.text("Playback connected", "Reproducción conectada"), styles.guided.success
-		if device := playerText(m.state.Device); device != "" {
-			status += " · " + device
-		}
-	}
-	label := m.text("catalog active", "catálogo activo")
-	if m.library.source == nil {
-		// Sin fuente la única escena sigue honesta: el catálogo aún no está
-		// conectado, aunque la reproducción siga funcionando (S6).
-		label = m.text("catalog not connected", "catálogo no conectado")
-	}
-	left := playerEllipsis("● "+status, m.width-lipgloss.Width(label)-2)
-	return playerRow{text: tone.Render(left) + styles.muted.Render(playerPad("", m.width-lipgloss.Width(left)-lipgloss.Width(label))+label), painted: true}
-}
-
 // guidedSearch dibuja la búsqueda del catálogo reservando el cursor: una
-// consulta más larga que el campo se recorta antes que perder el guion bajo. La
-// cuenta real solo ocupa el hueco que sobre.
+// consulta más larga que el campo se recorta antes que perder el guion bajo.
+// La cuenta ya no acompaña a la búsqueda: su etiqueta se retiró (S3).
 func (m *playerModel) guidedSearch(styles playerStyles, width int) playerRow {
 	key := styles.muted.Render("/ ")
 	labelText := m.text("Search: ", "Buscar: ")
 	label := styles.label.Render(labelText)
-	account := ""
-	if m.profileName != "" {
-		account = m.profileText()
-	}
-	rightWidth := 0
-	if account != "" && width-lipgloss.Width(labelText)-lipgloss.Width(account)-3 >= 8 {
-		rightWidth = lipgloss.Width(account) + 2
-	}
-	fieldWidth := max(0, width-lipgloss.Width(labelText)-rightWidth)
+	fieldWidth := max(0, width-lipgloss.Width(labelText))
 	field, fieldStyle := m.query, styles.guided.surface
 	switch {
 	case m.focus == playerFocusSearch:
@@ -179,11 +172,8 @@ func (m *playerModel) guidedSearch(styles playerStyles, width int) playerRow {
 	}
 	field = playerFit(field, fieldWidth)
 	left := label + fieldStyle.Render(field)
-	gap := width - lipgloss.Width(labelText) - lipgloss.Width(field) - rightWidth
+	gap := width - lipgloss.Width(labelText) - lipgloss.Width(field)
 	text := key + left + styles.guided.surface.Render(strings.Repeat(" ", max(0, gap)))
-	if rightWidth > 0 {
-		text += styles.guided.surface.Render("  ") + styles.muted.Render(account)
-	}
 	return playerRow{text: text, painted: true}
 }
 

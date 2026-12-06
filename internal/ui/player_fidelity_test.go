@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -37,8 +38,13 @@ func TestPlayerFidelityPresets(t *testing.T) {
 				}
 				playerViewExactWidth(t, rows, w)
 				// Las dos variantes comparten la única escena: el mismo banner con
-				// el contexto del catálogo y la paleta del asistente (S5, S6).
-				if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "reproductor · catálogo") ||
+				// la zona enfocada y la paleta del asistente (S5, S6). Con lista
+				// abierta la tabla muestra pistas; sin fuente, la cola real.
+				bannerZone := "reproductor | Cola"
+				if catalog {
+					bannerZone = "reproductor | Pistas"
+				}
+				if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), bannerZone) ||
 					!strings.Contains(raw[0], ";48;2;97;214;238m") || !strings.Contains(raw[1], ";48;2;17;23;32m") {
 					t.Errorf("guided header/palette: %q / %q", raw[0], raw[1])
 				}
@@ -85,7 +91,9 @@ func TestPlayerFidelityPresets(t *testing.T) {
 					// Sin fuente la única escena es honesta: el estado nombra el
 					// catálogo por conectar, la biblioteca ofrece la conexión y no
 					// hay pista, cuenta, lista ni copia de la escena retirada.
-					for _, want := range []string{"catálogo no conectado", "Sin Spotify. Enter: conectar"} {
+					// Sin fuente la única escena es honesta: el indicador sigue la
+					// conexión real de la reproducción y la biblioteca ofrece conectar.
+					for _, want := range []string{"● Conectado", "Sin Spotify. Enter: conectar"} {
 						if !strings.Contains(view, want) {
 							t.Errorf("missing the honest catalog state %q", want)
 						}
@@ -123,11 +131,13 @@ func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
 			m, commands, _ := libraryNewPlayer(t, w, h, preferences{Language: "en"}, guidedSplitState(""), nil, fake, "fixture-client")
 			view := ansi.Strip(m.View())
 			rows := strings.Split(view, "\n")
-			// La única escena: banner del catálogo y franja real de transporte.
-			if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "player · catalog") {
-				t.Fatalf("the catalog layout lost its banner: %q", rows[0])
+			// La única escena: banner con la zona enfocada y franja real de
+			// transporte. Sin lista abierta la tabla muestra la cola.
+			if !strings.HasPrefix(rows[0], "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "player | Queue") {
+				t.Fatalf("the guided layout lost its banner: %q", rows[0])
 			}
-			if playerViewFindRow(rows, "NOW PLAYING", "● Playing") < 0 || playerViewFindRow(rows, "1:02 / 6:21 (-5:19)", "37%") < 0 {
+			if playerViewFindRow(rows, "● Playing") < 0 || playerViewFindRow(rows, "● Connected") < 0 ||
+				playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") < 0 || playerViewFindRow(rows, "Volume 37%") < 0 {
 				t.Fatalf("the transport strip is missing or mute:\n%s", view)
 			}
 			for _, gone := range []string{"ithout catalog", "in catálogo", "Local playback", "Reproducción local",
@@ -136,8 +146,11 @@ func TestPlayerFidelityCatalogLayoutWithoutASource(t *testing.T) {
 					t.Fatalf("removed scene copy survived: %q:\n%s", gone, view)
 				}
 			}
-			if !strings.Contains(view, "catalog not connected") || !strings.Contains(view, "No Spotify. Enter: connect") {
-				t.Fatalf("the honest catalog state is missing:\n%s", view)
+			// El indicador sigue la conexión real de la reproducción aunque no
+			// haya fuente del catálogo; la llamada de conexión dice lo del catálogo.
+			if !strings.Contains(view, "● Connected") || strings.Contains(view, "● Disconnected") ||
+				!strings.Contains(view, "No Spotify. Enter: connect") {
+				t.Fatalf("the honest connection state is missing:\n%s", view)
 			}
 			m, _ = m.Update(playerViewKey("l"))
 			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -203,13 +216,17 @@ func TestPlayerFidelityEmptySessionWithoutSource(t *testing.T) {
 			m, _, _ := libraryNewPlayer(t, w, h, preferences{Language: "en"}, state, nil, authorize, "fixture-client")
 			rows := playerViewRows(t, m, w, h)
 			view := strings.Join(rows, "\n")
-			if playerViewFindRow(rows, "NOW PLAYING") < 0 || playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") < 0 {
+			if playerViewFindRow(rows, "● Playing") < 0 || playerViewFindRow(rows, "● Connected") < 0 ||
+				playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") < 0 {
 				t.Fatalf("the transport strip disappeared without a queue:\n%s", view)
 			}
-			for _, want := range []string{"catalog not connected", "No Spotify. Enter: connect"} {
+			for _, want := range []string{"● Connected", "No Spotify. Enter: connect"} {
 				if !strings.Contains(view, want) {
 					t.Errorf("missing %q in the empty session:\n%s", want, view)
 				}
+			}
+			if strings.Contains(view, "● Disconnected") {
+				t.Errorf("the empty session denied the live connection:\n%s", view)
 			}
 			for _, gone := range []string{"ithout catalog", "LOCAL QUEUE", "Connect catalog · l then Enter"} {
 				if strings.Contains(view, gone) {
@@ -234,7 +251,7 @@ func TestPlayerFidelityThemesAndNarrowQueue(t *testing.T) {
 				rows := strings.Split(ansi.Strip(m.View()), "\n")
 				playerViewExactWidth(t, rows, size[0])
 				want := map[string]string{"standard": ";48;2;97;214;238m", "dark": ";48;2;96;165;250m", "light": ";48;2;29;78;216m"}[theme]
-				if !strings.Contains(raw[0], want) || !strings.HasSuffix(rows[0], "player · catalog") {
+				if !strings.Contains(raw[0], want) || !strings.HasSuffix(rows[0], "player | Tracks") {
 					t.Errorf("%s header does not use expected %s: %q", theme, want, raw[0])
 				}
 				if size[0] == 64 {
@@ -294,7 +311,7 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 			// Sin catálogo la franja conserva la misma geometría: la imagen se
 			// ancla en la primera fila real de la franja (S6).
 			m := coverSixelPlayer(t, size[0], size[1])
-			label, row, column := "NOW PLAYING", 1, coverSixelColumn
+			label, row, column := "● Playing", 1, coverSixelColumn
 			view := m.View()
 			rows := strings.Split(ansi.Strip(view), "\n")
 			playerViewExactWidth(t, rows, size[0])
@@ -360,7 +377,7 @@ func TestPlayerGuidedPaletteMatchesSetup(t *testing.T) {
 			// Éxito y aviso salen de los roles ok y warn sobre la superficie.
 			view := strings.Join(raw, "\n")
 			for _, want := range []struct{ label, span string }{
-				{"success", onSurface(p.ok.fg, "● Playback connected")},
+				{"success", onSurface(p.ok.fg, "● Connected")},
 				{"warning", onSurface(p.warn.fg, "● Paused")},
 			} {
 				if !strings.Contains(view, want.span) {
@@ -421,6 +438,10 @@ func TestPlayerViewKeepsNoLocalSceneCopy(t *testing.T) {
 		"Without catalog: search", "Sin catálogo: búsqueda",
 		"Connect catalog · l then Enter", "Conectar catálogo · l luego Enter",
 		"guidedLocalPanel", "guidedLocalPlayerView",
+		// La revisión retira la etiqueta de la franja, la fila de estado
+		// dedicada y la cuenta de la búsqueda guiada (S3, S4).
+		"NOW PLAYING", "AHORA", "catalog active", "catálogo activo",
+		"guidedCatalogStatus",
 	} {
 		for _, file := range files {
 			data, err := os.ReadFile(filepath.Join(".", file))
@@ -432,4 +453,137 @@ func TestPlayerViewKeepsNoLocalSceneCopy(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestPlayerGuidedStripRevision fija la revisión de la franja (S3, S4, S5):
+// sin etiqueta de ahora, sin cuenta y sin la fila de estado dedicada; el
+// indicador de conexión cierra la primera fila en verde con el dispositivo
+// cuando Soloist lo nombra, el volumen vive junto a los modos y la barra del
+// progreso llega a la última celda útil en los tres tamaños de prueba.
+func TestPlayerGuidedStripRevision(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	for _, size := range [][2]int{{108, 23}, {64, 22}, {60, 22}} {
+		w, h := size[0], size[1]
+		t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
+			m := guidedSplitModel(t, w, h, "es", true, "")
+			m.profileKnown, m.profileName = true, "usuario"
+			rows := playerViewRows(t, m, w, h)
+			view := strings.Join(rows, "\n")
+			for _, gone := range []string{"AHORA", "NOW PLAYING", "@usuario", "@user",
+				"catálogo activo", "catalog active", "catálogo no conectado", "catalog not connected"} {
+				if strings.Contains(view, gone) {
+					t.Errorf("la copia retirada %q volvió:\n%s", gone, view)
+				}
+			}
+			strip := guidedCatalogStripTop(t, rows, "es")
+			status := ansi.Strip(rows[strip])
+			// El indicador cierra la fila alineado a la derecha y no inventa un
+			// dispositivo cuando Soloist no nombra ninguno.
+			if !strings.HasSuffix(strings.TrimRight(status, " "), "● Conectado") {
+				t.Fatalf("el indicador de conexión no cierra la primera fila: %q", status)
+			}
+			if strings.Contains(status, "Conectado |") {
+				t.Fatalf("el indicador inventó un dispositivo: %q", status)
+			}
+			if raw := strings.Split(m.View(), "\n"); !strings.Contains(raw[strip], "\x1b[38;2;126;217;160;") {
+				t.Fatalf("el indicador conectado no usa el verde de éxito: %q", raw[strip])
+			}
+			// El volumen no vuelve a la fila del progreso: la barra la ocupa
+			// entera hasta la última celda útil.
+			progress := ansi.Strip(rows[strip+3])
+			if strings.Contains(progress, "Volumen") {
+				t.Fatalf("el volumen sigue en la fila del progreso: %q", progress)
+			}
+			timesWidth := lipgloss.Width("0:00 / 6:21 (-6:21)")
+			cells := []rune(progress)
+			bar := string(cells[coverSixelColumn-1+7+2+timesWidth+2:])
+			want := w - (coverSixelColumn - 1 + 7 + 2 + timesWidth + 2)
+			if ok, _ := regexp.MatchString(`^━+╸─+$`, bar); !ok || lipgloss.Width(bar) != want {
+				t.Fatalf("la barra mide %d celdas (%q), se esperaban %d hasta el borde", lipgloss.Width(bar), bar, want)
+			}
+			// A 108 columnas el volumen comparte la fila con el repetir; en las
+			// franjas estrechas los modos ceden primero su hueco.
+			if w >= playerSplitWideWidth {
+				if !strings.Contains(status, "⇄ activado") || !strings.Contains(status, "↻ todo") ||
+					!strings.Contains(status, "Volumen 37%") {
+					t.Fatalf("la primera fila perdió modos o volumen: %q", status)
+				}
+			} else if !strings.Contains(status, "Volumen 37%") {
+				t.Fatalf("la franja estrecha perdió el volumen en la primera fila: %q", status)
+			}
+		})
+	}
+
+	t.Run("device named", func(t *testing.T) {
+		state := guidedSplitState("")
+		state.Device = "Kitchen"
+		source := &libraryFake{playlists: libraryPlaylistsFixture(), items: libraryTracksFixture(42)}
+		m, _, _ := libraryNewPlayer(t, 108, 23, preferences{Language: "es"}, state, source, nil, "")
+		rows := playerViewRows(t, m, 108, 23)
+		strip := guidedCatalogStripTop(t, rows, "es")
+		status := strings.TrimRight(ansi.Strip(rows[strip]), " ")
+		if !strings.HasSuffix(status, "● Conectado | Kitchen") {
+			t.Fatalf("el dispositivo nombrado no cierra la fila: %q", status)
+		}
+	})
+
+	t.Run("disconnected", func(t *testing.T) {
+		m := guidedSplitModel(t, 108, 23, "es", true, "")
+		state := guidedSplitState("")
+		state.Connected = false
+		m.pending = true
+		m.Update(playerViewState{state: state, ok: true})
+		rows := playerViewRows(t, m, 108, 23)
+		view := strings.Join(rows, "\n")
+		if strings.Contains(view, "● Conectado") {
+			t.Fatalf("la sesión caída anunció conexión verde:\n%s", view)
+		}
+		row := playerViewFindRow(rows, "● Sin conexión")
+		warn := termenv.TrueColor.Color("#e8c56f").Sequence(false)
+		raw := strings.Split(m.View(), "\n")
+		if row < 0 || !strings.Contains(raw[row], warn+";") {
+			t.Fatalf("el estado negativo no es explícito ni está en el rol de aviso:\n%s", view)
+		}
+	})
+
+	t.Run("without catalog", func(t *testing.T) {
+		m := guidedSplitModel(t, 108, 23, "es", false, "")
+		rows := playerViewRows(t, m, 108, 23)
+		view := strings.Join(rows, "\n")
+		if !strings.Contains(view, "● Reproduciendo") {
+			t.Fatalf("la franja dejó de decir la verdad de la reproducción:\n%s", view)
+		}
+		// El indicador sigue a la reproducción: sin fuente del catálogo la
+		// sesión viva sigue en verde y solo el aviso de la biblioteca cambia.
+		if !strings.Contains(view, "● Conectado") || strings.Contains(view, "● Sin conexión") {
+			t.Fatalf("sin catálogo el indicador mintió sobre la conexión:\n%s", view)
+		}
+		// Con dispositivo nombrado el indicador lo muestra; con el aparato del
+		// fixture sin nombre, solo el estado conectado.
+		if strings.Contains(view, "Conectado |") {
+			t.Fatalf("el indicador inventó un dispositivo:\n%s", view)
+		}
+		state := guidedSplitState("")
+		state.Device = "Kitchen"
+		named, _, _ := libraryNewPlayer(t, 108, 23, preferences{Language: "es"}, state, nil, nil, "")
+		namedRows := playerViewRows(t, named, 108, 23)
+		namedRow := playerViewFindRow(namedRows, "● Conectado | Kitchen")
+		if namedRow < 0 {
+			t.Fatalf("sin catálogo el indicador perdió el dispositivo nombrado:\n%s", strings.Join(namedRows, "\n"))
+		}
+		if !strings.HasSuffix(strings.TrimRight(ansi.Strip(namedRows[namedRow]), " "), "● Conectado | Kitchen") {
+			t.Fatalf("el dispositivo nombrado no cierra la fila sin catálogo: %q", namedRows[namedRow])
+		}
+		if !strings.Contains(view, "Sin Spotify. Enter: conectar") {
+			t.Fatalf("la llamada de conexión de la biblioteca desapareció:\n%s", view)
+		}
+		for _, gone := range []string{"catálogo activo", "catalog active", "@usuario", "@user",
+			"catálogo no conectado", "catalog not connected"} {
+			if strings.Contains(view, gone) {
+				t.Errorf("la copia retirada %q volvió:\n%s", gone, view)
+			}
+		}
+	})
 }

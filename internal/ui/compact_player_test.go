@@ -79,10 +79,7 @@ func TestPlayerGuidedSplitAdjacentFramesAndContext(t *testing.T) {
 	if !strings.Contains(strings.Join(rows[:strip-1], "\n"), "CONTEXTO") {
 		t.Fatal("queue context removed")
 	}
-	if strings.Contains(strings.Join(rows[strip:], "\n"), "┌─ AHORA") {
-		t.Fatal("the guided strip kept the old box heading")
-	}
-	if rows[3] != strings.Repeat("─", 120) {
+	if rows[2] != strings.Repeat("─", 120) {
 		t.Fatal("header separator removed")
 	}
 }
@@ -181,9 +178,8 @@ func TestPlayerGuidedSplitFocusAccentsItsHeadings(t *testing.T) {
 		check(heading, m.guidedTableWidth(), m.focus == playerFocusTable)
 		check(m.text("QUEUE", "COLA"), playerSplitQueueZone, step.queue)
 		strip := guidedCatalogStripTop(t, rows, "es")
-		label := m.text("NOW PLAYING", "AHORA")
-		if !strings.Contains(rows[strip], styles.guided.dim.Render(label)) {
-			t.Fatalf("the strip label is not neutral: %q", rows[strip])
+		if !strings.Contains(rows[strip], styles.guided.success.Render("● Conectado")) {
+			t.Fatalf("the connection indicator does not use the success role: %q", rows[strip])
 		}
 		if !strings.HasPrefix(rows[strip], styles.guided.surface.Render(strings.Repeat(" ", coverSixelColumn-1))) {
 			t.Fatalf("the strip does not paint the scene surface: %q", rows[strip])

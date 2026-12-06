@@ -347,11 +347,11 @@ func TestGuidedPlayerWithoutCatalogKeepsOneScene(t *testing.T) {
 			m := guidedSplitModel(t, w, h, "es", false, "")
 			rows := playerViewRows(t, m, w, h)
 			view := strings.Join(rows, "\n")
-			if !strings.HasPrefix(rows[0], "Pulso") || !strings.Contains(rows[0], "reproductor · catálogo") {
-				t.Fatalf("la escena perdió la cabecera del catálogo: %q", rows[0])
+			if !strings.HasPrefix(rows[0], "Pulso") || !strings.Contains(rows[0], "reproductor | Cola") {
+				t.Fatalf("la escena perdió la cabecera con la zona enfocada: %q", rows[0])
 			}
 			for _, want := range []string{
-				"catálogo no conectado",
+				"● Conectado",
 				"Sin Spotify. Enter: conectar",
 				// Solo los datos reales del estado aparecen: la pista y la cola
 				// de la sesión, nunca una biblioteca o cuenta inventadas.
@@ -370,11 +370,20 @@ func TestGuidedPlayerWithoutCatalogKeepsOneScene(t *testing.T) {
 					t.Errorf("la copia retirada o inventada %q volvió:\n%s", gone, view)
 				}
 			}
-			if playerViewFindRow(rows, "AHORA", "● Reproduciendo") < 0 {
+			if playerViewFindRow(rows, "● Reproduciendo") < 0 {
 				t.Fatalf("la franja no muestra el estado real:\n%s", view)
 			}
-			if playerViewFindRow(rows, "1:02 / 6:21 (-5:19)", "Volumen 37%") < 0 {
-				t.Fatalf("la franja perdió la fila de tiempo, barra y volumen:\n%s", view)
+			// El indicador sigue la conexión real de la reproducción aunque no
+			// haya fuente del catálogo (S3): en verde con la sesión viva, y la
+			// llamada de conexión de la biblioteca dice lo del catálogo.
+			if playerViewFindRow(rows, "● Conectado") < 0 || strings.Contains(view, "● Sin conexión") {
+				t.Fatalf("el indicador mintió sobre la conexión sin catálogo:\n%s", view)
+			}
+			// El volumen vive junto a los modos y la barra llena la fila del
+			// tiempo hasta el borde (S5).
+			if playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") < 0 || playerViewFindRow(rows, "Volumen 37%") < 0 ||
+				playerViewFindRow(rows, "Volumen 37%") == playerViewFindRow(rows, "1:02 / 6:21 (-5:19)") {
+				t.Fatalf("la franja perdió la fila de tiempo con la barra y el volumen:\n%s", view)
 			}
 			// El transporte responde aunque la Web API no esté disponible: la
 			// pausa y el salto salen por el canal de comandos real.
