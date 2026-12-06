@@ -17,11 +17,11 @@ import (
 )
 
 const (
-	playerQueueLimit       = 10
-	playerReadLimit        = 256 << 10 // Includes metadata for the entire queue.
-	playerRetryMin         = 200 * time.Millisecond
-	playerRetryMax         = 5 * time.Second
-	playlistShuffleTimeout = 3 * time.Second
+	playerQueueBroadcastLimit = 10
+	playerReadLimit           = 1 << 20 // Incluye metadatos de la cola y del historial.
+	playerRetryMin            = 200 * time.Millisecond
+	playerRetryMax            = 5 * time.Second
+	playlistShuffleTimeout    = 3 * time.Second
 )
 
 const (
@@ -340,6 +340,7 @@ func playerSession(ctx context.Context, dataDir func() (string, error), input *<
 	go playerRead(ctx, dataDir, frames)
 
 	var state State
+	var queueRefreshPending bool
 	var conn *websocket.Conn
 	var target string
 	var matched bool
@@ -463,9 +464,9 @@ func playerSession(ctx context.Context, dataDir func() (string, error), input *<
 					}
 					finishShuffle(PlaylistShuffleIdle)
 					state = State{Notice: playerPairNotice}
+					queueRefreshPending = false
 				} else if !state.Connected {
-					limit := playerQueueLimit
-					if !playerWrite(ctx, conn, playerRequest{Command: "get_state"}) || !playerWrite(ctx, conn, playerRequest{Command: "get_queue", Limit: limit}) {
+					if !playerWrite(ctx, conn, playerRequest{Command: "get_state"}) || !playerWrite(ctx, conn, playerRequest{Command: "get_queue"}) {
 						return
 					}
 					// Drop input buffered before the new session became ready.
@@ -512,6 +513,19 @@ func playerSession(ctx context.Context, dataDir func() (string, error), input *<
 					continue
 				}
 			default:
+				if state.Connected && (event.Type == "queue_changed" || event.Type == "queue_state") {
+					// Soloist limita los avisos a diez entradas y usa el mismo
+					// evento para responder. Esperar una respuesta evita pedir
+					// la cola en bucle cuando tiene exactamente diez pistas.
+					if event.Type == "queue_changed" && len(event.Upcoming) == playerQueueBroadcastLimit && !queueRefreshPending {
+						if !playerWrite(ctx, conn, playerRequest{Command: "get_queue"}) {
+							return
+						}
+						queueRefreshPending = true
+						continue
+					}
+					queueRefreshPending = false
+				}
 				if !state.Connected || !state.apply(event) {
 					continue
 				}
@@ -643,14 +657,11 @@ func (state *State) apply(event playerEvent) bool {
 			state.Device = playerMetadataText(*event.DeviceName)
 		}
 	case "queue_changed", "queue_state":
-		// Allocate a new slice; a previous snapshot may still be rendered.
-		state.Queue = make([]Track, 0, min(len(event.Upcoming), playerQueueLimit))
+		// La vista todavía puede estar renderizando la instantánea anterior.
+		state.Queue = make([]Track, 0, len(event.Upcoming))
 		for _, next := range event.Upcoming {
 			if next.Item != nil {
 				state.Queue = append(state.Queue, next.Item.track())
-				if len(state.Queue) == playerQueueLimit {
-					break
-				}
 			}
 		}
 	default:
@@ -662,7 +673,6 @@ func (state *State) apply(event playerEvent) bool {
 type playerRequest struct {
 	Command    string `json:"command"`
 	URI        string `json:"uri,omitempty"`
-	Limit      int    `json:"limit,omitempty"`
 	Volume     *int   `json:"volume,omitempty"`
 	PositionMS *int64 `json:"position_ms,omitempty"`
 	Enabled    *bool  `json:"enabled,omitempty"`
