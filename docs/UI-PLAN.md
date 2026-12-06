@@ -48,7 +48,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                                   │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q                                             v0.1.0
+Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q                                             v0.1.1
 ```
 
 ### Five panelsed — 100×30
@@ -83,7 +83,7 @@ Pulso                                                       reproductor | Pistas
 │   │ EC  │  La Cultura de la Basura · Aleatorio: activado · Repetición: Todo  │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q     v0.1.0
+Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q     v0.1.1
 ```
 
 ### Minimum band — 40×12
@@ -136,7 +136,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                       │
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━━━━━━━━╸─────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q                                 v0.1.0
+Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q                                 v0.1.1
 ```
 
 #### 64×22 — catalog
@@ -163,7 +163,7 @@ Pulso                                       reproductor | Pistas
 │   │ EC  │  La Cultu… · Aleatorio: activado · Repetición: Todo│
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━╸────────────────────────│
 └──────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.1.0
+Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.1.1
 ```
 
 <!-- /guided-player-captures -->

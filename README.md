@@ -32,7 +32,7 @@ go install ./cmd/pulso
 pulso
 ```
 
-La primera vez, el asistente comprueba si Soloist está instalado, ofrece descargarlo desde Spotify, te guía para crear la clave de Soloist y empareja el dispositivo desde la aplicación de Spotify del teléfono. La clave de Soloist y el Client ID se guardan automáticamente al ingresarlos, en el almacén seguro del sistema (Administrador de credenciales en Windows, archivo `0600` en Linux). Después pide, una única vez, el Client ID de tu propia app de Spotify para buscar y listar playlists. Para cambiarlos hay que ejecutar `pulso uninstall` y volver a ingresarlos, porque la desinstalación los borra del almacén.
+La primera vez, el asistente comprueba si Soloist está instalado, ofrece descargarlo desde Spotify, te guía para crear la clave de Soloist y empareja el dispositivo desde la aplicación de Spotify del teléfono. La clave de Soloist y el Client ID se guardan automáticamente al ingresarlos, en el almacén seguro del sistema (Administrador de credenciales en Windows, archivo `0600` en Linux). Después pide, una única vez, el Client ID de tu propia app de Spotify para buscar y listar playlists. `pulso uninstall` elimina esta instalación de Pulso junto con sus datos y credenciales. Si quieres volver a configurarlo desde cero, reinstálalo después.
 
 Sigue las [instrucciones completas](INSTRUCTIONS.md) para el emparejamiento, la app de Spotify, los atajos, los temas y la solución de problemas.
 
