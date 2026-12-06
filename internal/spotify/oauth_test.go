@@ -56,7 +56,7 @@ func TestSpotifyCatalogOAuth(t *testing.T) {
 				state := q.Get("state")
 				challenge, redirect = q.Get("code_challenge"), q.Get("redirect_uri")
 				cb, err := url.Parse(redirect)
-				if err != nil || cb.Scheme != "http" || cb.Hostname() != "127.0.0.1" || cb.Port() == "" || cb.Path != "/callback" || q.Get("scope") != "playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public" || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("client_id") != "fixture-client" || len(state) < 43 || len(challenge) != 43 || q.Has("code_verifier") {
+				if err != nil || cb.Scheme != "http" || cb.Hostname() != "127.0.0.1" || cb.Port() == "" || cb.Path != "/callback" || q.Get("scope") != "playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-library-read user-follow-read user-read-recently-played" || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("client_id") != "fixture-client" || len(state) < 43 || len(challenge) != 43 || q.Has("code_verifier") {
 					t.Fatal("invalid authorization parameters")
 				}
 				if tc.stateMismatch {
@@ -179,7 +179,7 @@ func spotifySessionTestPath(t *testing.T) string {
 func TestSpotifyAuthorizeUsesStoredSession(t *testing.T) {
 	path := spotifySessionTestPath(t)
 	const access, refresh = "stored-access", "stored-refresh"
-	if err := saveSpotifySessionAt(path, spotifySession{access: access, refresh: refresh, expires: time.Now().Add(time.Hour)}); err != nil {
+	if err := saveSpotifySessionAt(path, spotifySession{scopes: spotifyScopes, access: access, refresh: refresh, expires: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
@@ -204,7 +204,7 @@ func TestSpotifyAuthorizeUsesStoredSession(t *testing.T) {
 
 func TestSpotifyAuthorizeRefreshesExpiredSession(t *testing.T) {
 	path := spotifySessionTestPath(t)
-	if err := saveSpotifySessionAt(path, spotifySession{access: "old-access", refresh: "stored-refresh", expires: time.Now().Add(-time.Minute)}); err != nil {
+	if err := saveSpotifySessionAt(path, spotifySession{scopes: spotifyScopes, access: "old-access", refresh: "stored-refresh", expires: time.Now().Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
@@ -234,7 +234,7 @@ func TestSpotifyAuthorizeRefreshesExpiredSession(t *testing.T) {
 func TestSpotifyAuthorizeRejectedRefreshForcesApproval(t *testing.T) {
 	path := spotifySessionTestPath(t)
 	const access, refresh = "stored-access", "stored-refresh"
-	if err := saveSpotifySessionAt(path, spotifySession{access: access, refresh: refresh, expires: time.Now().Add(-time.Minute)}); err != nil {
+	if err := saveSpotifySessionAt(path, spotifySession{scopes: spotifyScopes, access: access, refresh: refresh, expires: time.Now().Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -268,7 +268,7 @@ func TestSpotifyAuthorizeRejectedRefreshForcesApproval(t *testing.T) {
 
 func TestSpotifyAuthorizeKeepsSessionWhenRefreshFails(t *testing.T) {
 	path := spotifySessionTestPath(t)
-	if err := saveSpotifySessionAt(path, spotifySession{access: "stored-access", refresh: "stored-refresh", expires: time.Now().Add(-time.Minute)}); err != nil {
+	if err := saveSpotifySessionAt(path, spotifySession{scopes: spotifyScopes, access: "stored-access", refresh: "stored-refresh", expires: time.Now().Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	calls, links := 0, 0
@@ -343,5 +343,28 @@ func TestSpotifyAuthorizeSavesApprovedSession(t *testing.T) {
 			return nil, nil
 		})); err != nil || again == nil || interactive {
 		t.Fatalf("second launch = %v, err=%v, interactive=%v", again, err, interactive)
+	}
+}
+
+func TestRestoreSpotifyCatalogRequiresLibraryScopesAtStartup(t *testing.T) {
+	for _, tt := range []struct {
+		name, scopes string
+		wantRestore  bool
+	}{
+		{"legacy approval", "", false},
+		{"partial approval", "user-library-read user-follow-read", false},
+		{"library approval", spotifyScopes, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "spotify-session.json")
+			session := spotifySession{access: "fixture-access", refresh: "fixture-refresh", expires: time.Now().Add(time.Hour), scopes: tt.scopes}
+			if err := saveSpotifySessionAt(path, session); err != nil {
+				t.Fatal(err)
+			}
+			catalog, restored, err := restoreSpotifyCatalog(context.Background(), path, "fixture-client", nil)
+			if err != nil || restored != tt.wantRestore || (catalog != nil) != tt.wantRestore {
+				t.Fatalf("restore = %t, error = %v, want %t", restored, err, tt.wantRestore)
+			}
+		})
 	}
 }
