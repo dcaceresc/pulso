@@ -24,6 +24,8 @@ Comparé el artboard `02-guided-split.html` con el código y las vistas nativas 
 9. **Emparejamiento.** La plantilla destaca el nombre en una caja **DISPOSITIVO**, da una instrucción breve y muestra una acción visible para volver a comprobar. Pulso pone el nombre en texto plano, añade cinco instrucciones y consejos de red, y deja las acciones abajo.
 10. **Diagnóstico.** Faltan el aviso destacado **«No es un paso»** y la ficha **Red local / Interfaz / Cambios**. Pulso usa secciones **Causa** y **Comandos** con datos reales. También difiere la navegación: en la plantilla Esc vuelve al emparejamiento; en Pulso, Enter vuelve y Esc sale.
 11. **Catálogo opcional.** La plantilla destaca **«Opcional · puedes omitirlo»**, enmarca el Client ID y coloca **F4** junto a la acción principal. En Pulso, lo opcional es una frase dentro del texto, el campo no tiene marco y F4 queda al pie. También faltan la nota separada y el acceso a detalles de esa escena.
+
+    > Estado posterior: el catálogo es ahora el paso 4 obligatorio: sin omisión ni grupo opcional, el navegador muestra `Requerido n/4` y la pantalla del catálogo ya no ofrece el salto `F4`.
 12. **Autorización en el navegador.** La plantilla cambia el título a **«Aprobación en el navegador»**, muestra actividad y ofrece una acción destacada. Pulso mantiene **«Catálogo de Spotify»**, muestra el estado y el enlace real —o pide ampliar la terminal— y deja los atajos abajo. A diferencia de la maqueta, Enter no vuelve a iniciar la autorización mientras está pendiente.
 13. **Finalización.** La plantilla muestra **«Todo listo»**, un resumen de resultados y «Abriendo el reproductor…». Pulso entra directamente al reproductor. El logo de arranque automático existe, pero no equivale a esa pantalla final.
 
@@ -39,6 +41,8 @@ Comparé el artboard `02-guided-split.html` con el código y las vistas nativas 
 17. **Sin catálogo.** La plantilla abre con **«Reproduciendo · sin catálogo»**, sin búsqueda ni biblioteca, y separa la cola local. Pulso todavía muestra búsqueda, una fila de biblioteca con opción de conectar y la cola como tabla **antes** de la caja de reproducción. En estrecho también la resume debajo.
 
    > Estado posterior: la escena local es ahora una composición propia. Sobre el cuerpo van una línea de contexto veraz —«Reproducción local · catálogo opcional»— y una regla; desde 96 columnas se repite el panel del artboard y por debajo desaparece el marco exterior. El orden es título, carátula y metadatos, estado en su propia fila, progreso, cola local numerada, nota y conexión, sin el hueco grande anterior a la nota ni el segmento de dispositivo, aleatorio o repetir. La cola conserva el marcador de la fila elegida y la marca de la pista que suena por separado, y los temas claro y oscuro comparten la paleta guiada con la configuración, en lugar de la paleta de terminal.
+
+    > Estado posterior: la decisión del 6 de diciembre retira la escena local. El reproductor conserva una única composición de catálogo: sin fuente de catálogo se dibuja esa misma escena con la llamada de conexión de la biblioteca y la reproducción sigue funcionando.
 
 **En resumen:** lo que más cambia la apariencia es que **faltan la cabecera y el tema visual, las acciones destacadas se convirtieron en texto al pie y los bloques de información volvieron a párrafos seguidos**. Justo lo que querías evitar con la plantilla.
 

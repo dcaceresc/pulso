@@ -580,13 +580,13 @@ func TestLibraryAuthorizeOnDemand(t *testing.T) {
 		return fake, nil
 	}
 	m, out, _ := libraryNewPlayer(t, 120, 40, preferences{}, playerState{Connected: true, SessionID: 2}, nil, authorize, "fixture-client")
-	playerViewText(t, m, "Connect catalog · l then Enter")
+	playerViewText(t, m, "No Spotify. Enter: connect")
 	if len(out) != 0 {
 		t.Fatal("the call to action sent a playback command")
 	}
-	// La escena local conserva la acción dentro de su panel, también a 80×24.
+	// La única escena conserva la acción en su biblioteca, también a 80×24.
 	playerViewRows(t, m, 80, 24)
-	playerViewText(t, m, "Connect catalog · l then Enter")
+	playerViewText(t, m, "No Spotify. Enter: connect")
 
 	m = libraryFocusSidebar(t, m)
 	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -645,10 +645,47 @@ func TestLibraryMissingClientIDNotice(t *testing.T) {
 				t.Fatal("the authorize seam ran without a Client ID")
 			default:
 			}
-			// La escena local conserva la frase entera dentro de su panel.
+			// La única escena conserva la frase entera en su biblioteca.
 			playerViewText(t, m, tt.short)
 			playerViewRows(t, m, 80, 24)
 			playerViewText(t, m, tt.want)
+		})
+	}
+}
+
+// TestLibraryCompactCallToActionNeverMidword fija la llamada de conexión de
+// una línea en el selector estrecho (S6): tras un fallo de autorización, la
+// frase entera cabe en 64×22 y en el piso de 60×22 sin cortar una palabra.
+func TestLibraryCompactCallToActionNeverMidword(t *testing.T) {
+	for _, probe := range []struct {
+		width, height int
+		language      string
+		want          string
+	}{
+		{64, 22, "es", "! Spotify no disponible. Enter: reintentar."},
+		{60, 22, "es", "! Spotify no disponible. Enter: reintentar."},
+		{64, 22, "en", "! Spotify unavailable. Enter: retry."},
+		{60, 22, "en", "! Spotify unavailable. Enter: retry."},
+	} {
+		t.Run(fmt.Sprintf("%dx%d/%s", probe.width, probe.height, probe.language), func(t *testing.T) {
+			authorize := func(context.Context, string, func(string)) (CatalogAPI, error) {
+				return nil, errors.New("offline fixture")
+			}
+			m, _, _ := libraryNewPlayer(t, probe.width, probe.height, preferences{Language: probe.language}, guidedSplitState(""), nil, authorize, "fixture-client")
+			m = libraryFocusSidebar(t, m)
+			m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m = librarySettle(t, m, cmd)
+			rows := playerViewRows(t, m, probe.width, probe.height)
+			row := playerViewFindRow(rows, probe.want)
+			if row < 0 {
+				t.Fatalf("the compact call to action %q is missing:\n%s", probe.want, strings.Join(rows, "\n"))
+			}
+			// La frase entera vive en la línea del selector: ninguna palabra
+			// queda cortada a mitad.
+			plain := ansi.Strip(rows[row])
+			if strings.Count(plain, probe.want) != 1 {
+				t.Fatalf("the switcher line does not carry the whole sentence once: %q", plain)
+			}
 		})
 	}
 }

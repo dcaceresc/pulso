@@ -221,50 +221,44 @@ func TestHelpLocalized(t *testing.T) {
 	}
 }
 
-// TestHelpRevealsRealSessionStateInLocalScene fija la decisión de composición:
-// la escena local no vuelve a escribir dispositivo, aleatorio ni repetición en
-// el reproductor, pero la ayuda de siempre muestra esos valores reales, también
-// en el piso 60×22.
-func TestHelpRevealsRealSessionStateInLocalScene(t *testing.T) {
+// TestHelpKeepsOneStateSetForEverySession fija la decisión de composición
+// (S5, S6): la ayuda ya no tiene una variante sin catálogo. La única escena
+// escribe el estado, el dispositivo, el aleatorio y la repetición en su
+// franja, así que la ayuda no añade filas de sesión en ninguna variante.
+func TestHelpKeepsOneStateSetForEverySession(t *testing.T) {
 	for _, probe := range []struct {
 		width, height int
 		language      string
-		wants         []string
+		source        librarySource
 	}{
-		{80, 24, "en", []string{"Session", "Playing", "Desk Speaker", "⇄ on", "↻ all", "Volume 37%"}},
-		{60, 22, "es", []string{"Sesión", "Reproduciendo", "Desk Speaker", "⇄ activado", "↻ todo", "Volumen 37%"}},
+		{80, 24, "en", nil},
+		{60, 22, "es", nil},
+		{120, 40, "en", &libraryFake{playlists: libraryPlaylistsFixture()}},
 	} {
 		t.Run(fmt.Sprintf("%dx%d/%s", probe.width, probe.height, probe.language), func(t *testing.T) {
 			state := guidedSplitState("")
 			state.Device = "Desk Speaker"
-			m, _, _ := libraryNewPlayer(t, probe.width, probe.height, preferences{Language: probe.language}, state, nil, nil, "")
+			m, _, _ := libraryNewPlayer(t, probe.width, probe.height, preferences{Language: probe.language}, state, probe.source, nil, "")
 			main := ansi.Strip(m.View())
-			for _, gone := range []string{"Desk Speaker", "⇄ on", "↻ all", "⇄ activado", "↻ todo"} {
-				if strings.Contains(main, gone) {
-					t.Fatalf("the local composition gained inline state %q:\n%s", gone, main)
+			// La única escena escribe el estado real en su franja.
+			for _, want := range map[string][]string{
+				"en": {"Desk Speaker", "⇄ on", "↻ all"},
+				"es": {"Desk Speaker", "⇄ activado", "↻ todo"},
+			}[probe.language] {
+				if !strings.Contains(main, want) {
+					t.Fatalf("the strip lost the session state %q:\n%s", want, main)
 				}
 			}
 			m, _ = m.Update(playerViewKey("?"))
 			rows := playerViewRows(t, m, probe.width, probe.height)
 			view := strings.Join(rows, "\n")
-			for _, want := range probe.wants {
-				if !strings.Contains(view, want) {
-					t.Errorf("missing %q in help:\n%s", want, view)
+			for _, gone := range []string{"Session", "Sesión"} {
+				if strings.Contains(view, gone) {
+					t.Errorf("help kept the single-scene session section %q:\n%s", gone, view)
 				}
 			}
 		})
 	}
-	t.Run("catalog keeps the key-reference preset", func(t *testing.T) {
-		source := &libraryFake{playlists: libraryPlaylistsFixture()}
-		m, _, _ := libraryNewPlayer(t, 120, 40, preferences{Language: "en"}, guidedSplitState(""), source, nil, "")
-		m, _ = m.Update(playerViewKey("?"))
-		view := strings.Join(playerViewRows(t, m, 120, 40), "\n")
-		for _, gone := range []string{"Session", "Sesión"} {
-			if strings.Contains(view, gone) {
-				t.Fatalf("catalog help gained the local session section %q:\n%s", gone, view)
-			}
-		}
-	})
 }
 
 func TestHelpBounds(t *testing.T) {

@@ -188,19 +188,39 @@ func TestCoverSixelRealRendererRepairsChangedRows(t *testing.T) {
 	state.Track.URI, state.Track.Album = coverFixtureURI, "Album updated 3"
 	send(state, payloadA)
 	start := len(output.snapshot())
+	// La única escena (S5, S6) comparte las filas cubiertas con el progreso de
+	// la franja: un avance de tiempo cambia el daño y el renderizador debe
+	// limpiar y reparar la franja entera. La carátula no se corrompe: vuelve
+	// intacta, en la misma esquina, y los bloques no la tapan.
 	state.PositionMS, state.Speed, state.AnchorAt = 62000, 1, anchor
 	program.Send(coverRenderChange{state: state, discard: true})
 	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "1:02") })
 	timeFrame := output.snapshot()[start:]
-	if strings.Contains(timeFrame, "\x1b[2J") || strings.Contains(timeFrame, state.Track.Album) || strings.Contains(timeFrame, state.Track.Title) || strings.Contains(timeFrame, payloadA) {
-		t.Fatal("time-only update cleared the screen or repainted artwork rows")
+	if !strings.Contains(timeFrame, "\x1b[2J") {
+		t.Fatal("a time-only update did not clear the covered strip rows")
+	}
+	if !strings.Contains(timeFrame, state.Track.Album) || !strings.Contains(timeFrame, state.Track.Title) {
+		t.Fatal("a time-only update did not repaint the strip rows beside the cover")
+	}
+	if !strings.Contains(timeFrame, payloadA+"\x1b[40;1H") {
+		t.Fatal("the repaired image is not intact at its anchor")
+	}
+	if strings.Contains(timeFrame, coverUpperHalf) {
+		t.Fatal("the repaired frame drew block art over the image")
 	}
 	start = len(output.snapshot())
 	program.Send(coverRenderTick(anchor.Add(time.Second)))
 	output.wait(t, func(s string) bool { return strings.Contains(s[start:], "1:03") })
 	tickFrame := output.snapshot()[start:]
-	if strings.Contains(tickFrame, "\x1b[2J") || strings.Contains(tickFrame, state.Track.Album) || strings.Contains(tickFrame, state.Track.Title) || strings.Contains(tickFrame, payloadA) {
+	// El tic interpola sin mensaje de estado: el daño ya refleja el tiempo
+	// nuevo antes de la comparación, así que el renderizador solo reescribe la
+	// fila del progreso y la carátula no vuelve a emitirse.
+	if strings.Contains(tickFrame, "\x1b[2J") || strings.Contains(tickFrame, state.Track.Album) ||
+		strings.Contains(tickFrame, state.Track.Title) || strings.Contains(tickFrame, payloadA) {
 		t.Fatal("playhead tick cleared the screen or repainted artwork rows")
+	}
+	if strings.Contains(tickFrame, coverUpperHalf) {
+		t.Fatal("the tick frame drew block art over the image")
 	}
 	start = len(output.snapshot())
 	for i := 0; i < 20; i++ {
