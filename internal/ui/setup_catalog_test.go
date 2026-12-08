@@ -51,7 +51,7 @@ func TestSetupCatalogKeysCannotSkipTheRequiredStep(t *testing.T) {
 			if state != "client" {
 				service.ClientID = stored
 			}
-			model := NewSetupModelWithPreferences(context.Background(), service, preferences{}, nil)
+			model := NewSetupModelWithPreferences(context.Background(), service, preferences{Language: "en"}, nil)
 			model, _ = runSetupCmd(t, model, model.Init())
 			if state != "client" {
 				model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -238,7 +238,7 @@ func TestSetupCatalogExplainsBrowserAttemptOnlyWhenLinkExists(t *testing.T) {
 		ClientID:              stored,
 		Authorize:             func(context.Context, string, func(string)) (CatalogAPI, error) { return &catalogViewFake{}, nil },
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
@@ -280,7 +280,7 @@ func TestSetupCatalogFailureStaysInItsStep(t *testing.T) {
 			return nil, errors.New("offline")
 		},
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
@@ -388,8 +388,7 @@ func TestSetupCatalogLayoutFitsTerminalSizes(t *testing.T) {
 	}
 }
 
-// F2 y F3 siguen cambiando idioma y tema dentro del paso, sin autorizar ni
-// salir de él (comportamiento anterior conservado).
+// La configuración cambia idioma y tema sin abandonar ni autorizar el catálogo.
 func TestSetupCatalogPreferencesKeepTheStep(t *testing.T) {
 	catalogTestStore(t)
 	const stored = "0123456789abcdef0123456789abcdef"
@@ -398,15 +397,15 @@ func TestSetupCatalogPreferencesKeepTheStep(t *testing.T) {
 		ClientID:              stored,
 		Authorize:             func(context.Context, string, func(string)) (CatalogAPI, error) { return &catalogViewFake{}, nil },
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
-	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	model, cmd := changeTestSetting(model, false)
 	if cmd != nil {
 		t.Fatal("changing the language scheduled work")
 	}
 	expectSetupText(t, setupFlat(plainSetupView(model)), "Catálogo de Spotify", "PASO 4 DE 4 · REQUERIDO",
 		"no termina hasta conectar el catálogo")
-	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyF3})
+	model, cmd = changeTestSetting(model, true)
 	if cmd != nil {
 		t.Fatal("changing the theme scheduled work")
 	}
@@ -572,7 +571,7 @@ func TestSetupCatalogSaveFailureStaysVisible(t *testing.T) {
 				model := NewSetupModelWithPreferences(context.Background(), service, preferences{Language: tc.start},
 					func(preferences) error { saves++; return errors.New("preferences are read-only") })
 				model, _ = runSetupCmd(t, model, model.Init())
-				model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+				model, _ = changeTestSetting(model, false)
 				if saves != 1 {
 					t.Fatalf("preference saves = %d, want one", saves)
 				}

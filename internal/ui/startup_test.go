@@ -25,7 +25,7 @@ func TestStartupSplashStableThroughAutomaticEntry(t *testing.T) {
 	for _, state := range []SetupState{SetupReady, SetupNeedsKey} {
 		t.Run(fmt.Sprint(state), func(t *testing.T) {
 			checks, starts, restores := 0, 0, 0
-			model := NewSetupModel(context.Background(), SetupService{
+			model := newEnglishSetupModel(context.Background(), SetupService{
 				Inspect: func(context.Context) (SetupState, error) {
 					checks++
 					if checks == 1 {
@@ -106,7 +106,7 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 		{"inspection error", SetupMissing, errors.New("fixture"), "Could not check Soloist"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			model := NewSetupModel(context.Background(), SetupService{Inspect: func(context.Context) (SetupState, error) { return tc.state, tc.err }})
+			model := newEnglishSetupModel(context.Background(), SetupService{Inspect: func(context.Context) (SetupState, error) { return tc.state, tc.err }})
 			model, _ = runSetupCmd(t, model, model.Init())
 			expectSetupText(t, plainSetupView(model), "Required ", tc.want)
 			if tc.name == "install" {
@@ -119,32 +119,31 @@ func TestStartupShowsRequiredInteraction(t *testing.T) {
 	}
 }
 
-func TestStartupSplashPreferencesStillPersist(t *testing.T) {
+func TestStartupSettingsWaitForUserInteraction(t *testing.T) {
 	var saved []preferences
-	model := NewSetupModelWithPreferences(context.Background(), SetupService{
+	model := NewSetupModelWithPreferences(t.Context(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
-	}, preferences{Language: "en", Theme: "standard"}, func(p preferences) error {
+	}, preferences{Language: "en"}, func(p preferences) error {
 		saved = append(saved, p)
 		return nil
 	})
-	for _, key := range []rune{tea.KeyF2, tea.KeyF3} {
-		var cmd tea.Cmd
-		model, cmd = model.Update(tea.KeyPressMsg{Code: key})
-		if cmd != nil {
-			t.Fatal("preferences scheduled startup work")
-		}
-		expectStartupSplash(t, plainSetupView(model))
+	model, cmd := model.Update(setupRunes(","))
+	if cmd != nil {
+		t.Fatal("settings scheduled startup work")
 	}
+	expectStartupSplash(t, plainSetupView(model))
+	model, _ = runSetupCmd(t, model, model.Init())
+	model, _ = changeTestSetting(model, false)
+	model, _ = changeTestSetting(model, true)
 	if len(saved) != 2 || saved[0].Language != "es" || saved[0].Theme != "standard" || saved[1].Language != "es" || saved[1].Theme != "dark" {
 		t.Fatalf("preferences not preserved: %+v", saved)
 	}
-	model, _ = runSetupCmd(t, model, model.Init())
-	expectSetupText(t, plainSetupView(model), "Esperando la clave", "Idioma (Español): F2", "Tema (Oscuro): F3")
+	expectSetupText(t, plainSetupView(model), "Esperando la clave", "Configuración: ,")
 }
 
 func TestStartupSplashQuit(t *testing.T) {
 	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: 'c', Mod: tea.ModCtrl}} {
-		model := NewSetupModel(context.Background(), SetupService{})
+		model := newEnglishSetupModel(context.Background(), SetupService{})
 		model, cmd := model.Update(key)
 		if cmd == nil {
 			t.Fatal("quit command missing")

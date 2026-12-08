@@ -113,7 +113,7 @@ func probeRunes(s string) tea.KeyPressMsg {
 
 func probeReady(t *testing.T, service SetupService) tea.Model {
 	t.Helper()
-	model := NewSetupModel(context.Background(), service)
+	model := newEnglishSetupModel(context.Background(), service)
 	model = probePump(t, model, model.Init())
 	if !strings.Contains(model.View().Content, "Waiting for pairing") {
 		t.Fatalf("probe did not reach the pairing step:\n%s", model.View().Content)
@@ -277,53 +277,22 @@ func TestApplyGateNoDiagnosisBindsNoKey(t *testing.T) {
 	}
 }
 
-func TestApplyGateArmingAndFunctionKeys(t *testing.T) {
+func TestApplyGateOpeningSettingsCancelsConfirmation(t *testing.T) {
 	var recorder probeRecorder
 	model := probeReady(t, probeService(func(context.Context) (PairingDiagnosis, error) { return probePlan(), nil }, &recorder))
 	model, _ = model.Update(probeRunes("d"))
 	model, _ = model.Update(probeRunes("a"))
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF3})
-	t.Logf("after F3 armed=%v", strings.Contains(model.View().Content, "confirm"))
-	if !strings.Contains(model.View().Content, "confirm") {
-		t.Log("F3 cleared the confirmation prompt")
-	} else {
-		t.Log("F3 kept the confirmation prompt armed")
-	}
-	_, cmd := model.Update(probeRunes("a"))
-	if recorder.count() != 0 || cmd == nil {
-		t.Logf("a after F3 executed %d commands", recorder.count())
-	}
-}
-
-// El pie promete que cualquier otra tecla cancela la confirmación. Las teclas
-// de idioma y tema se atienden antes del cambio de fase, así que también deben
-// cancelarla; si no, `a`, F3, `a` ejecutaría mientras la pantalla aún dice
-// "cancela".
-func TestApplyGateFunctionKeysCancelConfirmation(t *testing.T) {
-	var recorder probeRecorder
-	model := probeReady(t, probeService(func(context.Context) (PairingDiagnosis, error) { return probePlan(), nil }, &recorder))
-	model, _ = model.Update(probeRunes("d"))
+	expectSetupText(t, plainSetupView(model), "a: confirm")
+	model, _ = model.Update(probeRunes(","))
+	expectSetupText(t, plainSetupView(model), "Settings")
 	model, _ = model.Update(probeRunes("a"))
-	if !strings.Contains(model.View().Content, "a: confirm") {
-		t.Fatalf("first a must ask for confirmation:\n%s", model.View().Content)
-	}
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
-	if strings.Contains(model.View().Content, "a: confirm") {
-		t.Fatalf("F2 must cancel the confirmation:\n%s", model.View().Content)
+	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if strings.Contains(plainSetupView(model), "a: confirm") || recorder.count() != 0 {
+		t.Fatal("settings left the confirmation armed or applied a rule")
 	}
 	model, _ = model.Update(probeRunes("a"))
+	expectSetupText(t, plainSetupView(model), "a: confirm")
 	if recorder.count() != 0 {
-		t.Fatalf("a after F2 executed %d commands; want a confirmation only", recorder.count())
-	}
-	if !strings.Contains(model.View().Content, "a: confirm") {
-		t.Fatalf("a after F2 must ask for confirmation again:\n%s", model.View().Content)
-	}
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF3})
-	if strings.Contains(model.View().Content, "a: confirm") {
-		t.Fatalf("F3 must cancel the confirmation:\n%s", model.View().Content)
-	}
-	model, _ = model.Update(probeRunes("a"))
-	if recorder.count() != 0 {
-		t.Fatalf("a after F3 executed %d commands; want a confirmation only", recorder.count())
+		t.Fatal("the next a should request confirmation again")
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-const pulsoVersion = "0.1.1"
+const pulsoVersion = "0.1.2"
 
 const (
 	workspaceSearchRows   = 3
@@ -113,8 +113,11 @@ func overlayWorkspaceToast(rows []string, width int, styles playerStyles, messag
 }
 
 func (m *playerModel) workspaceBox(width, height int, title string, panel playerPanel, styles playerStyles, content []playerRow) []string {
+	return renderPanelBox(width, height, title, m.zoneEdge(panel, styles), styles, content)
+}
+
+func renderPanelBox(width, height int, title string, edge lipgloss.Style, styles playerStyles, content []playerRow) []string {
 	inner := width - 2
-	edge := m.zoneEdge(panel, styles)
 	label := "─ " + playerEllipsis(title, inner-3) + " "
 
 	lines := make([]string, 0, height)
@@ -151,6 +154,7 @@ func (m *playerModel) workspaceLegend(styles playerStyles) string {
 	}
 	items = append(items,
 		m.text("Open: <Enter>", "Abrir: <Enter>"),
+		settingsHint(m.preferences),
 		m.text("Move: <↑↓>", "Mover: <↑↓>"),
 		m.text("Help: ?", "Ayuda: ?"),
 		m.text("Quit: q", "Salir: q"),

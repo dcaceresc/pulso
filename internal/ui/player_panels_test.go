@@ -84,7 +84,7 @@ func TestWorkspaceLibrarySortAndLoad(t *testing.T) {
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Saved song") || !strings.Contains(view, "Contenido") {
 		t.Fatalf("section is missing from Content:\n%s", view)
 	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	changeTestSetting(m, false)
 	if want := []string{"Albums", "Discover", "Followed artists", "Liked songs", "Podcasts", "Recently played"}; !reflect.DeepEqual(labels(), want) {
 		t.Fatalf("English labels = %v, want %v", labels(), want)
 	}

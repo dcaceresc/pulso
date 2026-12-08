@@ -170,7 +170,7 @@ func TestPlayerPreferencesNoticeExpires(t *testing.T) {
 	if notice := m.playerNoticeText(); strings.Contains(notice, "Preferences saved") {
 		t.Fatal("el aviso aparece antes de cambiar un ajuste")
 	}
-	m.changePreferences(false)
+	m.applyPreferences(preferences{Language: "en", Theme: "dark"})
 	if notice := m.playerNoticeText(); !strings.Contains(notice, "Preferences saved.") {
 		t.Fatalf("el aviso no aparece tras guardar: %q", notice)
 	}
@@ -195,7 +195,7 @@ func TestPlayerPreferencesNoticeReachesTheView(t *testing.T) {
 	m.preferences.Language = "en"
 	m.clock = func() time.Time { return at }
 	m.save = func(preferences) error { return nil }
-	m.changePreferences(true)
+	m.applyPreferences(preferences{Language: "es", Theme: m.preferences.Theme})
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Preferences saved.") && !strings.Contains(view, "Preferencias guardadas.") {
 		t.Fatalf("la vista no muestra el aviso de preferencias guardadas:\n%s", view)
 	}

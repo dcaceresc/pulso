@@ -87,7 +87,7 @@ func setupDiagnosisService(diagnose func(context.Context) (PairingDiagnosis, err
 // diagnosis so the summary is visible.
 func pairingDiagnosisModel(t *testing.T, ctx context.Context, service SetupService) tea.Model {
 	t.Helper()
-	model := NewSetupModel(ctx, service)
+	model := newEnglishSetupModel(ctx, service)
 	return completeSetup(t, model, model.Init())
 }
 
@@ -261,7 +261,7 @@ func TestSetupPairingDetailKeepsWatcherAndReturns(t *testing.T) {
 func TestSetupPairingWithoutDiagnosisIsUnchanged(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	model := NewSetupModel(ctx, SetupService{
+	model := newEnglishSetupModel(ctx, SetupService{
 		Inspect: func(context.Context) (SetupState, error) { return SetupAwaitPairing, nil },
 		Watch: func(watchCtx context.Context, _ func(string) bool) error {
 			<-watchCtx.Done()
@@ -350,7 +350,7 @@ func TestSetupPairingStoppedShowsDiagnosis(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	checks, diagnoses := 0, 0
-	model := NewSetupModel(ctx, SetupService{
+	model := newEnglishSetupModel(ctx, SetupService{
 		Inspect: func(context.Context) (SetupState, error) {
 			checks++
 			if checks == 1 {

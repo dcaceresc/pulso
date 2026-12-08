@@ -156,7 +156,7 @@ func TestSetupAssistantStartFailureKeepsFieldAndExit(t *testing.T) {
 	model := NewSetupModelWithPreferences(t.Context(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
 		Start:   func(context.Context, string) error { return context.DeadlineExceeded },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, _ = model.Update(setupRunes("spak_fixture"))
 	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -292,7 +292,7 @@ func TestSetupAssistantDiagnosisCompactKeepsCauseAndConfirmation(t *testing.T) {
 	defer cancel()
 	model := NewSetupModelWithPreferences(ctx, setupDiagnosisService(
 		func(context.Context) (PairingDiagnosis, error) { return setupDiagnosisFixture(), nil },
-		func([]string) tea.Cmd { return nil }), preferences{}, nil)
+		func([]string) tea.Cmd { return nil }), preferences{Language: "en"}, nil)
 	model = completeSetup(t, model, model.Init())
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 40, Height: 16})
 	model, _ = model.Update(setupRunes("d"))
@@ -331,7 +331,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 	t.Run("pairing", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		model := NewSetupModel(ctx, setupDiagnosisService(
+		model := newEnglishSetupModel(ctx, setupDiagnosisService(
 			func(context.Context) (PairingDiagnosis, error) { return setupDiagnosisFixture(), nil },
 			func([]string) tea.Cmd { return nil }))
 		model = completeSetup(t, model, model.Init())
@@ -344,7 +344,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 	})
 	t.Run("stopped", func(t *testing.T) {
 		checks := 0
-		model := NewSetupModel(t.Context(), SetupService{
+		model := newEnglishSetupModel(t.Context(), SetupService{
 			Inspect: func(context.Context) (SetupState, error) {
 				checks++
 				if checks == 1 {
@@ -371,7 +371,7 @@ func TestSetupAssistantPhasesDropTheChecklist(t *testing.T) {
 	t.Run("diagnosis", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		model := NewSetupModel(ctx, setupDiagnosisService(
+		model := newEnglishSetupModel(ctx, setupDiagnosisService(
 			func(context.Context) (PairingDiagnosis, error) { return setupDiagnosisFixture(), nil },
 			func([]string) tea.Cmd { return nil }))
 		model = completeSetup(t, model, model.Init())

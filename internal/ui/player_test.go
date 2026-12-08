@@ -60,6 +60,10 @@ func playerViewNoFooter(t *testing.T, m tea.Model) {
 	}
 }
 
+func newEnglishPlayerModel(ctx context.Context, states <-chan playerState, commands chan<- playerCommand, width, height int) tea.Model {
+	return NewPlayerModelWithPreferences(ctx, states, commands, width, height, preferences{Language: "en"}, nil, "", nil)
+}
+
 // playerViewModel drives a fresh model to its first rendered playback state.
 func playerViewModel(t *testing.T, width, height int, state playerState) (tea.Model, chan playerCommand) {
 	t.Helper()
@@ -68,7 +72,7 @@ func playerViewModel(t *testing.T, width, height int, state playerState) (tea.Mo
 	states := make(chan playerState, 1)
 	out := make(chan playerCommand, 1)
 	states <- state
-	m := NewPlayerModel(ctx, states, out, width, height)
+	m := newEnglishPlayerModel(ctx, states, out, width, height)
 	m, _ = m.Update(playerViewRun(t, m.Init()))
 	return m, out
 }
@@ -100,7 +104,7 @@ func TestPlayerViewLifecycle(t *testing.T) {
 	defer cancel()
 	states := make(chan playerState, 1)
 	out := make(chan playerCommand, 1)
-	m := NewPlayerModel(ctx, states, out, 80, 24)
+	m := newEnglishPlayerModel(ctx, states, out, 80, 24)
 	// Sin catálogo la única escena nombra el estado y la biblioteca vacía (S6).
 	playerViewText(t, m, "Pulso", "Loading", "Nothing here yet")
 	playerViewNoFooter(t, m)
@@ -166,7 +170,7 @@ func TestPlayerViewResponsiveAndSafeMetadata(t *testing.T) {
 		Track: playerTrack{Title: "\x1b[31m彩虹\x1b[0m\nTitle\x00", Artist: "Artist", Album: "Album", DurationMS: 187000},
 		Queue: []playerTrack{{Title: "\x1b]0;UNTRUSTED\x07Next", Artist: "Up next"}, {Title: strings.Repeat("界", 70)}},
 	}
-	m := NewPlayerModel(ctx, states, nil, 100, 20)
+	m := newEnglishPlayerModel(ctx, states, nil, 100, 20)
 	m, _ = m.Update(playerViewRun(t, m.Init()))
 	for _, size := range []struct{ width, height int }{
 		{120, 40}, {100, 30}, {100, 20}, {80, 24}, {70, 16}, {40, 12}, {30, 12}, {20, 8}, {12, 5}, {1, 1}, {0, 10}, {10, 0},
@@ -529,7 +533,7 @@ func TestPlayerViewPlaybackKeys(t *testing.T) {
 			states := make(chan playerState, 1)
 			out := make(chan playerCommand, 1)
 			states <- playerState{Connected: true, Status: tt.status, Volume: tt.volume}
-			m := NewPlayerModel(ctx, states, out, 80, 24)
+			m := newEnglishPlayerModel(ctx, states, out, 80, 24)
 			m, _ = m.Update(playerViewRun(t, m.Init()))
 			_, cmd := m.Update(tt.key)
 			if cmd != nil {
@@ -561,7 +565,7 @@ func TestPlayerViewNonblockingAndQuit(t *testing.T) {
 			states := make(chan playerState, 1)
 			out := make(chan playerCommand, 1)
 			states <- playerState{}
-			m := NewPlayerModel(ctx, states, out, 80, 24)
+			m := newEnglishPlayerModel(ctx, states, out, 80, 24)
 			m, next := m.Update(playerViewRun(t, m.Init()))
 			if _, cmd := m.Update(playerViewKey("n")); cmd != nil || len(out) != 0 {
 				t.Fatal("disconnected playback accepted a command")
@@ -664,25 +668,31 @@ func TestPlayerViewCatalogKeysNoLongerOpenAnOverlay(t *testing.T) {
 	}
 }
 
-func TestPlayerViewPreferenceShortcuts(t *testing.T) {
+func TestPlayerViewSettingsPersistChoices(t *testing.T) {
 	var saved []preferences
 	m := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 21, preferences{Language: "en", Theme: "standard"}, func(p preferences) error {
 		saved = append(saved, p)
 		return nil
 	}, "", nil)
 	m.Init()
-	// La ayuda es la única referencia: `F2` y `F3` viven ahí, no en el pie.
+	// La ayuda indica cómo abrir la configuración.
 	m, _ = m.Update(playerViewKey("?"))
-	playerViewText(t, m, "Pulso · Help", "Language or theme", "<F2> / <F3>")
+	playerViewText(t, m, "Pulso · Help", "Settings")
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	playerViewText(t, m, "Pulso", "Playback")
+	for _, key := range []rune{tea.KeyF2, tea.KeyF3} {
+		m, _ = m.Update(tea.KeyPressMsg{Code: key})
+	}
+	m, _ = m.Update(playerViewKey(","))
+	playerViewText(t, m, "Settings", "Language", "Theme", "English")
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if len(saved) != 0 {
 		t.Fatalf("startup unexpectedly saved: %v", saved)
 	}
-	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	m, _ = changeTestSetting(m, false)
 	playerViewText(t, m, "Pulso", "Reproducción", "Cargando")
 	for range 3 {
-		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
+		m, _ = changeTestSetting(m, true)
 	}
 	want := []preferences{{Language: "es", Theme: "standard"}, {Language: "es", Theme: "dark"}, {Language: "es", Theme: "light"}, {Language: "es", Theme: "standard"}}
 	if fmt.Sprint(saved) != fmt.Sprint(want) {
@@ -696,7 +706,7 @@ func TestPlayerViewContextCancellation(t *testing.T) {
 	states := make(chan playerState, 1)
 	out := make(chan playerCommand, 1)
 	states <- playerState{Connected: true}
-	m := NewPlayerModel(ctx, states, out, 80, 24)
+	m := newEnglishPlayerModel(ctx, states, out, 80, 24)
 	m, next := m.Update(playerViewRun(t, m.Init()))
 	cancel()
 	if _, cmd := m.Update(playerViewKey("n")); cmd != nil || len(out) != 0 {
@@ -709,30 +719,17 @@ func TestPlayerViewContextCancellation(t *testing.T) {
 	playerViewText(t, m, "Disconnected")
 }
 
-// TestPlayerViewSearchFieldPreferences keeps the old overlay test's intent:
-// F2/F3 work while the text input owns the keyboard and persist, and Ctrl+C
-// still quits instead of being swallowed.
-func TestPlayerViewSearchFieldPreferences(t *testing.T) {
+func TestPlayerViewSearchKeepsCommaAndQuits(t *testing.T) {
 	states, out := make(chan playerState, 1), make(chan playerCommand, 1)
-	var saved []preferences
-	m := NewPlayerModelWithPreferences(context.Background(), states, out, 100, 24, preferences{Language: "en", Theme: "standard"}, func(p preferences) error {
-		saved = append(saved, p)
-		return nil
-	}, "fixture-id", nil)
+	m := NewPlayerModelWithPreferences(t.Context(), states, out, 100, 24, preferences{Language: "en"}, nil, "fixture-id", nil)
 	m.Init()
 	m, _ = m.Update(playerViewKey("/"))
-	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
-	playerViewText(t, m, "Buscar:")
-	if len(saved) != 1 || saved[0].Language != "es" {
-		t.Fatalf("a shortcut inside the search field did not persist: %v", saved)
+	m, _ = m.Update(playerViewKey(","))
+	playerViewText(t, m, "Search: ,")
+	if m.(*playerModel).settings.open || len(out) != 0 {
+		t.Fatal("the comma in the search field was treated as a command")
 	}
-	if len(out) != 0 {
-		t.Fatal("a shortcut inside the search field sent a command")
-	}
-	m, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	if cmd == nil {
-		t.Fatal("Ctrl+C in the search field did not quit")
-	}
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if _, ok := playerViewRun(t, cmd).(tea.QuitMsg); !ok {
 		t.Fatal("Ctrl+C in the search field did not quit")
 	}
@@ -742,7 +739,7 @@ func TestPlayerViewPlayingBarKeepsAlbum(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	states := make(chan playerState, 1)
-	m := NewPlayerModel(ctx, states, nil, 100, 30)
+	m := newEnglishPlayerModel(ctx, states, nil, 100, 30)
 	cmd := m.Init()
 	states <- playerState{Connected: true, Track: playerTrack{Title: "Song", Artist: "Artist", Album: "Record", DurationMS: 200000}}
 	m, _ = m.Update(playerViewRun(t, cmd))
@@ -781,7 +778,7 @@ func playerViewClockModel(t *testing.T, clock func() time.Time, state playerStat
 	t.Cleanup(cancel)
 	states := make(chan playerState, 1)
 	states <- state
-	model := NewPlayerModel(ctx, states, nil, 100, 21)
+	model := newEnglishPlayerModel(ctx, states, nil, 100, 21)
 	model.(*playerModel).clock = clock
 	model, _ = model.Update(playerViewRun(t, model.Init()))
 	return model.(*playerModel)
@@ -1099,7 +1096,7 @@ func TestPlayerViewPlayingBarTicks(t *testing.T) {
 	defer cancel()
 	states := make(chan playerState, 1)
 	states <- playerState{Connected: true, Status: "playing", PositionMS: 1000, Speed: 1, AnchorAt: time.Now(), Track: playerTrack{Title: "Song", DurationMS: 200000}}
-	m := NewPlayerModel(ctx, states, nil, 100, 30)
+	m := newEnglishPlayerModel(ctx, states, nil, 100, 30)
 	m, cmd := m.Update(playerViewRun(t, m.Init()))
 	msg := playerViewRun(t, cmd)
 	batch, ok := msg.(tea.BatchMsg)
@@ -1128,7 +1125,7 @@ func TestPlayerViewPlayingBarTicks(t *testing.T) {
 			defer innerCancel()
 			innerStates := make(chan playerState, 1)
 			innerStates <- playerState{Connected: tt.connected, Status: tt.status, AnchorAt: time.Now()}
-			model := NewPlayerModel(inner, innerStates, nil, 100, 30)
+			model := newEnglishPlayerModel(inner, innerStates, nil, 100, 30)
 			model, _ = model.Update(playerViewRun(t, model.Init()))
 			if _, next := model.Update(playerTickMsg{}); next != nil {
 				t.Fatal("the playhead tick kept scheduling")
@@ -1147,7 +1144,7 @@ func TestPlayerViewPlayingBarTicks(t *testing.T) {
 	defer closedCancel()
 	closed := make(chan playerState, 1)
 	closed <- playerState{Connected: true, Status: "playing", AnchorAt: time.Now()}
-	closedModel := NewPlayerModel(closedCtx, closed, nil, 100, 30)
+	closedModel := newEnglishPlayerModel(closedCtx, closed, nil, 100, 30)
 	closedModel, closedCmd := closedModel.Update(playerViewRun(t, closedModel.Init()))
 	closedBatch, ok := playerViewRun(t, closedCmd).(tea.BatchMsg)
 	if !ok || len(closedBatch) != 2 {
@@ -1843,7 +1840,7 @@ func playerProfilePlayer(t *testing.T, api CatalogAPI, authorize func(context.Co
 	t.Cleanup(cancel)
 	states := make(chan playerState, 4)
 	states <- state
-	return NewPlayerModelWithCatalog(ctx, states, nil, 120, 21, preferences{}, nil, api, authorize, "fixture-client"), states
+	return NewPlayerModelWithCatalog(ctx, states, nil, 120, 21, preferences{Language: "en"}, nil, api, authorize, "fixture-client"), states
 }
 
 func TestPlayerViewProfileName(t *testing.T) {

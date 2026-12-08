@@ -16,8 +16,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/coder/websocket"
 
+	"github.com/dcaceresc/pulso/internal/config"
 	"github.com/dcaceresc/pulso/internal/ui"
 )
+
+func newEnglishSetupModel(ctx context.Context, service ui.SetupService) tea.Model {
+	return ui.NewSetupModelWithPreferences(ctx, service, config.Preferences{Language: "en"}, nil)
+}
 
 const setupTestLoggedOut = `{"type":"auth_state","logged_in":false}`
 const setupTestLoggedIn = `{"type":"auth_state","logged_in":true}`
@@ -106,7 +111,7 @@ func setupPairWrite(ctx context.Context, conn *websocket.Conn, event string) {
 func setupPairModel(t *testing.T, ctx context.Context, local *localSetup) (tea.Model, *int) {
 	t.Helper()
 	var players int
-	return ui.NewSetupModel(ctx, ui.SetupService{
+	return newEnglishSetupModel(ctx, ui.SetupService{
 		Inspect: local.inspect,
 		Watch:   local.watchPairing,
 		Start:   func(context.Context, string) error { t.Error("pairing must not start Soloist"); return nil },
@@ -306,7 +311,7 @@ func TestSetupManualPairingCheckCancelsBeforeReplacingWatcher(t *testing.T) {
 	releaseFirst, secondStarted := make(chan struct{}), make(chan struct{})
 	var watches atomic.Int32
 	checks := 0
-	model := ui.NewSetupModel(ctx, ui.SetupService{
+	model := newEnglishSetupModel(ctx, ui.SetupService{
 		Inspect: func(context.Context) (ui.SetupState, error) {
 			checks++
 			return ui.SetupAwaitPairing, nil
@@ -360,7 +365,7 @@ func TestSetupManualPairingCheckFencesOldWatcher(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	inspections, players := 0, 0
-	model := ui.NewSetupModel(ctx, ui.SetupService{
+	model := newEnglishSetupModel(ctx, ui.SetupService{
 		Inspect: func(context.Context) (ui.SetupState, error) {
 			inspections++
 			if inspections < 3 {

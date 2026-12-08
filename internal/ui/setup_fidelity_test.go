@@ -74,7 +74,7 @@ func TestSetupGuidedArtboard(t *testing.T) {
 				if lipgloss.Width(rows[0]) != size.Width || !strings.HasPrefix(strings.TrimLeft(rows[0], " "), "Pulso") || !strings.HasSuffix(strings.TrimRight(rows[0], " "), "configuración") || !strings.Contains(raw[0], "48;2;98;214;238") {
 					t.Errorf("top bar does not match the artboard: %q", raw[0])
 				}
-				if footer := strings.TrimRight(rows[len(rows)-1], " "); footer != " Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3" {
+				if footer := strings.TrimRight(rows[len(rows)-1], " "); footer != " Salir: Esc | Configuración: ," {
 					t.Errorf("guided footer %q", footer)
 				}
 				expectSetupText(t, view, "38;2;231;238;248;48;2;17;23;32", "38;2;123;138;159", "38;2;52;64;82")

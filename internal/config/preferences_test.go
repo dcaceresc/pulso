@@ -42,11 +42,11 @@ func TestPreferencesInvalidDefaults(t *testing.T) {
 		name, json string
 		want       Preferences
 	}{
-		{"missing", "", Preferences{"en", "standard"}},
-		{"empty object", `{}`, Preferences{"en", "standard"}},
-		{"missing language", `{"theme":"dark"}`, Preferences{"en", "dark"}},
+		{"missing", "", Preferences{"es", "standard"}},
+		{"empty object", `{}`, Preferences{"es", "standard"}},
+		{"missing language", `{"theme":"dark"}`, Preferences{"es", "dark"}},
 		{"missing theme", `{"language":"es"}`, Preferences{"es", "standard"}},
-		{"unknown language", `{"language":"fr","theme":"light"}`, Preferences{"en", "light"}},
+		{"unknown language", `{"language":"fr","theme":"light"}`, Preferences{"es", "light"}},
 		{"unknown theme", `{"language":"es","theme":"custom"}`, Preferences{"es", "standard"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -77,7 +77,7 @@ func TestPreferencesUnsafeShape(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "preferences.json")
 			writePreferenceFixture(t, path, tc.json)
-			if got, want := loadPreferencesAt(path), (Preferences{"en", "standard"}); got != want {
+			if got, want := loadPreferencesAt(path), (Preferences{"es", "standard"}); got != want {
 				t.Fatalf("loaded %+v, want %+v", got, want)
 			}
 			assertPreferenceFixture(t, path, tc.json)
@@ -91,7 +91,7 @@ func TestPreferencesRejectUnsafeDestination(t *testing.T) {
 		if err := os.Mkdir(path, 0700); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := loadPreferencesAt(path), (Preferences{"en", "standard"}); got != want {
+		if got, want := loadPreferencesAt(path), (Preferences{"es", "standard"}); got != want {
 			t.Fatalf("loaded %+v, want %+v", got, want)
 		}
 		if err := savePreferencesAt(path, Preferences{"es", "dark"}); err == nil {
@@ -110,7 +110,7 @@ func TestPreferencesRejectUnsafeDestination(t *testing.T) {
 		if err := os.Symlink(target, path); err != nil {
 			t.Skipf("cannot create symlink: %v", err)
 		}
-		if got, want := loadPreferencesAt(path), (Preferences{"en", "standard"}); got != want {
+		if got, want := loadPreferencesAt(path), (Preferences{"es", "standard"}); got != want {
 			t.Fatalf("loaded %+v, want %+v", got, want)
 		}
 		if err := savePreferencesAt(path, Preferences{"en", "light"}); err == nil {
@@ -131,7 +131,7 @@ func TestPreferencesRejectUnsafeDestination(t *testing.T) {
 			t.Skipf("cannot create directory symlink: %v", err)
 		}
 		path := filepath.Join(dir, "preferences.json")
-		if got, want := loadPreferencesAt(path), (Preferences{"en", "standard"}); got != want {
+		if got, want := loadPreferencesAt(path), (Preferences{"es", "standard"}); got != want {
 			t.Fatalf("loaded %+v, want %+v", got, want)
 		}
 		if err := savePreferencesAt(path, Preferences{"en", "light"}); err == nil {

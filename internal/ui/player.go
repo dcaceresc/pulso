@@ -368,6 +368,7 @@ type playerModel struct {
 	// volumeShownAt marca cuándo se cambió el volumen: la barra lo destaca unos
 	// segundos y vuelve al estilo normal sin que quede brillando para siempre.
 	volumeShownAt time.Time
+	settings      settingsPanel
 	// savedAt marca cuándo se guardaron las preferencias, para que el aviso se
 	// apague solo en lugar de quedar fijo bajo la caja del reproductor.
 	savedAt time.Time
@@ -701,11 +702,14 @@ func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.help {
 			return m, m.handleHelpKey(msg)
 		}
-		if msg.Keystroke() == "f2" {
-			return m, m.changePreferences(true)
-		}
-		if msg.Keystroke() == "f3" {
-			return m, m.changePreferences(false)
+		if m.settings.open {
+			if msg.Keystroke() == "ctrl+c" {
+				return m, m.quitApp()
+			}
+			if next, apply := m.settings.update(msg, m.preferences); apply {
+				m.applyPreferences(next)
+			}
+			return m, nil
 		}
 		// Al cerrar la ayuda, una tecla puede volver a pedir la carátula.
 		return m, m.handleKey(msg)
@@ -721,12 +725,6 @@ func (m *playerModel) text(english, spanish string) string {
 // salir, ayuda, preferencias y transporte—, después las letras de zona y al
 // final las teclas de la zona enfocada.
 func (m *playerModel) handleKey(key tea.KeyPressMsg) tea.Cmd {
-	switch key.String() {
-	case "f2":
-		return m.changePreferences(true)
-	case "f3":
-		return m.changePreferences(false)
-	}
 	if key.Mod.Contains(tea.ModAlt) {
 		return nil
 	}
@@ -747,6 +745,12 @@ func (m *playerModel) handleKey(key tea.KeyPressMsg) tea.Cmd {
 	// El selector de lista reclama sus teclas mientras está abierto.
 	if cmd, handled := m.saveKey(key); handled {
 		return cmd
+	}
+	if key.String() == settingsKey {
+		failed := m.settings.failed
+		m.settings = openSettings(m.preferences)
+		m.settings.failed = failed
+		return nil
 	}
 	// Esc nunca sale: vuelve a la tabla o cancela lo enfocado.
 	if key.Keystroke() == "esc" {
@@ -1771,29 +1775,25 @@ func playerIndex(index, count int) int {
 	return min(max(0, index), count-1)
 }
 
-// changePreferences toggles language or cycles the theme and persists the result.
-func (m *playerModel) changePreferences(language bool) tea.Cmd {
-	if language {
-		kind := m.collectionSections()[m.collectionCursor].kind
-		m.preferences.Language = map[string]string{"en": "es", "es": "en"}[m.preferences.Language]
-		for i, section := range m.collectionSections() {
-			if section.kind == kind {
-				m.collectionCursor = i
-				break
-			}
+func (m *playerModel) applyPreferences(next preferences) {
+	kind := m.collectionSections()[m.collectionCursor].kind
+	m.preferences = next
+	for i, section := range m.collectionSections() {
+		if section.kind == kind {
+			m.collectionCursor = i
+			break
 		}
-	} else {
-		next := map[string]string{"standard": "dark", "dark": "light", "light": "standard"}
-		m.preferences.Theme = next[m.preferences.Theme]
 	}
-	m.preferences = m.preferences.Normalized()
 	m.saved = false
 	m.savedAt = time.Time{}
-	if m.save != nil && m.save(m.preferences) == nil {
-		m.saved = true
-		m.savedAt = m.clock()
+	m.settings.failed = false
+	if m.save != nil {
+		m.settings.failed = m.save(m.preferences) != nil
+		if !m.settings.failed {
+			m.saved = true
+			m.savedAt = m.clock()
+		}
 	}
-	return nil
 }
 
 // preferencesNoticeVisible informa si el aviso de preferencias guardadas sigue
@@ -2142,6 +2142,10 @@ func (m *playerModel) viewText() string {
 	m.sixel.damage = ""
 	if m.quit || m.width < 1 || m.height < 1 {
 		return ""
+	}
+	if m.settings.open {
+		m.sixel.forget()
+		return m.settings.view(m.preferences, m.width, m.height)
 	}
 	if m.help {
 		m.sixel.forget()

@@ -166,6 +166,9 @@ func libraryNewPlayer(t *testing.T, width, height int, p preferences, state play
 // observe a panel that has not received its first page yet.
 func libraryNewPlayerPending(t *testing.T, width, height int, p preferences, state playerState, source librarySource, authorize func(context.Context, string, func(string)) (CatalogAPI, error), clientID string) (tea.Model, chan playerCommand, context.CancelFunc) {
 	t.Helper()
+	if p.Language == "" {
+		p.Language = "en"
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	states, out := make(chan playerState, 1), make(chan playerCommand, 4)
