@@ -315,12 +315,9 @@ func (m *setupModel) guidedBar() string {
 	return inverse.Bold(true).Render(left) + inverse.Render(strings.Repeat(" ", gap)+right)
 }
 
-// guidedFooter une la leyenda del asistente en una sola lista alineada a la
-// izquierda (T5, S6): acción primero y tecla después, elementos separados por
-// « | ». El tema se retira entero cuando no cabe, después el idioma; la
-// salida queda siempre y ningún elemento se recorta.
+// guidedFooter conserva las acciones que caben completas en el pie.
 func (m *setupModel) guidedFooter() string {
-	items := append([]string{m.text("Quit: Esc", "Salir: Esc")}, m.wizardPreferenceItems()...)
+	items := []string{m.text("Quit: Esc", "Salir: Esc"), settingsHint(m.preferences)}
 	used := ""
 	for _, item := range items {
 		candidate := item

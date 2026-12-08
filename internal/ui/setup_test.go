@@ -106,11 +106,15 @@ func (setupTestPlayer) Init() tea.Cmd                         { return func() te
 func (p setupTestPlayer) Update(tea.Msg) (tea.Model, tea.Cmd) { return p, nil }
 func (setupTestPlayer) View() tea.View                        { return tea.NewView("Now Playing") }
 
+func newEnglishSetupModel(ctx context.Context, service SetupService) tea.Model {
+	return NewSetupModelWithPreferences(ctx, service, preferences{Language: "en"}, nil)
+}
+
 func TestSetupOpensPlayerWhenReady(t *testing.T) {
 	for _, paired := range []bool{true, false} {
 		t.Run(fmt.Sprint("already paired=", paired), func(t *testing.T) {
 			calls := 0
-			setup := NewSetupModel(context.Background(), SetupService{
+			setup := newEnglishSetupModel(context.Background(), SetupService{
 				Inspect: func(context.Context) (SetupState, error) {
 					if paired {
 						return SetupReady, nil
@@ -170,6 +174,8 @@ func TestSetupWelcomeAndConfirmation(t *testing.T) {
 	if cmd != nil || checks != 1 || installs != 0 {
 		t.Fatal("checking Soloist should not install it")
 	}
+	expectSetupText(t, plainSetupView(model), "Pulso necesita Soloist", "Instalar Soloist")
+	model, _ = changeTestSetting(model, false)
 	expectSetupView(t, model, "Pulso needs Soloist", "Install Soloist", "Enter / Y")
 	expectSetupText(t, setupFlat(plainSetupView(model)), "Pulso needs Soloist to play audio through the official Spotify client.",
 		"No administrator rights are needed and PATH is not modified.")
@@ -209,7 +215,7 @@ func TestSetupExistingBinary(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var checks int
-			model := NewSetupModel(context.Background(), SetupService{
+			model := newEnglishSetupModel(context.Background(), SetupService{
 				Inspect: func(context.Context) (SetupState, error) {
 					checks++
 					return tc.state, nil
@@ -234,7 +240,7 @@ func TestSetupBackToKeyFromPairing(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			checks, starts, gotKey := 0, 0, ""
-			model := NewSetupModel(ctx, SetupService{
+			model := newEnglishSetupModel(ctx, SetupService{
 				Inspect: func(context.Context) (SetupState, error) {
 					checks++
 					switch checks {
@@ -305,7 +311,7 @@ func TestSetupMaskingRetryAndPairing(t *testing.T) {
 	defer cancel()
 	const first, second = "spak_fake-key", "spak_another-key"
 	var checks, starts int
-	model := NewSetupModel(ctx, SetupService{
+	model := newEnglishSetupModel(ctx, SetupService{
 		Inspect: func(context.Context) (SetupState, error) {
 			checks++
 			switch checks {
@@ -384,7 +390,7 @@ func TestSetupMaskingRetryAndPairing(t *testing.T) {
 
 func TestSetupManualPairingCheckAfterDaemonStops(t *testing.T) {
 	checks, starts, players := 0, 0, 0
-	model := NewSetupModel(context.Background(), SetupService{
+	model := newEnglishSetupModel(context.Background(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) {
 			checks++
 			switch checks {
@@ -417,7 +423,7 @@ func TestSetupManualPairingCheckAfterDaemonStops(t *testing.T) {
 }
 
 func TestSetupResponsiveWorkspace(t *testing.T) {
-	model := NewSetupModel(context.Background(), SetupService{
+	model := newEnglishSetupModel(context.Background(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
 	})
 	model, _ = runSetupCmd(t, model, model.Init())
@@ -489,7 +495,7 @@ func TestSetupInstallFailureActions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var checks, installs int
-			model := NewSetupModel(context.Background(), SetupService{
+			model := newEnglishSetupModel(context.Background(), SetupService{
 				Inspect: func(context.Context) (SetupState, error) {
 					checks++
 					if checks > 1 {
@@ -600,13 +606,13 @@ func TestSetupBilingualKeyFlowAndHandoff(t *testing.T) {
 		t.Fatal("initial inspection or key editing saved preferences or started Soloist")
 	}
 
-	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	model, cmd := changeTestSetting(model, false)
 	if cmd != nil {
 		t.Fatal("language shortcut scheduled setup work")
 	}
-	expectSetupText(t, plainSetupView(model), "Required 1/4 · now: Key", "Key: ["+mask+"]", "Quit: Esc", "Language (English): F2")
+	expectSetupText(t, plainSetupView(model), "Required 1/4 · now: Key", "Key: ["+mask+"]", "Quit: Esc", "Settings: ,")
 	expectSetupAction(t, plainSetupView(model), "Continue", "Enter")
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+	model, _ = changeTestSetting(model, false)
 	model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	expectSetupText(t, plainSetupView(model), "Iniciando Soloist...")
 	model, cmd = runSetupCmd(t, model, cmd)
@@ -642,7 +648,7 @@ func TestSetupAutoSavesKey(t *testing.T) {
 	const key = "spak_fixture-key"
 	checks, starts := 0, 0
 	var saved string
-	model := NewSetupModel(context.Background(), SetupService{
+	model := newEnglishSetupModel(context.Background(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) {
 			checks++
 			switch checks {
@@ -684,7 +690,7 @@ func TestSetupAutoLoadsStoredKey(t *testing.T) {
 	const key = "spak_stored-key"
 	checks, starts := 0, 0
 	var startedKey string
-	model := NewSetupModel(context.Background(), SetupService{
+	model := newEnglishSetupModel(context.Background(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) {
 			checks++
 			if checks == 1 {
@@ -723,7 +729,7 @@ func TestSetupAutoLoadsStoredKey(t *testing.T) {
 func TestSetupEntryIsOneScreen(t *testing.T) {
 	const key = "spak_stored-key"
 	checks, starts, restores := 0, 0, 0
-	model := NewSetupModel(context.Background(), SetupService{
+	model := newEnglishSetupModel(context.Background(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) {
 			checks++
 			if checks == 1 {
@@ -785,7 +791,7 @@ func TestSetupEntryIsOneScreen(t *testing.T) {
 
 func TestSetupRejectsKeyWithoutSpakPrefix(t *testing.T) {
 	starts := 0
-	model := NewSetupModel(context.Background(), SetupService{
+	model := newEnglishSetupModel(context.Background(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
 		Start:   func(context.Context, string) error { starts++; return nil },
 	})
@@ -811,7 +817,7 @@ func TestSetupRejectsKeyWithoutSpakPrefix(t *testing.T) {
 
 func TestSetupIgnoresStoredKeyWithoutSpakPrefix(t *testing.T) {
 	starts := 0
-	model := NewSetupModel(context.Background(), SetupService{
+	model := newEnglishSetupModel(context.Background(), SetupService{
 		Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
 		LoadKey: func() string { return "legacy-key" },
 		Start:   func(context.Context, string) error { starts++; return nil },
@@ -883,14 +889,14 @@ func TestSetupThemeCyclesAndPersists(t *testing.T) {
 	for i, theme := range []struct{ value, label string }{{"standard", "Standard"}, {"dark", "Dark"}, {"light", "Light"}, {"standard", "Standard"}} {
 		if i > 0 {
 			var cmd tea.Cmd
-			model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyF3})
+			model, cmd = changeTestSetting(model, true)
 			if cmd != nil || len(saved) != i || saved[i-1] != (preferences{Language: "en", Theme: theme.value}) {
 				t.Fatalf("theme shortcut did not save exactly the new preferences: %+v", saved)
 			}
 		}
 		view := model.View().Content
 		expectSetupBounds(t, view, 100, 30)
-		expectSetupText(t, view, "Soloist is ready.", "Language (English): F2", "Theme ("+theme.label+"): F3")
+		expectSetupText(t, view, "Soloist is ready.", "Settings: ,")
 		accent := map[string]string{"standard": "98;214;238", "dark": "96;165;250", "light": "29;78;216"}[theme.value]
 		banner, _, _ := strings.Cut(view, "\n")
 		if !strings.Contains(banner, "48;2;"+accent) || !strings.HasPrefix(strings.TrimSpace(ansi.Strip(banner)), "Pulso") || banner == previousBanner {
@@ -935,7 +941,7 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 					t.Fatalf("render split a UTF-8 character at %dx%d", size.Width, size.Height)
 				}
 				if size.Width == 100 {
-					expectSetupText(t, view, "La instalación falló", "Reintento necesario", "Idioma (Español): F2", "Tema (Oscuro): F3")
+					expectSetupText(t, view, "La instalación falló", "Reintento necesario", "Configuración: ,")
 				}
 			}
 		})
@@ -945,7 +951,7 @@ func TestSetupSpanishErrorsAndBounds(t *testing.T) {
 func TestSetupQuitWithUnsubmittedKey(t *testing.T) {
 	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: 'c', Mod: tea.ModCtrl}} {
 		t.Run(key.String(), func(t *testing.T) {
-			model := NewSetupModel(context.Background(), SetupService{
+			model := newEnglishSetupModel(context.Background(), SetupService{
 				Inspect: func(context.Context) (SetupState, error) { return SetupNeedsKey, nil },
 			})
 			model, _ = runSetupCmd(t, model, model.Init())
@@ -978,7 +984,7 @@ func TestSetupSpotifySignInAfterKey(t *testing.T) {
 			return setupTestPlayer{}
 		},
 	}
-	model := NewSetupModelWithPreferences(context.Background(), service, preferences{}, nil)
+	model := NewSetupModelWithPreferences(context.Background(), service, preferences{Language: "en"}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	expectSetupText(t, plainSetupView(model), "Connect Spotify", "Client ID: [_]", "Waiting for the Client ID")
 	model, _ = model.Update(setupRunes("0123456789abcdef0123456789abcdef"))
@@ -1003,7 +1009,7 @@ func TestSetupRejectsNonSpotifyClientID(t *testing.T) {
 	model := NewSetupModelWithPreferences(context.Background(), SetupService{
 		Inspect:   func(context.Context) (SetupState, error) { return SetupReady, nil },
 		Authorize: func(context.Context, string, func(string)) (CatalogAPI, error) { authorized = true; return nil, nil },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, _ = model.Update(setupRunes("soloist-key-not-a-client-id"))
 	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -1027,7 +1033,7 @@ func TestSetupSpotifyStoredClientIDSkipsInstructions(t *testing.T) {
 			return catalogViewFake{}, nil
 		},
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, cmd := runSetupCmd(t, model, model.Init())
 	if cmd != nil {
 		t.Fatal("a stored Client ID must not authorize before the human confirms it")
@@ -1115,7 +1121,7 @@ func TestSetupRestoreFailureFallsBackToStoredClientID(t *testing.T) {
 			return &catalogViewFake{}, nil
 		},
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, cmd := runSetupCmd(t, model, model.Init())
 	if cmd == nil {
 		t.Fatal("the restore hook was never consulted")
@@ -1150,7 +1156,7 @@ func TestSetupRestoreFailureWithoutClientIDShowsInstructions(t *testing.T) {
 			return nil, errors.New("unexpected authorization")
 		},
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, cmd := runSetupCmd(t, model, model.Init())
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd != nil || authorized {
@@ -1190,7 +1196,7 @@ func TestSetupSpotifyEditCancelsPendingAuthorization(t *testing.T) {
 			return nil, ctx.Err()
 		},
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, cmd := runSetupCmd(t, model, model.Init())
 	if cmd != nil {
 		t.Fatal("authorization must wait for confirmation")
@@ -1230,7 +1236,7 @@ func TestSetupRejectedClientIDIsForgotten(t *testing.T) {
 			return nil, spotify.ErrClientIDRejected
 		},
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
-	}, preferences{}, nil)
+	}, preferences{Language: "en"}, nil)
 	model, _ = runSetupCmd(t, model, model.Init())
 	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model, _ = runSetupCmd(t, model, cmd)

@@ -457,7 +457,7 @@ func setupGuidedPlan() PairingDiagnosis {
 
 func TestSetupGuidedApplyGateUsesTaskSpace(t *testing.T) {
 	applied := 0
-	model := NewSetupModel(t.Context(), setupDiagnosisService(
+	model := newEnglishSetupModel(t.Context(), setupDiagnosisService(
 		func(context.Context) (PairingDiagnosis, error) { return setupGuidedPlan(), nil },
 		func([]string) tea.Cmd {
 			applied++
@@ -506,7 +506,7 @@ func TestSetupGuidedApplyGateUsesTaskSpace(t *testing.T) {
 func TestSetupGuidedCatalogLinkUsesTaskSpace(t *testing.T) {
 	catalogTestStore(t)
 	link := "https://accounts.spotify.com/authorize?client_id=0123456789abcdef0123456789abcdef&state=" + strings.Repeat("y", 1500-len("https://accounts.spotify.com/authorize?client_id=0123456789abcdef0123456789abcdef&state="))
-	model := catalogPendingModel(t, link, preferences{})
+	model := catalogPendingModel(t, link, preferences{Language: "en"})
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 108, Height: 23})
 	view := plainSetupView(model)
 	expectSetupBounds(t, view, 108, 23)
@@ -783,10 +783,8 @@ func TestGuidedThemePaletteShared(t *testing.T) {
 	}
 }
 
-// TestGuidedFooterIsOneLeftList fija el pie del asistente (T5, S6): una sola
-// lista alineada a la izquierda con la acción primero y la tecla después; el
-// tema se retira entero cuando no cabe, después el idioma, y ningún elemento
-// se recorta nunca.
+// TestGuidedFooterIsOneLeftList comprueba que el acceso a configuración se
+// retira por completo cuando falta espacio junto a la salida.
 func TestGuidedFooterIsOneLeftList(t *testing.T) {
 	for _, probe := range []struct {
 		name     string
@@ -794,14 +792,12 @@ func TestGuidedFooterIsOneLeftList(t *testing.T) {
 		language string
 		want     string
 	}{
-		{"108-es", 108, "es", " Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3"},
-		{"108-en", 108, "en", " Quit: Esc | Language (English): F2 | Theme (Standard): F3"},
-		// 56 columnas dejan el tema entero justo; con una menos se retira.
-		{"56-es", 56, "es", " Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3"},
-		{"55-es", 55, "es", " Salir: Esc | Idioma (Español): F2"},
-		{"52-en", 52, "en", " Quit: Esc | Language (English): F2"},
-		{"32-es", 32, "es", " Salir: Esc"},
-		{"32-en", 32, "en", " Quit: Esc"},
+		{"108-es", 108, "es", " Salir: Esc | Configuración: ,"},
+		{"108-en", 108, "en", " Quit: Esc | Settings: ,"},
+		{"fits-es", 30, "es", " Salir: Esc | Configuración: ,"},
+		{"fits-en", 24, "en", " Quit: Esc | Settings: ,"},
+		{"tight-es", 29, "es", " Salir: Esc"},
+		{"tight-en", 23, "en", " Quit: Esc"},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			m := &setupModel{preferences: preferences{Language: probe.language, Theme: "standard"}, width: probe.width, height: 22}

@@ -46,7 +46,7 @@ Durante las comprobaciones automáticas solo se muestran PULSO en grande y un ic
 
 En las vistas guiadas, la barra superior coloca **Pulso** a la izquierda y **configuración** a la derecha. El tema Estándar usa fondo carbón y acentos cian; Claro y Oscuro conservan sus contrastes. En 108×23, el navegador de 27 columnas muestra los cuatro pasos como requeridos —Instalar, Clave, Vincular y Catálogo— con el recuento `Requerido n/4`. Muestra el estado real con símbolos y palabras (`✓` hecho, `▸` ahora, `○` pendiente). En 64×22 lo sustituye una sola línea con el recuento y el paso actual.
 
-La acción principal aparece como franja dentro de la tarea, con su tecla a la derecha; las alternativas van debajo. El pie es una única lista alineada a la izquierda con la acción primero y la tecla después —`Salir: Esc | Idioma (Español): F2 | Tema (Estándar): F3`—; cuando el ancho no alcanza, el tema se retira entero y después el idioma, sin recortar ninguno. La clave se enmascara en el campo y el aviso de clave inválida aparece justo encima. Los terminales muy pequeños conservan la vista compacta: primero los campos, los avisos y las teclas útiles; después la guía, si cabe.
+La acción principal aparece como franja dentro de la tarea, con su tecla a la derecha; las alternativas van debajo. El pie es una única lista alineada a la izquierda con la acción primero y la tecla después —`Salir: Esc | Configuración: ,`— y prioriza la salida en terminales estrechas. La clave se enmascara en el campo y el aviso de clave inválida aparece justo encima. Los terminales muy pequeños conservan la vista compacta: primero los campos, los avisos y las teclas útiles; después la guía, si cabe.
 
 En un terminal mínimo se priorizan la marca de paso requerido, las acciones disponibles y `Esc`.
 
@@ -177,7 +177,7 @@ Cada tecla hace una sola cosa. `?` abre la ayuda, la referencia completa por ám
 | Global | `←` / `→` | Retroceder o avanzar 10 segundos |
 | Global | `r` | Repetir: apagado, lista, pista |
 | Global | `d` | Descubrir canciones parecidas a la que suena |
-| Global | `F2` / `F3` | Idioma o tema |
+| Global | `,` | Abrir Configuración |
 | Global | `?` | Ayuda: la única referencia de teclas |
 | Global | `Esc` | Volver a la tabla o cancelar lo enfocado |
 | Caja | `1` / `/` | Búsqueda |
@@ -206,7 +206,9 @@ Pulso no cambia Autoplay. Entrar en una lista la reproduce en orden y, cuando te
 
 ## Idioma y temas
 
-`F2` alterna inglés y español; `F3` recorre los temas estándar, oscuro y claro. La elección se guarda solo cuando pulsas una de esas teclas y se aplica al asistente y al reproductor.
+Pulso se inicia en español cuando todavía no hay un idioma guardado. Desde el asistente o el reproductor, pulsa `,` para abrir **Configuración**. En el campo de búsqueda, la coma se escribe como texto.
+
+Usa `↑` y `↓` en el menú para elegir **Idioma** o **Tema**. Entra con `Enter` o `→`, y usa `↑` y `↓` para seleccionar una opción. Pulsa `Enter` o `Espacio` para aplicarla y guardarla. `Esc` o `←` vuelven al menú. Pulsa `Esc` en el menú para cerrar Configuración. Puedes elegir entre español e inglés y entre los temas estándar, oscuro y claro.
 
 ## Dónde se guardan los datos
 

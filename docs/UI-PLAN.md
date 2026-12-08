@@ -48,7 +48,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                                   │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q                                             v0.1.1
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q                          v0.1.2
 ```
 
 ### Five panelsed — 100×30
@@ -83,7 +83,7 @@ Pulso                                                       reproductor | Pistas
 │   │ EC  │  La Cultura de la Basura · Aleatorio: activado · Repetición: Todo  │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q     v0.1.1
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Salir: q           v0.1.2
 ```
 
 ### Minimum band — 40×12
@@ -136,7 +136,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                       │
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━━━━━━━━╸─────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Mover: <↑↓> | Ayuda: ? | Salir: q                                 v0.1.1
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q              v0.1.2
 ```
 
 #### 64×22 — catalog
@@ -163,7 +163,7 @@ Pulso                                       reproductor | Pistas
 │   │ EC  │  La Cultu… · Aleatorio: activado · Repetición: Todo│
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━╸────────────────────────│
 └──────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.1.1
+Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.1.2
 ```
 
 <!-- /guided-player-captures -->
@@ -183,7 +183,7 @@ The guided scene takes over from 60 columns and 22 rows; below that floor the cl
 | Minimum | width ≥ 40 and height ≥ 12 outside the rows above | library switcher and the player box, and the table when the height leaves rows for its header | 6 interior rows at 40×12 | no | 40×12 |
 | Insufficient | width < 40 or height < 12 | size message, no frame | — | — | 39×11 |
 
-In the guided scene the catalog playback strip always has four rows for the compact cover, track title, artist, album and progress. The title and artist use separate rows, and the playing track keeps the play icon in Content. Its row uses the theme accent outside focus and the standard selection style when focused. Its cover is always the compact 7×4 slot. Below the floor, the compact fallback keeps five interior rows and the same compact slot; the minimum fallback keeps six interior rows at 40×12 and no slot. Playing, the connected device, and active shuffle and repeat modes use the theme accent. Inactive modes, separators and the progress bar stay muted. Playback gains focus when a transport shortcut sends a command. The bottom row shows keyboard controls on the left and the Pulso version on the right. Mode and volume labels use the name and value separated by a colon. On narrow terminals the modes can move into the album row. Action and session toasts expire after three seconds. The table cedes rows first; no row overflows the width.
+In the guided scene the catalog playback strip always has four rows for the compact cover, track title, artist, album and progress. The title and artist use separate rows, and the playing track keeps the play icon in Content. Its row uses the theme accent outside focus and the standard selection style when focused. Its cover is always the compact 7×4 slot. Below the floor, the compact fallback keeps five interior rows and the same compact slot; the minimum fallback keeps six interior rows at 40×12 and no slot. Playing, the connected device, and active shuffle and repeat modes use the theme accent. Inactive modes, separators and the progress bar stay muted. Playback gains focus when a transport shortcut sends a command. The bottom row shows keyboard controls on the left and the Pulso version on the right. Mode and volume labels use the name and value separated by a colon. On narrow terminals the modes can move into the album row. Action and session toasts expire after three seconds. Settings opens from setup and playback with `,`. Use the vertical arrows in the focused panel. Enter or Right opens a category. Enter or Space applies an option. Esc or Left returns to the menu, and Esc in the menu closes Settings. The table cedes rows first; no row overflows the width.
 
 ## Controls (one key, one action)
 
@@ -198,7 +198,7 @@ In the guided scene the catalog playback strip always has four rows for the comp
 | Global | `←` / `→` | Back / forward 10 s |
 | Global | `r` | Repeat: off → all → one |
 | Global | `d` | Discover songs similar to the playing track |
-| Global | `F2` / `F3` | Language / theme |
+| Global | `,` | Open Settings |
 | Global | `?` | Full key reference |
 | Global | `Esc` | Back to the table or cancel what has the focus |
 | Panel | `1` / `/` | Search |

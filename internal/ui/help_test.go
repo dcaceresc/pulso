@@ -188,10 +188,10 @@ func TestHelpListsEveryBinding(t *testing.T) {
 	m, _ = m.Update(playerViewKey("?"))
 	view := helpOpened(t, m)
 	for _, want := range []string{
-		"q / <Ctrl+C>", "<Space>", "<←→>", "n / b", "+/-", "s", "r", "d", "<F2> / <F3>", "?", "<Esc>",
+		"q / <Ctrl+C>", "<Space>", "<←→>", "n / b", "+/-", "s", "r", "d", ",", "?", "<Esc>",
 		"1 / /", "2", "3", "4", "c", "<↑↓> / jk", "<Enter>", "a", "x", "<Backspace>",
 		"Quit", "Play or pause", "10 s", "next or previous track", "volume",
-		"shuffle playback", "repeat off, all, or track", "discover songs similar to the playing track", "Language or theme", "Help",
+		"shuffle playback", "repeat off, all, or track", "discover songs similar to the playing track", "Settings", "Help",
 		"back to the table or cancel", "Library", "Search", "Playlists", "Content", "Queue",
 		"move the cursor", "open the section or playlist", "shuffle the selected playlist",
 		"play the row", "save the playing track to a playlist",
@@ -228,8 +228,8 @@ func TestHelpLabelsMatchTheLegend(t *testing.T) {
 		name, language string
 		want           []string
 	}{
-		{"english", "en", []string{"Quit", "Play or pause", "10 s", "Library", "Queue", "Help", "Language or theme"}},
-		{"spanish", "es", []string{"Salir", "Reproducir o pausar", "10 s", "Biblioteca", "Cola", "Ayuda", "Idioma o tema"}},
+		{"english", "en", []string{"Quit", "Play or pause", "10 s", "Library", "Queue", "Help", "Settings"}},
+		{"spanish", "es", []string{"Salir", "Reproducir o pausar", "10 s", "Biblioteca", "Cola", "Ayuda", "Configuración"}},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			m := NewPlayerModelWithPreferences(context.Background(), nil, nil, 120, 40, preferences{Language: probe.language, Theme: "standard"}, nil, "", nil)

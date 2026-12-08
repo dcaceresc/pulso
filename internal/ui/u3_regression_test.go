@@ -67,7 +67,7 @@ func TestPlayerOneTickChainPerSession(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	states := make(chan playerState, 8)
-	m := NewPlayerModel(ctx, states, nil, 120, 40).(*playerModel)
+	m := newEnglishPlayerModel(ctx, states, nil, 120, 40).(*playerModel)
 
 	var cmds []tea.Cmd
 	states <- playingState()
@@ -115,7 +115,7 @@ func TestPlayerUnknownModesRenderNeutral(t *testing.T) {
 	defer cancel()
 	states := make(chan playerState, 2)
 	states <- playerState{Connected: true, SessionID: 1, Track: playerTrack{Title: "Song", DurationMS: 1000}}
-	m := NewPlayerModel(ctx, states, nil, 120, 21)
+	m := newEnglishPlayerModel(ctx, states, nil, 120, 21)
 	m, _ = m.Update(playerViewRun(t, m.Init()))
 	view := ansi.Strip(m.View().Content)
 	if strings.Contains(view, "Shuffle: off") || strings.Contains(view, "Repeat: off") {
@@ -143,7 +143,7 @@ func TestPlayerShowsConfirmedPlaylistContext(t *testing.T) {
 		if view := ansi.Strip(m.View().Content); !strings.Contains(view, want) {
 			t.Fatalf("missing %q in:\n%s", want, view)
 		}
-		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyF2})
+		m, _ = changeTestSetting(m, false)
 	}
 
 	state.PlaylistContext = ""

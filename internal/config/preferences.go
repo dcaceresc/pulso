@@ -13,6 +13,7 @@ import (
 )
 
 const preferencesReadLimit = 4096
+const defaultLanguage = "es"
 
 type Preferences struct {
 	Language string `json:"language"`
@@ -53,12 +54,12 @@ func (p Preferences) Palette(darkBackground bool) Palette {
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{Language: "en", Theme: "standard"}
+	return Preferences{Language: defaultLanguage, Theme: "standard"}
 }
 
 func (p Preferences) Normalized() Preferences {
 	if p.Language != "en" && p.Language != "es" {
-		p.Language = "en"
+		p.Language = defaultLanguage
 	}
 	if p.Theme != "standard" && p.Theme != "dark" && p.Theme != "light" {
 		p.Theme = "standard"

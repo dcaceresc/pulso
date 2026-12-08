@@ -201,7 +201,7 @@ func TestSaveActionAvailability(t *testing.T) {
 		states := make(chan playerState, 1)
 		states <- saveTrackState()
 		var missing *spotify.Catalog
-		model := NewPlayerModelWithCatalog(ctx, states, nil, 120, 40, preferences{}, nil, missing, nil, "")
+		model := NewPlayerModelWithCatalog(ctx, states, nil, 120, 40, preferences{Language: "en"}, nil, missing, nil, "")
 		model = librarySettle(t, model, model.Init())
 		model, cmd := model.Update(playerViewKey("a"))
 		if cmd != nil {

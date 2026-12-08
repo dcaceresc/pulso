@@ -148,7 +148,7 @@ func TestSetupPairingDiagnosisWiring(t *testing.T) {
 		Commands: []firewall.Command{{Argv: []string{"sudo", "ufw", "allow", "from", "192.168.1.0/24"}, Finding: firewall.ServiceMissing}},
 	}
 	var applied [][]string
-	model := ui.NewSetupModel(ctx, ui.SetupService{
+	model := newEnglishSetupModel(ctx, ui.SetupService{
 		Inspect: func(context.Context) (ui.SetupState, error) { return ui.SetupAwaitPairing, nil },
 		Watch: func(watchCtx context.Context, _ func(string) bool) error {
 			<-watchCtx.Done()

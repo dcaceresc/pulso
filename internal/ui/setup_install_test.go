@@ -45,6 +45,9 @@ func setupOfferTail(view string) string {
 
 func setupInstallModel(t *testing.T, service SetupService, p preferences) tea.Model {
 	t.Helper()
+	if p.Language == "" {
+		p.Language = "en"
+	}
 	model := NewSetupModelWithPreferences(context.Background(), service, p, nil)
 	model, cmd := runSetupCmd(t, model, model.Init())
 	if cmd != nil {

@@ -109,7 +109,7 @@ func coverPlayer(t *testing.T, width, height int, api CatalogAPI, fetch *coverFe
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	model := NewPlayerModelWithCatalog(ctx, make(chan playerState, 4), nil, width, height, preferences{}, nil, api, nil, "")
+	model := NewPlayerModelWithCatalog(ctx, make(chan playerState, 4), nil, width, height, preferences{Language: "en"}, nil, api, nil, "")
 	player, ok := model.(*playerModel)
 	if !ok {
 		t.Fatalf("unexpected model %T", model)

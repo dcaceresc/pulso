@@ -13,7 +13,7 @@ func modeModel(t *testing.T, state playerState) (*playerModel, chan playerComman
 	t.Cleanup(cancel)
 	states := make(chan playerState, 2)
 	out := make(chan playerCommand, 8)
-	m := NewPlayerModel(ctx, states, out, 120, 40)
+	m := newEnglishPlayerModel(ctx, states, out, 120, 40)
 	states <- state
 	model, _ := m.Update(playerViewRun(t, m.Init()))
 	return model.(*playerModel), out

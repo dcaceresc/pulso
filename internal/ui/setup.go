@@ -192,6 +192,7 @@ type setupModel struct {
 	clientIssue      bool
 	save             func(preferences) error
 	saveFailed       bool
+	settings         settingsPanel
 	// keyIssue marca una clave pegada que no empieza por spak_ (S7).
 	keyIssue bool
 	// startedKey conserva la clave recién usada hasta guardarla tras un arranque
@@ -435,6 +436,7 @@ func (m *setupModel) openPlayer() (tea.Model, tea.Cmd) {
 	}
 	if model, ok := player.(*playerModel); ok {
 		model.lightBackground = m.lightBackground
+		model.settings = m.settings
 	}
 	return player, player.Init()
 }
@@ -530,19 +532,10 @@ func awaitSpotify(events <-chan setupSpotifyMsg) tea.Cmd {
 	}
 }
 
-// changePreferences toggles language or cycles the theme and persists the result.
-func (m *setupModel) changePreferences(language bool) {
-	if language {
-		m.preferences.Language = map[string]string{"en": "es", "es": "en"}[m.preferences.Language]
-	} else {
-		next := map[string]string{"standard": "dark", "dark": "light", "light": "standard"}
-		m.preferences.Theme = next[m.preferences.Theme]
-	}
-	m.preferences = m.preferences.Normalized()
-	m.saveFailed = false
-	if m.save != nil && m.save(m.preferences) != nil {
-		m.saveFailed = true
-	}
+func (m *setupModel) applyPreferences(next preferences) {
+	m.preferences = next
+	m.saveFailed = m.save != nil && m.save(m.preferences) != nil
+	m.settings.failed = m.saveFailed
 }
 
 func (m *setupModel) clearKey() {
@@ -718,11 +711,26 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.spotify = setupSpotifyFailed
 	case tea.PasteMsg:
+		if m.settings.open {
+			return m, nil
+		}
 		if m.phase == setupPairingDetail && !m.applying {
 			m.confirm = false
 		}
 		m.editSetupField(msg.Content)
 	case tea.KeyPressMsg:
+		if m.settings.open && msg.Keystroke() != "ctrl+c" {
+			if next, apply := m.settings.update(msg, m.preferences); apply {
+				m.applyPreferences(next)
+			}
+			return m, nil
+		}
+		if msg.Keystroke() == settingsKey && (!m.entering || !entryPhase(m.phase)) {
+			m.confirm = false
+			m.settings = openSettings(m.preferences)
+			m.settings.failed = m.saveFailed
+			return m, nil
+		}
 		// Las teclas ignoradas y los cambios de preferencias no descubren etapas
 		// mientras continúa el arranque automático.
 		if !entryPhase(m.phase) {
@@ -772,18 +780,6 @@ func appendSetupText(field []rune, text string) []rune {
 }
 
 func (m *setupModel) handleKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.Keystroke() {
-	case "f2":
-		// Cambiar idioma o tema es "cualquier otra tecla": la confirmación
-		// pendiente deja de valer, igual que en el resto del detalle.
-		m.confirm = false
-		m.changePreferences(true)
-		return nil
-	case "f3":
-		m.confirm = false
-		m.changePreferences(false)
-		return nil
-	}
 	if msg.Keystroke() == "esc" || msg.Keystroke() == "ctrl+c" {
 		m.clearKey()
 		m.startedKey = ""
@@ -1087,30 +1083,18 @@ func (m *setupModel) setupBannerRow(title string, width int) string {
 	return banner.Width(width).Render(playerFit(title, width))
 }
 
-// hintsWithPreferences agrega los atajos de idioma y tema cuando la terminal
+// hintsWithPreferences agrega el acceso a configuración cuando la terminal
 // tiene ancho suficiente para mostrarlos en la misma fila.
 func (m *setupModel) hintsWithPreferences(hints []string, width int) []string {
 	return append(append([]string{}, hints...), m.preferenceHints(width)...)
 }
 
-// wizardPreferenceItems nombra idioma y tema con su valor actual, acción
-// primero (T5, S6): comparten forma con la leyenda del pie.
-func (m *setupModel) wizardPreferenceItems() []string {
-	themeLabel := map[string]string{"standard": "Standard", "dark": "Dark", "light": "Light"}[m.preferences.Theme]
-	return []string{
-		m.text("Language", "Idioma") + " (" + m.text("English", "Español") + "): F2",
-		m.text("Theme", "Tema") + " (" + m.text(themeLabel,
-			map[string]string{"standard": "Estándar", "dark": "Oscuro", "light": "Claro"}[m.preferences.Theme]) + "): F3",
-	}
-}
-
-// preferenceHints nombra los atajos de idioma y tema, o nada cuando el ancho
-// no alcanza para mostrarlos sin desplazar las teclas de la tarea.
+// preferenceHints ofrece la configuración cuando cabe junto a las acciones del paso.
 func (m *setupModel) preferenceHints(width int) []string {
 	if width < 60 {
 		return nil
 	}
-	return m.wizardPreferenceItems()
+	return []string{settingsHint(m.preferences)}
 }
 
 // pairingHints devuelve las teclas del emparejamiento y el subconjunto que se
@@ -1343,6 +1327,9 @@ func (m *setupModel) View() tea.View {
 func (m *setupModel) viewText() string {
 	if m.phase == setupQuit || m.width < 1 || m.height < 1 {
 		return ""
+	}
+	if m.settings.open {
+		return m.settings.view(m.preferences, m.width, m.height)
 	}
 	if m.entering && entryPhase(m.phase) {
 		return m.startupView()

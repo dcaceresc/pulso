@@ -32,7 +32,7 @@ func (m *playerModel) helpSections() []helpSection {
 			{"s", m.text("shuffle playback", "aleatorio de la reproducción")},
 			{"r", m.text("repeat off, all, or track", "repetir apagado, todo o pista")},
 			{"d", m.text("discover songs similar to the playing track", "descubrir canciones parecidas a la que suena")},
-			{"<F2> / <F3>", m.text("Language or theme", "Idioma o tema")},
+			{settingsKey, m.text("Settings", "Configuración")},
 			{"?", m.text("Help", "Ayuda")},
 			{"<Esc>", m.text("back to the table or cancel", "volver a la tabla o cancelar")},
 		}},
