@@ -90,7 +90,7 @@ func (m *playerModel) guidedSearch(styles playerStyles, width int) playerRow {
 
 func (m *playerModel) playerLegend(styles playerStyles, items []string) string {
 	first, last := items[0], items[len(items)-1]
-	version := "v" + pulsoVersion
+	version := Version()
 	// Reserva la salida y la versión antes de añadir los atajos intermedios.
 	room := m.width - lipgloss.Width(version) - 1 - lipgloss.Width(last) - 3
 	text := first
