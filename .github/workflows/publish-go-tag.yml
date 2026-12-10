@@ -1,0 +1,106 @@
+name: Publish Go module tag
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - internal/ui/player_panels.go
+
+jobs:
+  publish:
+    if: github.repository == 'dcaceresc/pulso'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Publish the version declared by Pulso
+        id: publish
+        env:
+          PREVIOUS_SHA: ${{ github.event.before }}
+        run: |
+          declared_tag() {
+            git show "$1:internal/ui/player_panels.go" |
+              sed -nE 's/^const pulsoVersion = "(0\.[0-9]+\.[0-9]+)"$/v\1/p'
+          }
+
+          tag_pattern='^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          tag=$(declared_tag "$GITHUB_SHA")
+          previous=$(declared_tag "$PREVIOUS_SHA")
+          if [[ ! $tag =~ $tag_pattern || ! $previous =~ $tag_pattern ]]; then
+            echo '::error::Expected a single Pulso version in the form 0.N.M.'
+            exit 1
+          fi
+          if [[ $tag == "$previous" ]]; then
+            echo "Pulso remains at $tag. There is no new version to publish."
+            exit 0
+          fi
+          if [[ $(printf '%s\n' "$previous" "$tag" | sort -V | tail -n 1) != "$tag" ]]; then
+            echo "::error::Pulso must advance from $previous before publishing $tag."
+            exit 1
+          fi
+
+          ref="refs/tags/$tag"
+          if existing=$(git rev-parse --verify --quiet "$ref^{commit}"); then
+            if [[ $existing != "$GITHUB_SHA" ]]; then
+              echo "::error::$tag already points to $existing."
+              exit 1
+            fi
+          else
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              tag -a "$tag" "$GITHUB_SHA" -m "Pulso $tag"
+            if ! git push origin "$ref"; then
+              # Otro intento puede haber publicado la misma etiqueta mientras se ejecutaba el flujo.
+              git fetch --no-tags origin "$ref"
+              if [[ $(git rev-parse 'FETCH_HEAD^{commit}') != "$GITHUB_SHA" ]]; then
+                echo "::error::Could not publish $tag on $GITHUB_SHA."
+                exit 1
+              fi
+            fi
+          fi
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.publish.outputs.tag != ''
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Verify the public Go proxy
+        if: steps.publish.outputs.tag != ''
+        env:
+          TAG: ${{ steps.publish.outputs.tag }}
+          GOPROXY: https://proxy.golang.org
+          GONOPROXY: none
+          GOWORK: off
+        run: |
+          module=github.com/dcaceresc/pulso
+          for attempt in {1..15}; do
+            if exact=$(timeout 15s go list -m -f '{{.Version}}' "$module@$TAG") && [[ $exact == "$TAG" ]] &&
+              latest=$(timeout 15s go list -m -f '{{.Version}}' "$module@latest"); then
+              if [[ $latest == "$TAG" ]]; then
+                echo "$module@$TAG is available as @latest."
+                exit 0
+              fi
+              # Si otro merge ya publicó una versión posterior, basta comprobar que esta sigue disponible.
+              if [[ $latest =~ ^v0\.[0-9]+\.[0-9]+$ &&
+                $(printf '%s\n' "$TAG" "$latest" | sort -V | tail -n 1) == "$latest" ]]; then
+                echo "$module@$TAG is available. @latest is already $latest."
+                exit 0
+              fi
+            fi
+            if (( attempt < 15 )); then
+              sleep 30
+            fi
+          done
+          echo "::error::Could not verify $module@$TAG on the public Go proxy. Rerun this workflow to retry."
+          exit 1

@@ -21,12 +21,12 @@
 
 ## Versionado y publicación
 
-- Cada cambio que se integre en `master` debe aumentar la versión de Pulso respecto de la última etiqueta publicada. Mantén la versión mayor en `0`.
+- Cada cambio de Pulso que se publique desde `master` debe aumentar la versión respecto de la última etiqueta publicada. Mantén la versión mayor en `0`. Los cambios de configuración del repositorio por sí solos no requieren un aumento.
 - Para una corrección o un cambio pequeño, aumenta el parche de `0.N.M` a `0.N.(M+1)`. Por ejemplo, `0.1.1` pasa a `0.1.2`.
 - Para una funcionalidad importante o un cambio grande, aumenta la versión menor y reinicia el parche. Por ejemplo, `0.1.1` pasa a `0.2.0`.
 - Actualiza `pulsoVersion` en `internal/ui/player_panels.go` y las capturas de `docs/UI-PLAN.md` en el mismo cambio.
-- Tras integrar el cambio en `master`, crea y publica una etiqueta Git `v0.N.M` con la misma versión sobre el commit integrado. Conserva las etiquetas publicadas en sus commits originales.
-- Consulta primero la versión exacta con `go list -m github.com/dcaceresc/pulso@v0.N.M` y luego comprueba con `go list -m github.com/dcaceresc/pulso@latest` que el proxy de Go ya devuelve la etiqueta nueva.
+- Si la versión aumenta en `master`, el flujo `Publish Go module tag` publica la etiqueta Git `v0.N.M` sobre el commit integrado. Las etiquetas publicadas conservan sus commits originales.
+- El flujo consulta primero la versión exacta con `go list -m github.com/dcaceresc/pulso@v0.N.M` y luego comprueba `@latest` en el proxy público de Go. Si el proxy aún no refleja la publicación, vuelve a ejecutar el flujo para repetir la comprobación.
 
 ## Convenciones de commits
 
