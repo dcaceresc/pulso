@@ -133,7 +133,7 @@ func TestCoverProgressBelowActualArtwork(t *testing.T) {
 				m := coverSixelPlayer(t, size[0], size[1])
 				m.state.PositionMS = 134000
 				if mode != "sixel" {
-					m.sixel.renderer = coverBlocks
+					m.graphics.renderer = coverBlocks
 				}
 				if mode == "initials" {
 					m.covers.urls = map[string]string{}

@@ -240,33 +240,23 @@ func (c *coverArt) rows(uri string, slot artSlot) ([]string, bool) {
 	return rows, drawn
 }
 
-// artwork devuelve la carátula de una pista escalada al tamaño en píxeles de la
-// ranura, que es lo que la carátula gráfica escribe en el terminal: columnas por
-// ancho de celda y filas por alto de celda, no el número de celdas. La reducción
-// se guarda por URL y tamaño, así un repintado no la repite.
-func (c *coverArt) artwork(uri string, slot artSlot, cell coverCell) (string, image.Image, bool) {
-	if c == nil || uri == "" || !slot.ok() {
-		return "", nil, false
+func (c *coverArt) sourceImage(uri string) (string, image.Image) {
+	if c == nil || uri == "" {
+		return "", nil
 	}
-	link, known := c.urls[uri]
-	if !known {
-		return "", nil, false
-	}
-	picture, done := c.images[link]
-	if !done || !picture.ok || picture.src == nil {
-		return "", nil, false
-	}
-	width, height := slot.columns*cell.width, slot.rows*cell.height
-	if width <= 0 || height <= 0 {
-		return "", nil, false
-	}
+	link := c.urls[uri]
+	return link, c.images[link].src
+}
+
+// scaledImage conserva cada tamaño por URL para reutilizarlo en repintados.
+func (c *coverArt) scaledImage(link string, source image.Image, width, height int) image.Image {
 	key := fmt.Sprintf("%s|%dx%d", link, width, height)
 	if scaled, cached := c.graphics[key]; cached {
-		return link, scaled, scaled != nil
+		return scaled
 	}
-	scaled := coverScale(picture.src, width, height)
+	scaled := coverScale(source, width, height)
 	c.graphics[key] = scaled
-	return link, scaled, true
+	return scaled
 }
 
 // coverPictureFrom decodifica los bytes de una carátula y la reduce una vez a

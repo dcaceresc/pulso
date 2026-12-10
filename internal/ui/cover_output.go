@@ -6,17 +6,22 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 const (
-	coverFramePrefix = "\x1b_pulso-sixel;"
+	coverFramePrefix = "\x1b_pulso-cover;"
 	coverFrameEnd    = "\x1b\\"
 )
 
-type coverOutput struct{ output io.Writer }
+type coverOutput struct {
+	output       io.Writer
+	kittyVisible bool
+}
 
 type terminalCoverOutput struct {
-	coverOutput
+	*coverOutput
 	io.ReadWriteCloser
 	fd uintptr
 }
@@ -27,7 +32,7 @@ func (w terminalCoverOutput) Write(p []byte) (int, error) { return w.coverOutput
 // CoverOutput conserva el descriptor para que Bubble Tea detecte el terminal
 // y entrega las imágenes después de que el renderizador escriba las celdas.
 func CoverOutput(output io.Writer) io.Writer {
-	writer := coverOutput{output}
+	writer := &coverOutput{output: output}
 	if file, ok := output.(interface {
 		io.ReadWriteCloser
 		Fd() uintptr
@@ -37,8 +42,9 @@ func CoverOutput(output io.Writer) io.Writer {
 	return writer
 }
 
-func (w coverOutput) Write(p []byte) (int, error) {
-	if !bytes.Contains(p, []byte(coverFramePrefix)) {
+func (w *coverOutput) Write(p []byte) (int, error) {
+	leaving := w.kittyVisible && bytes.Contains(p, []byte(ansi.ResetModeAltScreenSaveCursor))
+	if !leaving && !bytes.Contains(p, []byte(coverFramePrefix)) {
 		return w.output.Write(p)
 	}
 
@@ -46,13 +52,18 @@ func (w coverOutput) Write(p []byte) (int, error) {
 	var frame strings.Builder
 	frame.WriteString(before)
 	var image string
+	kittyVisible := w.kittyVisible
 	for found {
 		marker, after, complete := strings.Cut(rest, coverFrameEnd)
 		if !complete {
 			break
 		}
-		if sequence := coverOverlay(marker); sequence != "" {
+		if marker == coverKittyClear {
+			image = ""
+			kittyVisible = false
+		} else if sequence := coverOverlay(marker); sequence != "" {
 			image = sequence
+			kittyVisible = strings.Contains(sequence, coverKittyStart)
 		}
 		before, rest, found = strings.Cut(after, coverFramePrefix)
 		frame.WriteString(before)
@@ -60,6 +71,14 @@ func (w coverOutput) Write(p []byte) (int, error) {
 	// Si el terminal agrupa las actualizaciones, la imagen forma parte del mismo cuadro.
 	const endSync = "\x1b[?2026l"
 	rendered := frame.String()
+	if leaving {
+		// Se libera la imagen mientras su pantalla alternativa sigue activa.
+		rendered = strings.Replace(rendered, ansi.ResetModeAltScreenSaveCursor,
+			deleteKittyCover()+ansi.ResetModeAltScreenSaveCursor, 1)
+		image, kittyVisible = "", false
+	} else if w.kittyVisible && (image != "" || !kittyVisible) {
+		image = deleteKittyCover() + image
+	}
 	if image != "" {
 		body, sync := strings.CutSuffix(rendered, endSync)
 		rendered = body + image
@@ -74,6 +93,7 @@ func (w coverOutput) Write(p []byte) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	w.kittyVisible = kittyVisible
 	return len(p), nil
 }
 
@@ -88,8 +108,16 @@ func coverOverlay(marker string) string {
 	}
 	r, rowErr := strconv.Atoi(row)
 	c, columnErr := strconv.Atoi(column)
-	if rowErr != nil || columnErr != nil || r < 1 || c < 1 || !strings.HasPrefix(data, "0;0;8q") {
+	if rowErr != nil || columnErr != nil || r < 1 || c < 1 {
 		return ""
 	}
-	return fmt.Sprintf("\x1b7\x1b[%d;%dH\x1bP%s%s\x1b8", r, c, data, coverFrameEnd)
+	if payload, ok := strings.CutPrefix(data, coverKittyFrame); ok {
+		payload = strings.TrimSuffix(payload, "|")
+		chunks := strings.ReplaceAll(payload, "|", coverFrameEnd+coverKittyStart)
+		return fmt.Sprintf("\x1b7\x1b[%d;%dH%s%s%s\x1b8", r, c, coverKittyStart, chunks, coverFrameEnd)
+	}
+	if strings.HasPrefix(data, "0;0;8q") {
+		return fmt.Sprintf("\x1b7\x1b[%d;%dH\x1bP%s%s\x1b8", r, c, data, coverFrameEnd)
+	}
+	return ""
 }

@@ -25,7 +25,7 @@ func TestPlayerRefinementArtwork(t *testing.T) {
 			if len(rows) != size.h || !compactPlayerTop(rows[top]) {
 				t.Fatalf("player height changed: %q", rows)
 			}
-			art, ok := m.coverSixelArt()
+			art, ok := m.coverGraphicArt()
 			if !ok || art.image.Bounds().Dx() != size.cols*10 || art.image.Bounds().Dy() != size.rows*20 {
 				t.Fatalf("art raster = %v, want %dx%d", art.image.Bounds(), size.cols*10, size.rows*20)
 			}

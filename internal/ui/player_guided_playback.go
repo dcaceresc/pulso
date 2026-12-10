@@ -9,8 +9,8 @@ import (
 // Solo se deja la ranura vacía cuando Sixel puede codificarla. Los dos
 // compositores conservan los mismos respaldos de bloques e iniciales.
 func (m *playerModel) playerCoverFallback(slot artSlot) ([]string, bool) {
-	if art, ok := m.coverSixelArt(); ok {
-		if _, ok := m.coverSixelData(art); ok {
+	if art, ok := m.coverGraphicArt(); ok {
+		if _, ok := m.coverGraphicData(art); ok {
 			return nil, false
 		}
 	}
@@ -41,10 +41,10 @@ func (m *playerModel) guidedPlaybackStatus(styles playerStyles) (string, lipglos
 const guidedPlaybackRows = playerArtCompactRows
 
 // La franja no dibuja marco exterior: deja la primera celda de la carátula en
-// coverSixelColumn y separa la imagen de los metadatos con el mismo hueco del
+// coverGraphicColumn y separa la imagen de los metadatos con el mismo hueco del
 // artboard.
 const (
-	guidedStripIndent = coverSixelColumn - 1
+	guidedStripIndent = coverGraphicColumn - 1
 	guidedStripGap    = 2
 )
 

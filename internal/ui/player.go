@@ -387,9 +387,8 @@ type playerModel struct {
 	// consulta de respaldo y la imagen decodificada: la caja dibuja la carátula
 	// cuando llega y, mientras tanto, sus iniciales.
 	covers *coverArt
-	// sixel es la carátula gráfica: el modo decidido al arrancar con su tamaño de
-	// celda, o el medio bloque como respaldo.
-	sixel coverGraphics
+	// graphics decide el protocolo al arrancar y conserva la codificación.
+	graphics coverGraphics
 	// openBrowser presenta el enlace de aprobación; las pruebas lo reemplazan.
 	openBrowser func(string) error
 }
@@ -428,7 +427,7 @@ func NewPlayerModelWithCatalog(ctx context.Context, states <-chan soloist.State,
 	m.saveTo.writer = playlistWriterOf(api)
 	m.discover = discoverState{source: recommendationSourceOf(api), pick: rand.IntN}
 	m.covers = newCoverArt(coverSourceOf(api))
-	m.sixel = newCoverSixel()
+	m.graphics = newCoverGraphics()
 	m.openBrowser = spotify.OpenBrowser
 	return m
 }
@@ -454,7 +453,7 @@ func (m *playerModel) Init() tea.Cmd {
 	// A handoff that already carries a library loads its first page at once.
 	library := m.library.init()
 	// The account name is asked once, as soon as an authorized catalog exists.
-	return playerCommands(state, library, m.fetchProfile())
+	return playerCommands(state, library, m.fetchProfile(), m.graphics.start())
 }
 
 // playerCommands joins the scheduled requests: no command stays a single
@@ -533,9 +532,9 @@ func (m *playerModel) awaitState() tea.Cmd {
 
 func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := ""
-	if _, ok := m.coverSixelArt(); ok {
+	if _, ok := m.coverGraphicArt(); ok {
 		m.viewText()
-		before = m.sixel.damage
+		before = m.graphics.damage
 	}
 	sessionBefore, saveBefore, discoverBefore := m.playerSessionNotice(), m.saveNoticeText(), m.discover.notice
 	prefsAt, saveAt, discoverGeneration := m.savedAt, m.saveTo.noticeAt, m.discover.generation
@@ -558,9 +557,9 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.playerNoticeText() != "" {
 		cmd = playerCommands(cmd, m.armTick())
 	}
-	if before != "" || m.sixel.active() {
+	if before != "" || m.graphics.active() {
 		m.viewText()
-		if before != m.sixel.damage {
+		if before != m.graphics.damage {
 			// Solo las filas completas cubiertas pueden borrar píxeles gráficos.
 			// El progreso situado debajo no invalida la carátula.
 			cmd = playerCommands(tea.ClearScreen, cmd)
@@ -570,6 +569,9 @@ func (m *playerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if cmd, handled := m.graphics.report(msg, m.width, m.height); handled {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.EnvMsg:
 		return m, tea.RequestBackgroundColor
@@ -580,7 +582,7 @@ func (m *playerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// texto puede dejar de caber, la confirmación se cierra entera y Enter ya
 		// no puede quitar nada. Los demás diálogos no se tocan.
 		m.invalidateRemovalOnResize(msg.Width, msg.Height)
-		m.sixel.resize(msg.Width, msg.Height)
+		m.graphics.resize(msg.Width, msg.Height)
 		m.width, m.height = msg.Width, msg.Height
 		// Una ventana que crece hasta la ranura de la carátula pide lo que antes
 		// no cabía; mientras no quepa, la petición no se hace.
@@ -2133,29 +2135,34 @@ func (m *playerModel) playerSizeMessage(width int) string {
 }
 
 func (m *playerModel) View() tea.View {
-	view := tea.NewView(m.viewText())
+	content := m.viewText()
+	if m.graphics.renderer == coverKitty && m.graphics.damage == "" {
+		last := strings.LastIndexByte(content, '\n') + 1
+		content = content[:last] + coverFramePrefix + coverKittyClear + coverFrameEnd + content[last:]
+	}
+	view := tea.NewView(content)
 	view.AltScreen = true
 	return view
 }
 
 func (m *playerModel) viewText() string {
-	m.sixel.damage = ""
+	m.graphics.damage = ""
 	if m.quit || m.width < 1 || m.height < 1 {
 		return ""
 	}
 	if m.settings.open {
-		m.sixel.forget()
+		m.graphics.forget()
 		return m.settings.view(m.preferences, m.width, m.height)
 	}
 	if m.help {
-		m.sixel.forget()
+		m.graphics.forget()
 		return m.helpView()
 	}
 	styles := m.styles()
 	width, height := m.width, m.height
 	band := playerBand(width, height)
 	if band == playerBandInsufficient {
-		m.sixel.forget()
+		m.graphics.forget()
 		return m.playerSizeMessage(width)
 	}
 	if playerGuidedEligible(width, height) {
@@ -2218,7 +2225,7 @@ func (m *playerModel) viewText() string {
 	if boxTop >= 0 {
 		artTop = boxTop + playerArtFirstRow + 1
 	}
-	rows[len(rows)-1] = m.coverSixelFrame(rows, artTop, coverSixelColumn)
+	rows[len(rows)-1] = m.coverGraphicFrame(rows, artTop, coverGraphicColumn)
 	if toast := m.playerNoticeText(); toast != "" {
 		overlayWorkspaceToast(rows, width, styles, toast)
 	}
