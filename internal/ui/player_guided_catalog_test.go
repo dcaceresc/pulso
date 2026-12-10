@@ -113,7 +113,7 @@ func TestPlayerGuidedCatalogSearchKeepsCursorAtMinimumWidth(t *testing.T) {
 }
 
 // TestPlayerGuidedCatalogSixelAnchorsOnStrip fija la geometría compartida: la
-// imagen se coloca en la primera fila real de la franja, en coverSixelColumn, y
+// imagen se coloca en la primera fila real de la franja, en coverGraphicColumn, y
 // el daño cubre exactamente sus cuatro filas.
 func TestPlayerGuidedCatalogSixelAnchorsOnStrip(t *testing.T) {
 	m := coverSixelPlayer(t, 108, 23)
@@ -124,37 +124,37 @@ func TestPlayerGuidedCatalogSixelAnchorsOnStrip(t *testing.T) {
 	top := guidedCatalogStripTop(t, rows, "es")
 	last := coverSixelLastLine(view)
 	if coverSixelImages(view) != 1 ||
-		!strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+1, coverSixelColumn+1)) {
+		!strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+1, coverGraphicColumn+1)) {
 		t.Fatalf("the strip cover is not anchored at row %d column %d: %q",
-			top+1, coverSixelColumn+1, last)
+			top+1, coverGraphicColumn+1, last)
 	}
-	parts := strings.Split(m.sixel.damage, "|")
+	parts := strings.Split(m.graphics.damage, "|")
 	damaged := strings.Split(ansi.Strip(parts[len(parts)-1]), "\n")
 	for i := 0; i < guidedPlaybackRows; i++ {
 		if damaged[i] != rows[top+i] {
 			t.Fatalf("damage row %d = %q, want %q", i, damaged[i], rows[top+i])
 		}
 	}
-	if len(parts) != 6 || !strings.Contains(m.sixel.damage, "|70x80|") {
-		t.Fatalf("damage does not cover exactly the strip rows: %q", m.sixel.damage)
+	if len(parts) != 6 || !strings.Contains(m.graphics.damage, "|70x80|") {
+		t.Fatalf("damage does not cover exactly the strip rows: %q", m.graphics.damage)
 	}
 	if strings.Contains(view, coverInitialsTop(playerArtCompact)) {
 		t.Fatal("the fallback initials were drawn over the Sixel image")
 	}
-	before := m.sixel.damage
+	before := m.graphics.damage
 	m.state.PositionMS += 30000
-	if updated := m.View().Content; updated == view || m.sixel.damage == before {
+	if updated := m.View().Content; updated == view || m.graphics.damage == before {
 		t.Fatal("the progress row under the strip must refresh its damage")
 	}
-	if !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21") {
-		t.Fatalf("the damage does not carry the new progress row: %q", m.sixel.damage)
+	if !strings.Contains(ansi.Strip(m.graphics.damage), "0:30 / 6:21") {
+		t.Fatalf("the damage does not carry the new progress row: %q", m.graphics.damage)
 	}
 	// La misma geometría se usa al cambiar de tamaño dentro de la franja.
 	model, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = model.(*playerModel)
 	rows = strings.Split(ansi.Strip(m.View().Content), "\n")
 	top = guidedCatalogStripTop(t, rows, "es")
-	if last := coverSixelLastLine(m.View().Content); !strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+1, coverSixelColumn+1)) {
+	if last := coverSixelLastLine(m.View().Content); !strings.Contains(last, fmt.Sprintf(coverFramePrefix+"%d;%d;", top+1, coverGraphicColumn+1)) {
 		t.Fatalf("the resized strip anchor moved: %q", last)
 	}
 }

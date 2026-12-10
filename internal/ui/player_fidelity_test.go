@@ -109,7 +109,7 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 			// Sin catálogo la franja conserva la misma geometría: la imagen se
 			// ancla en la primera fila real de la franja (S6).
 			m := coverSixelPlayer(t, size[0], size[1])
-			label, row, column := "● Playing", 2, coverSixelColumn+1
+			label, row, column := "● Playing", 2, coverGraphicColumn+1
 			view := m.View().Content
 			rows := strings.Split(ansi.Strip(view), "\n")
 			playerViewExactWidth(t, rows, size[0])
@@ -119,7 +119,7 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 				!strings.Contains(last, `"1;1;70;80`) || strings.Contains(view, coverInitialsTop(playerArtCompact)) {
 				t.Fatalf("incorrect guided cover placement/raster at top %d: %q", top, last)
 			}
-			before := m.sixel.damage
+			before := m.graphics.damage
 			m.state.PositionMS += 30000
 			updated := m.View().Content
 			if updated == view {
@@ -127,7 +127,7 @@ func TestPlayerFidelitySixelPlacement(t *testing.T) {
 			}
 			// La franja comparte la última fila de la carátula con el progreso: el
 			// texto de esa fila también debe repintarse.
-			if m.sixel.damage == before || !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21") {
+			if m.graphics.damage == before || !strings.Contains(ansi.Strip(m.graphics.damage), "0:30 / 6:21") {
 				t.Fatal("the strip damage did not follow its progress row")
 			}
 		})

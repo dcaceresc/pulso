@@ -632,7 +632,7 @@ func coverSixelPlayer(t *testing.T, width, height int) *playerModel {
 		return coverImagePNG(t, 40, 40, color.RGBA{R: 0x10, G: 0x80, B: 0x30, A: 0xFF}), nil
 	}}
 	m := coverPlayer(t, width, height, nil, fetch)
-	m.sixel = coverGraphics{renderer: coverSixel, cell: coverCell{width: 10, height: 20}}
+	m.graphics = coverGraphics{renderer: coverSixel, cell: coverCell{width: 10, height: 20}}
 	m.covers.urls[coverFixtureURI] = coverFixtureURL
 	m = coverState(t, m, coverTrackState(coverFixtureURI))
 	return coverSettle(t, m, m.coverRequest())
@@ -654,71 +654,11 @@ func coverPlacement(t *testing.T, rows []string) (int, int) {
 	t.Helper()
 	for index, row := range rows {
 		if compactPlayerTop(row) {
-			return index + coverSixelRowOffset, coverSixelColumn
+			return index + coverGraphicRowOffset, coverGraphicColumn
 		}
 	}
 	t.Fatalf("the view has no player box:\n%s", strings.Join(rows, "\n"))
 	return 0, 0
-}
-
-// TestCoverRendererChoosesOnceWithOverride fija la regla de detección y la
-// salida de emergencia: PULSO_COVER impone el modo sin preguntar nada, la
-// detección exige un terminal y, si el terminal no declara Sixel, la carátula se
-// queda en el medio bloque.
-func TestCoverRendererChoosesOnceWithOverride(t *testing.T) {
-	for _, tt := range []struct {
-		name      string
-		override  string
-		terminal  bool
-		supported bool
-		want      coverRenderer
-	}{
-		{"the environment forces sixel over a terminal that denies it", "sixel", false, false, coverSixel},
-		{"the environment forces blocks over a terminal that declares it", "blocks", true, true, coverBlocks},
-		{"the override ignores case and surrounding spaces", " SIXEL ", false, false, coverSixel},
-		{"detection picks sixel when the terminal declares it", "", true, true, coverSixel},
-		{"detection keeps blocks when the terminal denies it", "", true, false, coverBlocks},
-		{"an output that is not a terminal never hears about sixel", "", false, true, coverBlocks},
-		{"an unknown value leaves detection in charge", "kitty", true, true, coverSixel},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			terminal := func() bool { return tt.terminal }
-			supported := func() bool { return tt.supported }
-			if got := coverRendererFor(tt.override, terminal, supported); got != tt.want {
-				t.Fatalf("coverRendererFor(%q, terminal=%v, sixel=%v) = %v, want %v",
-					tt.override, tt.terminal, tt.supported, got, tt.want)
-			}
-		})
-	}
-
-	// Un modo impuesto no pregunta nada al terminal.
-	for _, override := range []string{"sixel", "blocks"} {
-		asked := false
-		coverRendererFor(override, func() bool { asked = true; return true }, func() bool { asked = true; return true })
-		if asked {
-			t.Fatalf("the override %q still queried the terminal", override)
-		}
-	}
-}
-
-// TestCoverCellSizeUsesOnlyValidMeasurements fija la medida válida o desconocida.
-func TestCoverCellSizeUsesOnlyValidMeasurements(t *testing.T) {
-
-	for _, tt := range []struct {
-		name    string
-		measure func() (int, int, error)
-		want    coverCell
-	}{
-		{"the terminal reports its cell", func() (int, int, error) { return 12, 24, nil }, coverCell{width: 12, height: 24}},
-		{"no answer leaves the cell unknown", func() (int, int, error) { return 0, 0, errors.New("no terminal") }, coverCell{}},
-		{"a report without pixels leaves the cell unknown", func() (int, int, error) { return 0, 20, nil }, coverCell{}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := coverCellSize(tt.measure); got != tt.want {
-				t.Fatalf("coverCellSize = %+v, want %+v", got, tt.want)
-			}
-		})
-	}
 }
 
 // TestCoverSixelScalesToTheSlotInPixels fija la medida de la imagen: la ranura
@@ -735,7 +675,7 @@ func TestCoverSixelScalesToTheSlotInPixels(t *testing.T) {
 		{80, 24, 70, 80},
 	} {
 		m := coverSixelPlayer(t, tt.width, tt.height)
-		art, ok := m.coverSixelArt()
+		art, ok := m.coverGraphicArt()
 		if !ok {
 			t.Fatalf("%dx%d has no graphic cover", tt.width, tt.height)
 		}
@@ -826,8 +766,8 @@ func TestCoverSixelReplacesTheImageOnAChange(t *testing.T) {
 // la imagen: al volver, el cuadro la escribe otra vez.
 func TestCoverSixelRequiresMeasuredStartupScale(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
-	m.sixel.cell = coverCellSize(func() (int, int, error) { return 0, 0, errors.New("no pixel report") })
-	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
+	m.graphics.cell = coverCell{}
+	m.graphics.windowCell = func(_, _ int) coverCell { return coverCell{} }
 	for _, initial := range []bool{true, false} {
 		if !initial {
 			m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
@@ -848,7 +788,7 @@ func coverSceneRaster(cellWidth, cellHeight int) string {
 func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
 	// El asistente puede entregar una cuadrícula válida al construir el reproductor.
-	m.sixel.windowCell = func(_, _ int) coverCell { return coverCell{} }
+	m.graphics.windowCell = func(_, _ int) coverCell { return coverCell{} }
 	size := tea.WindowSizeMsg{Width: 120, Height: 34}
 	m.Update(size)
 	if view := m.View().Content; !strings.Contains(view, coverSceneRaster(10, 20)) {
@@ -862,7 +802,7 @@ func TestCoverSixelKeepsStartupScaleOnInitialSize(t *testing.T) {
 
 func TestCoverSixelRemeasuresAfterZeroSize(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
-	m.sixel.windowCell = func(columns, rows int) coverCell {
+	m.graphics.windowCell = func(columns, rows int) coverCell {
 		if columns == 120 && rows == 34 {
 			return coverCell{width: 8, height: 16}
 		}
@@ -881,7 +821,7 @@ func TestCoverSixelRemeasuresAfterZeroSize(t *testing.T) {
 func TestCoverSixelUsesCurrentCellSizeAfterResize(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 34)
 	cell := coverCell{width: 8, height: 16}
-	m.sixel.windowCell = func(columns, rows int) coverCell {
+	m.graphics.windowCell = func(columns, rows int) coverCell {
 		if columns != 120 || rows != 34 {
 			t.Fatalf("probe got %dx%d, want 120x34", columns, rows)
 		}
@@ -952,14 +892,14 @@ func TestCoverSixelWritesAgainAfterTheSlotReturns(t *testing.T) {
 func TestCoverBlocksViewIsTheFallback(t *testing.T) {
 	t.Setenv(coverOverrideEnv, "blocks")
 	blocks := coverSixelPlayer(t, 120, 40)
-	blocks.sixel.renderer = coverBlocks
+	blocks.graphics.renderer = coverBlocks
 
 	detected := coverSixelPlayer(t, 120, 40)
 	// La detección real, con el modo impuesto por el entorno, no mide la celda ni
 	// pregunta nada al terminal.
-	detected.sixel = newCoverSixel()
-	if detected.sixel.renderer != coverBlocks {
-		t.Fatalf("detection chose %v with PULSO_COVER=blocks, want blocks", detected.sixel.renderer)
+	detected.graphics = newCoverGraphics()
+	if detected.graphics.renderer != coverBlocks {
+		t.Fatalf("detection chose %v with PULSO_COVER=blocks, want blocks", detected.graphics.renderer)
 	}
 	for _, size := range [][2]int{{120, 40}, {80, 24}} {
 		want := strings.Join(playerViewRows(t, blocks, size[0], size[1]), "\n")

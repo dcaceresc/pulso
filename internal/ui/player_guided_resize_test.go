@@ -127,7 +127,7 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			// Sin catálogo la franja conserva la misma geometría de carátula (S6).
 			m := coverSixelPlayer(t, size[0], size[1])
-			label, row, column := "● Playing", 2, coverSixelColumn+1
+			label, row, column := "● Playing", 2, coverGraphicColumn+1
 			view := m.View().Content
 			rows := strings.Split(ansi.Strip(view), "\n")
 			playerViewExactWidth(t, rows, size[0])
@@ -145,18 +145,18 @@ func TestPlayerGuidedResizeKeepsCoverSlotSixel(t *testing.T) {
 			if strings.Contains(view, coverInitialsTop(playerArtCompact)) {
 				t.Fatalf("%dx%d drew the initials over the Sixel image", size[0], size[1])
 			}
-			if !strings.Contains(m.sixel.damage, "|70x80|") ||
-				!strings.Contains(m.sixel.damage, fmt.Sprintf("|%d;%d|", top+row, column)) {
-				t.Fatalf("%dx%d damage does not match the compact slot: %q", size[0], size[1], m.sixel.damage)
+			if !strings.Contains(m.graphics.damage, "|70x80|") ||
+				!strings.Contains(m.graphics.damage, fmt.Sprintf("|%d;%d|", top+row, column)) {
+				t.Fatalf("%dx%d damage does not match the compact slot: %q", size[0], size[1], m.graphics.damage)
 			}
-			before := m.sixel.damage
+			before := m.graphics.damage
 			m.state.PositionMS += 30000
 			updated := m.View().Content
 			if updated == view {
 				t.Fatalf("%dx%d did not refresh the progress", size[0], size[1])
 			}
 			// La franja comparte la última fila de la carátula con el progreso.
-			if m.sixel.damage == before || !strings.Contains(ansi.Strip(m.sixel.damage), "0:30 / 6:21") {
+			if m.graphics.damage == before || !strings.Contains(ansi.Strip(m.graphics.damage), "0:30 / 6:21") {
 				t.Fatalf("%dx%d did not refresh the strip row under the image", size[0], size[1])
 			}
 		})

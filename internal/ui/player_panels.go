@@ -6,7 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-const pulsoVersion = "0.1.2"
+const pulsoVersion = "0.2.0"
 
 const (
 	workspaceSearchRows   = 3
@@ -83,14 +83,14 @@ func (m *playerModel) workspaceView(styles playerStyles) string {
 	box[0] = edge.Render("┌─ ") + playerPad(heading, w-5) + edge.Render(" ┐")
 	rows = append(rows, box...)
 	rows = append(rows, m.workspaceLegend(styles))
-	rows[len(rows)-1] = m.coverSixelFrame(rows, artTop, coverSixelColumn+1)
+	rows[len(rows)-1] = m.coverGraphicFrame(rows, artTop, coverGraphicColumn+1)
 	if toast := m.playerNoticeText(); toast != "" {
 		overlayWorkspaceToast(rows, w, styles, toast)
 	}
 	return strings.Join(rows, "\n")
 }
 
-// overlayWorkspaceToast compone solo las primeras filas y deja intacta la imagen Sixel.
+// overlayWorkspaceToast compone solo las primeras filas y deja intacta la carátula gráfica.
 func overlayWorkspaceToast(rows []string, width int, styles playerStyles, message string) {
 	lines := playerWrap(message, min(108, width-8))
 	if len(lines) > 2 {

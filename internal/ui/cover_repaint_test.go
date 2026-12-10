@@ -15,7 +15,7 @@ import (
 
 func TestCoverBlocksPreservesUpdates(t *testing.T) {
 	m := coverSixelPlayer(t, 120, 40)
-	m.sixel.renderer = coverBlocks
+	m.graphics.renderer = coverBlocks
 	initial := m.View().Content
 	model, cmd := m.Update(struct{}{})
 	if cmd != nil || model.View().Content != initial {

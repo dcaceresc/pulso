@@ -48,7 +48,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                                   │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q                          v0.1.2
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q                          v0.2.0
 ```
 
 ### Five panelsed — 100×30
@@ -83,7 +83,7 @@ Pulso                                                       reproductor | Pistas
 │   │ EC  │  La Cultura de la Basura · Aleatorio: activado · Repetición: Todo  │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Salir: q           v0.1.2
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Salir: q           v0.2.0
 ```
 
 ### Minimum band — 40×12
@@ -107,7 +107,7 @@ BIBLIOTECA: ♪ Rock Chileno  l biblioteca
 
 ### Guided reference captures — 108×23 and 64×22
 
-These frames show the same panels at 108×23 and 64×22. The player and setup wizard share the Standard, Dark and Light palettes. Sixel and half-block art use the same first row and column of the Playback interior.
+These frames show the same panels at 108×23 and 64×22. The player and setup wizard share the Standard, Dark and Light palettes. Kitty, Sixel and half-block art use the same first row and column of the Playback interior.
 
 <!-- guided-player-captures -->
 
@@ -136,7 +136,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                       │
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━━━━━━━━╸─────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q              v0.1.2
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q              v0.2.0
 ```
 
 #### 64×22 — catalog
@@ -163,7 +163,7 @@ Pulso                                       reproductor | Pistas
 │   │ EC  │  La Cultu… · Aleatorio: activado · Repetición: Todo│
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━╸────────────────────────│
 └──────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.1.2
+Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.2.0
 ```
 
 <!-- /guided-player-captures -->
@@ -221,10 +221,10 @@ The guided scenes always draw the compact cover: a slot of 7 columns by 4 rows �
 - Download and decode use `image/png` and `image/jpeg` from the standard library: no new dependency for the image bytes and no new scope. The download is capped at 4 MiB and the header at one million pixels before decoding; the image is reduced by block average for each slot and drawn with 24-bit colour.
 - The first paint shows the initials block and never waits for the image; the result is cached in memory per URL and a failed download is remembered as well, leaving the initials with no notice and no error row.
 - The slot rule is shared by drawing and requesting. Every guided scene uses the compact slot of 7×4 cells, also above 108 columns where the track columns have room; the classic fallback keeps its band rule — the wide and medium bands get the 12-column slot, the compact band the one of 7 columns, and the minimum band gets none, so a short window never borrows another band's cover however many rows its cropped box keeps. A window without a slot neither draws nor downloads one, and a window that grows into a slot asks for the image then.
-- **Terminal graphics.** When the terminal speaks Sixel the real image is drawn over the slot, scaled to it **in pixels** — columns × cell width, rows × cell height, first measured at start with `sixel.CellSize()` — not to the number of cells, which is what made the cover look pixelated. If the terminal reports cells of 10×20 pixels, the guided 120×34 scene is a 70×80-pixel image and the classic compact 80×20 fallback uses the same 70×80 raster. `github.com/mattn/go-sixel` is the single new dependency: it encodes the image and measures the cell, the same two things `ratatui-image` gives Spotatui. After a resize, Pulso reads the current grid and pixel dimensions from the Linux kernel without reading terminal input. If unavailable or inconsistent with the resize event, it uses half blocks rather than reusing the startup scale. Without a valid startup measurement it also uses blocks until pixel dimensions are known.
-- **Detection and override.** The mode is decided once at start: `PULSO_COVER=sixel` or `PULSO_COVER=blocks` imposes it without asking the terminal anything, and without the variable Sixel requires the output to be a terminal that declares the protocol in its DA1 reply (`ESC [ c`, attribute 4). Detection is a heuristic and the user has to be able to force it, which is why the variable exists.
-- **Emission.** The image travels inside the frame: the cursor-positioned sequence is prepended to the view's **last line**, so the renderer writes it after every row it covers and none of them paints over it; the sequence then returns the cursor to that line for its own text, which sits below the slot area. The escape is zero-width, so no row changes width and the view still fills the window. Every eligible view carries the sequence: the slot exists, the box is live and encoding succeeds. The key (track, image, window, slot pixels) caches encoded bytes, never delivery, so discarded views cannot consume the image. The slot is blank only after successful encoding; failures preserve half blocks or initials and are not retried for that key. Update compares a damage signature of the image key, absolute placement and exact whole rendered rows intersecting the image. A change requests Bubble Tea's public clear-screen command, repairing the graphic after those text rows; visibility transitions (help, missing slot, disconnect, exit) also invalidate it. Time/bar-only changes below the artwork do not clear the screen or repaint artwork rows. Every View remains self-contained; the signature records frame content, never delivery, and discarded views or rapid image changes cannot consume the image. Deterministic Go fixture visualizations and tea.Program byte tests are not real-terminal visual proof; behavior still depends on the terminal's Sixel support. Decoded covers remain in memory without a bound until exit, one entry per cover and size drawn.
-- **Fallback intact.** Without Sixel the view is byte-identical to the half-block rendering: the initials block while there is no image, the 24-bit half blocks once it arrives, and the same box at every supported size. The fallback uses the same below-artwork geometry and uses these compact band sizes and retains readable minimum-size behavior.
+- **Terminal graphics.** Kitty transfers the cover as a PNG in chunks. The terminal fits it to the slot in columns and rows while preserving the image aspect ratio. Sixel scales the image to the slot in pixels, using the measured cell dimensions. For example, a 7×4 slot with 10×20-pixel cells uses a 70×80 raster. After a resize, Pulso updates this measurement when Linux reports matching grid and pixel dimensions. It keeps the last valid Sixel measurement when no new one is available.
+- **Detection and override.** When the player opens, it queries Kitty graphics and then requests primary device attributes (DA1). A successful Kitty reply takes precedence. If DA1 advertises Sixel (attribute 4), Pulso queries for cell dimensions and uses Sixel when a valid measurement is available. The cover uses half blocks while it has no usable graphics protocol. Set `PULSO_COVER=kitty`, `PULSO_COVER=sixel`, or `PULSO_COVER=blocks` to choose the mode explicitly.
+- **Emission.** The last line of each eligible view carries the placement and encoded image in a zero-width sequence. Pulso sends graphics after the rendered text and restores the cursor. The slot is blank after successful encoding. The cache stores encoded bytes so Bubble Tea can discard views without losing the image. Changes to the image, its position, visibility, or the text rows intersecting it request a repaint. Pulso removes its Kitty image when the slot disappears or the alternate screen closes. The automated tests exercise Bubble Tea output bytes. Visual output depends on the terminal emulator.
+- **Fallback.** Half-block art uses the same slot as Kitty and Sixel. The initial letters stand in until the image arrives.
 
 ## Data
 
@@ -244,7 +244,7 @@ For a live check, start a playlist with more than ten tracks, open Queue with `c
 | Seek | `seek` command and `position_sync` | delivered; the bar moves at once and Soloist corrects it |
 | Saving the playing track | `POST /v1/playlists/…/items` with `uris` and Soloist's `item.uri` | delivered; needs the write scopes, recovered with one explicit reauthorization |
 | Removing a playlist track | `DELETE /v1/playlists/…/items` with `items` and the playlist's `snapshot_id` | delivered; removes one occurrence, reads the listing again on a stale snapshot and reuses the same single reauthorization |
-| Album cover | `album.images` in the responses above, plus one narrow track query | delivered; standard library decode, 24-bit half blocks over the guided 7×4-cell slot and the classic band slots, and the real image over Sixel at the same slot measured in pixels |
+| Album cover | `album.images` in the responses above, plus one narrow track query | delivered; standard library decode, 24-bit half blocks over the guided 7×4-cell slot and the classic band slots, and Kitty or Sixel graphics in the same slot |
 
 Playlist shuffle sends `play` with the playlist URI, waits for acceptance and confirmation of that playlist on the current Soloist session, then sends `set_shuffle`. An intervening observed change away from the confirmed context cancels the pending action. The commands are not atomic: an unobserved context switch between confirmation and command execution can still affect different playback. The first track is not guaranteed to be random. Spotify manages Autoplay; Pulso does not modify or simulate it.
 

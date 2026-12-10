@@ -51,7 +51,7 @@ func TestCompactPlayerGeometry(t *testing.T) {
 					t.Fatalf("redundant player playlist: %q", row)
 				}
 			}
-			art, ok := m.coverSixelArt()
+			art, ok := m.coverGraphicArt()
 			if !ok || art.image.Bounds().Dx() != size.cols*10 || art.image.Bounds().Dy() != size.rows*20 {
 				t.Fatalf("wrong pixel slot: %+v", art)
 			}
