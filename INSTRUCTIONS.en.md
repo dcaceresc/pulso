@@ -30,9 +30,11 @@ pulso
 
 Go 1.26.0 or newer is only needed to build. The installed binary does not need Go. Audio comes from **Spotify Soloist**, which Pulso downloads into your user directory when missing; no administrator rights and no `PATH` changes.
 
-A `go install` build does not update itself: rerun the command when the repository changes.
-
 Run `pulso version` to see the installed version from your terminal.
+
+Run `pulso update` to install the latest published version. It requires Go in `PATH` and access to the Go module service. It updates the executable you invoked and preserves your preferences and Spotify session. On Windows, it keeps the previous executable next to the new one with the `.pulso-old` suffix until the next update.
+
+If your current version predates `pulso update`, run `go install github.com/dcaceresc/pulso/cmd/pulso@latest` once to get the command.
 
 ## First launch
 

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/dcaceresc/pulso/internal/config"
 	"github.com/dcaceresc/pulso/internal/soloist"
 	"github.com/dcaceresc/pulso/internal/ui"
 )
@@ -20,6 +21,7 @@ Usage:
   pulso                          Open the Soloist setup wizard
   pulso doctor [--data-dir PATH]  Report local Soloist status
   pulso version                  Show the installed Pulso version
+  pulso update                   Install the latest published Pulso version
   pulso uninstall                Delete Pulso and Soloist files (asks first)
   pulso --help                   Show this help
 `
@@ -27,6 +29,7 @@ Usage:
 type commandDeps struct {
 	setup     func(io.Writer) error
 	uninstall func(io.Reader, io.Writer, io.Writer) int
+	update    func(io.Writer, io.Writer) int
 	find      func() (string, error)
 	probe     func(context.Context, string, []string, io.Writer, io.Writer) error
 }
@@ -37,6 +40,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		setup: runSetup,
 		uninstall: func(stdin io.Reader, stdout, stderr io.Writer) int {
 			return runUninstall(stdin, stdout, stderr, newUninstallDeps())
+		},
+		update: func(stdout, stderr io.Writer) int {
+			return runUpdate(stdout, stderr, config.Load(), ui.Version(), newUpdateDeps())
 		},
 		find: findSoloist,
 		probe: func(ctx context.Context, path string, args []string, stdout, stderr io.Writer) error {
@@ -63,6 +69,8 @@ func run(args []string, stdout, stderr io.Writer, deps commandDeps) int {
 		case "version":
 			fmt.Fprintln(stdout, ui.Version())
 			return 0
+		case "update":
+			return deps.update(stdout, stderr)
 		case "uninstall":
 			return deps.uninstall(os.Stdin, stdout, stderr)
 		}

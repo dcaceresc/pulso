@@ -30,9 +30,11 @@ pulso
 
 Go 1.26.0 o posterior solo es necesario para compilar. El binario instalado no necesita Go. La reproducción la hace **Spotify Soloist**, que pulso descarga e instala en tu carpeta de usuario si falta; no requiere permisos de administrador ni modifica `PATH`.
 
-La versión instalada con `go install` no se actualiza sola: repite el comando cuando el repositorio cambie.
-
 Ejecuta `pulso version` para consultar la versión desde la terminal.
+
+Ejecuta `pulso update` para instalar la última versión publicada. Necesita Go en `PATH` y acceso al servicio de módulos de Go. Actualiza el ejecutable que invocaste y conserva tus preferencias y sesión de Spotify. En Windows conserva el ejecutable anterior junto al nuevo con el sufijo `.pulso-old` hasta la siguiente actualización.
+
+Si tu versión actual todavía no incluye `pulso update`, ejecuta `go install github.com/dcaceresc/pulso/cmd/pulso@latest` una vez para incorporar el comando.
 
 ## Primer arranque
 
