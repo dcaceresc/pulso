@@ -32,6 +32,8 @@ Go 1.26.0 or newer is only needed to build. The installed binary does not need G
 
 A `go install` build does not update itself: rerun the command when the repository changes.
 
+Run `pulso version` to see the installed version from your terminal.
+
 ## First launch
 
 Running `pulso` with no arguments shows a brief full-screen startup. It checks, in order:

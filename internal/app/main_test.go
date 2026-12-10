@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/dcaceresc/pulso/internal/ui"
 )
 
 func TestLocalSetupCommand(t *testing.T) {
@@ -39,6 +41,7 @@ func TestCommandHelp(t *testing.T) {
 Usage:
   pulso                          Open the Soloist setup wizard
   pulso doctor [--data-dir PATH]  Report local Soloist status
+  pulso version                  Show the installed Pulso version
   pulso uninstall                Delete Pulso and Soloist files (asks first)
   pulso --help                   Show this help
 `
@@ -76,6 +79,14 @@ func TestUninstallCommandDispatch(t *testing.T) {
 	})
 	if code != 7 || stdout.String() != "plan\n" || stderr.Len() != 0 || calls != 1 {
 		t.Fatalf("exit=%d stdout=%q stderr=%q calls=%d", code, &stdout, &stderr, calls)
+	}
+}
+
+func TestVersionCommand(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"version"}, &stdout, &stderr, commandDeps{})
+	if code != 0 || stdout.String() != ui.Version()+"\n" || stderr.Len() != 0 {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, &stdout, &stderr)
 	}
 }
 

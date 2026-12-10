@@ -32,6 +32,8 @@ Go 1.26.0 o posterior solo es necesario para compilar. El binario instalado no n
 
 La versión instalada con `go install` no se actualiza sola: repite el comando cuando el repositorio cambie.
 
+Ejecuta `pulso version` para consultar la versión desde la terminal.
+
 ## Primer arranque
 
 Al ejecutar `pulso` sin argumentos aparece un inicio breve a pantalla completa. Comprueba en este orden:

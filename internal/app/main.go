@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dcaceresc/pulso/internal/soloist"
+	"github.com/dcaceresc/pulso/internal/ui"
 )
 
 const usage = `Pulso — Spotify in the terminal
@@ -18,6 +19,7 @@ const usage = `Pulso — Spotify in the terminal
 Usage:
   pulso                          Open the Soloist setup wizard
   pulso doctor [--data-dir PATH]  Report local Soloist status
+  pulso version                  Show the installed Pulso version
   pulso uninstall                Delete Pulso and Soloist files (asks first)
   pulso --help                   Show this help
 `
@@ -53,12 +55,17 @@ func run(args []string, stdout, stderr io.Writer, deps commandDeps) int {
 		}
 		return 0
 	}
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprint(stdout, usage)
-		return 0
-	}
-	if len(args) == 1 && args[0] == "uninstall" {
-		return deps.uninstall(os.Stdin, stdout, stderr)
+	if len(args) == 1 {
+		switch args[0] {
+		case "--help", "-h":
+			fmt.Fprint(stdout, usage)
+			return 0
+		case "version":
+			fmt.Fprintln(stdout, ui.Version())
+			return 0
+		case "uninstall":
+			return deps.uninstall(os.Stdin, stdout, stderr)
+		}
 	}
 	if args[0] != "doctor" || (len(args) != 1 && (len(args) != 3 || args[1] != "--data-dir" || args[2] == "")) {
 		fmt.Fprintln(stderr, "Invalid arguments. Run pulso --help.")
