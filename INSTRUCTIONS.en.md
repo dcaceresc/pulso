@@ -14,6 +14,7 @@ This guide explains how to install, configure and use Pulso. The app targets my 
 - [Shortcuts](#shortcuts)
 - [Language and themes](#language-and-themes)
 - [Where data lives](#where-data-lives)
+- [Uninstalling](#uninstalling)
 - [Diagnostics and troubleshooting](#diagnostics-and-troubleshooting)
 - [Tests](#tests)
 - [Known limits](#known-limits)
@@ -21,71 +22,47 @@ This guide explains how to install, configure and use Pulso. The app targets my 
 
 ## Recommended install
 
-Install Pulso once from the repository root, then run it from any folder:
+You need **Go 1.26.0 or later** to install Pulso and a **Spotify Premium** account to use it. Run these commands from any directory.
 
 ```sh
-go install ./cmd/pulso
+go install github.com/dcaceresc/pulso/cmd/pulso@latest
 pulso
 ```
 
-Go 1.26.0 or newer is only needed to build. The installed binary does not need Go. Audio comes from **Spotify Soloist**, which Pulso downloads into your user directory when missing; no administrator rights and no `PATH` changes.
+If the terminal cannot find `pulso`, run `go env GOBIN`. If it prints a path, add that directory to `PATH`. If it prints an empty line, run `go env GOPATH` and add the `bin` subdirectory of the first path instead. Open a new terminal after the change. On Windows the executable is named `pulso.exe`.
 
-Run `pulso version` to see the installed version from your terminal.
-
-Run `pulso update` to install the latest published version. It requires Go in `PATH` and access to the Go module service. It updates the executable you invoked and preserves your preferences and Spotify session. On Windows, it keeps the previous executable next to the new one with the `.pulso-old` suffix until the next update.
-
-If your current version predates `pulso update`, run `go install github.com/dcaceresc/pulso/cmd/pulso@latest` once to get the command.
+Run `pulso version` to check which version you are running. The installed executable can run without Go. To update it with `pulso update`, you need Go in `PATH` and access to the Go module service. The command replaces the executable you invoked and keeps your preferences and Spotify session. On Windows it keeps the previous executable with the `.pulso-old` suffix until the next update. If your version predates `pulso update`, run the install command again.
 
 ## First launch
 
-Running `pulso` with no arguments shows a brief full-screen startup. It checks, in order:
+Run `pulso`. The wizard shows the current task and prompts you when it needs your input.
 
-1. Whether Soloist is installed and answering on its local WebSocket.
-2. If missing, it explains why it needs Soloist, that the build is Spotify's official one, and the user-folder path where it will install it. Nothing downloads until you ask: choose **Install Soloist** with `Enter` or `Y`. While the download runs, the task shows a pulse travelling along an indeterminate bar under the status line, with no label and no percentage: the installer reports only the final result, so the animation stops as soon as the download finishes, fails or is cancelled. If installation fails, the screen keeps the reason: `r` retries installation and `c` rechecks. `Enter` and `Y` do not repeat the download after a failure. The manual instructions and the official downloads link appear when they fit, never clipped.
-3. If Soloist is installed but stopped, it asks for the Soloist key to start it. When the key starts Soloist, it is stored automatically in the system store and reused on the next launches; if saving fails, the pairing screen says so and you will have to type it again next time.
-4. If a stored Spotify session is still valid, it goes straight to the player.
-5. If there is no stored session, it asks to connect the Spotify catalog to search, list playlists and add or remove tracks. It is a required step: without the catalog there is no search and no queue, and the wizard does not continue until it is connected. If a Client ID is already saved, step 4 offers **Continue** with `Enter` or **Edit ID** with `e`.
+1. **Install.** If Spotify Soloist is missing, select **Install Soloist** with `Enter` or `Y`. Pulso downloads the official build into your user directory without administrator privileges. If installation fails, press `r` to retry the download or `c` to check the status again.
+2. **Key.** If Pulso needs to start Soloist, it reuses the saved key. If prompted for one, [create it in Spotify and paste it into the wizard](#pairing-soloist).
+3. **Pair.** If pairing is required, [select the device in Spotify](#pairing-soloist).
+4. **Catalog.** Pulso tries to restore your Spotify session. If it needs a new approval, follow the steps to [connect the catalog](#connecting-spotify-for-search-playlist-listing-and-adding-or-removing-tracks). The player opens automatically when setup is complete.
 
-During startup, a spinner and a message below the Pulso logo show the current task. If a key is saved and Soloist has yet to connect, Pulso waits up to five seconds before showing the pairing screen. As soon as Soloist connects, Pulso starts restoring your Spotify session. The player opens automatically when everything is ready. Press `Esc` or `Ctrl+C` to cancel startup.
-
-In the guided views, the top bar places **Pulso** on the left and **setup** on the right. Standard uses a charcoal background and cyan accents; Light and Dark retain their contrast. At 108×23, the 27-column navigator shows all four steps as required — Install, Key, Pair and Catalog — with `Required n/4`. It shows actual state in symbols and words (`✓` done, `▸` now, `○` pending). At 64×22 a single line gives the count and current step instead.
-
-The primary action is highlighted inside the task, with its key on the right; alternatives sit below it. The footer is one left-aligned list with the action first and the key second —`Quit: Esc | Settings: ,`— with the exit taking priority in narrow terminals. The key is masked in its field, with any invalid-key warning directly above it. Very small terminals keep the compact view: fields, warnings and useful keys come first, and guidance appears if it fits.
-
-On a minimum-size terminal, the required-step marker, available actions and `Esc` take priority.
+Press `Esc` or `Ctrl+C` to exit the wizard. If the manual download link is hidden, enlarge the terminal.
 
 ## Pairing Soloist
 
-Spotify authorizes the pairing from its own app; it does not happen inside Pulso:
+1. If the wizard asks for a key, create it in the [Spotify developer dashboard](https://developer.spotify.com/dashboard/soloist), paste it into Pulso and press `Enter`. The key starts with `spak_` and is personal.
+2. Connect your phone and computer to the same local network. In the Spotify app on your phone, play something, open the device picker and select the name shown by Pulso.
+3. Once connected, Pulso moves on to the catalog. To check the connection immediately, press `Enter` on the pairing screen.
 
-1. Create your Soloist key in the [Spotify developer dashboard](https://developer.spotify.com/dashboard/soloist). You need Spotify Premium and the key is personal: do not share or publish it.
-2. Keep the wizard open and connect the phone and the computer to the same local network.
-3. In the Spotify app on your phone, play something, open the device picker and select the device the wizard shows. The wizard shows the name Soloist announces before the steps; Soloist already normalises it, and Pulso neither clips nor invents it. When Pulso starts Soloist, the name is `pulso-<host>` (for example, `pulso-laptop`), or **Pulso** when it cannot get the hostname; if Soloist was already running, it keeps the name it was started with. While the wizard does not know the name yet, it shows “Device name: unknown.” and asks you to choose the Soloist entry Spotify lists or the name you gave it when starting it.
-4. As soon as Spotify confirms the connection, Pulso opens the player by itself. Enter still works to check immediately.
+When Pulso starts Soloist, the device is usually called `pulso-<host>` or **Pulso**. If Soloist was already running, it keeps its name. If the wizard says “Device name: unknown,” look for the Soloist entry in Spotify's device picker.
 
-If the device does not appear, check for guest Wi-Fi, client isolation or a VPN blocking local discovery.
-
-If pairing does not advance because the key was mistyped, press `b`: the wizard returns to the key step with an empty field. Submitting the new key makes Pulso stop the Soloist instance it had started with the previous key and start it again; `Enter` only rechecks the status.
-
-When a freshly typed key starts Soloist, Pulso stores it automatically in the system store. If saving fails, the pairing screen shows the “Could not save the Soloist key…” notice without blocking the flow. A key that does not start with `spak_` is flagged on screen and neither starts the daemon nor gets saved.
+Pulso saves the key after using it to start Soloist. If saving fails, the wizard tells you, and you will need to enter the key again the next time Pulso starts Soloist. If you mistyped the key and pairing does not advance, press `b`, correct it and submit it again.
 
 ### Pairing diagnostics
 
-In the pairing step the wizard diagnoses why the phone may not see the computer and summarises the result with an indicator at the start of the line: `● OK` in green when there is nothing to review, `● Review` in amber when there is a risk but pairing can still work (a container bridge competing for the announcement, for example), and `● Blocked` in red when the diagnosis identifies a policy or rule that prevents access. The word always accompanies the colour, so it still reads on a terminal without colour.
+If Spotify does not show the device, check that the phone and computer are on the same network and that guest Wi-Fi, client isolation or a VPN is not blocking discovery.
 
-The `d: diagnostics` shortcut appears only when there is something to review: it opens the detail with the findings and, when there is something to apply, the exact commands. The detail separates two groups: `CAUSE` explains the problem with the network, the competing interfaces and the findings, and `COMMANDS` shows what would run, including anything that failed to apply. Diagnosis is not another step: the guided view summarises the local network, interface and proposed changes when they fit. The two-press confirmation is separate from the commands and is offered only when the cause, commands and confirmation warning fit in full. `Enter` returns to the pairing step. When the detail can propose no command, it says so and offers no `a`.
+The wizard checks the local address, interfaces that might compete with it and the firewall. `● OK` means it found nothing to review, `● Review` flags a possible problem and `● Blocked` indicates a confirmed block. Soloist advertises one address at startup. If it picks a container bridge or a VPN address, disconnect that interface, restart Soloist and pair before reconnecting it.
 
-The diagnosis checks three things:
+When `d` appears, press it to see the findings and proposed commands. If `a` appears, press it once to review the confirmation and again to apply the rules. Enlarge the terminal if the details do not fit in full. `Enter` returns to pairing and `Esc` quits Pulso.
 
-- The address your machine uses to reach the local network.
-- The interfaces that compete for the single address Soloist announces: container bridges (Docker's, for example), VPNs and tunnels.
-- The firewall state and any blocks the diagnosis can identify.
-
-A bridge or a VPN breaks pairing because Soloist announces one address at startup and offers no option to pin the interface: it can advertise the bridge address instead of your LAN address, and the phone searches the wrong network. The concrete recovery is to start Pulso with that bridge absent, pair, and bring the bridge back afterwards. The advertisement stays valid until Soloist restarts.
-
-Soloist's control port is chosen at startup and changes, so a rule for one port goes stale on the next start. What is recommended is a LAN-scoped allow (for example `sudo ufw allow from 192.168.1.0/24`), which keeps working after the port changes; it is deliberately broader than a single port. On Windows, the wizard reads the effective policy for the LAN interface profile. It marks discovery (UDP 5353) as blocked only if it confirms the profile blocks unsolicited inbound connections across the board. Otherwise it shows “Not verified”; this is not a connectivity test. Soloist's local WebSocket does not reveal the Spotify Connect TCP port, which is shown as unknown.
-
-The wizard never changes the firewall by itself: it only adds rules after a two-step confirmation, with `a: apply rules` and a second `a`. The `a` key appears only when the cause, every proposed command and the confirmation with its consequence fit whole in the task area, using its real width and height even when the navigator or the footer use the rest of the terminal; when they do not, the detail asks you to enlarge the window and does not let you apply them, not even with both presses. A resize that hides part of the warning cancels a pending confirmation. Any other key cancels the apply step, and `Esc` still quits Pulso. It never removes or replaces existing rules, and it needs no administrator rights just to inspect: when it cannot read the rules, it says so on screen instead of assuming they are fine.
+Soloist's TCP port changes between launches. If you need a manual rule, limit access to your local network. On Windows, “Not verified” means the diagnostic could not confirm the inbound access status.
 
 ### Manual firewall rules
 
@@ -120,32 +97,26 @@ Both nftables rules are lost on reboot: write them in `/etc/nftables.conf` and r
 
 ## Connecting Spotify for search, playlist listing and adding or removing tracks
 
-Search, playlist listing and adding or removing a track in a playlist use the **Spotify Web API**, a different authorization from Soloist:
+The catalog uses the **Spotify Web API** for search, the library and playlists. The wizard needs an authorized session to complete setup.
 
-1. Create a free app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and copy its **Client ID**. It is 32 hex characters; it is not the Soloist key.
-2. In that app's settings, add exactly `http://127.0.0.1:8888/callback` as a redirect URI. Spotify requires the explicit port for local addresses.
-3. The wizard asks for the Client ID once and stores it automatically in the system store. You can also set `PULSO_SPOTIFY_CLIENT_ID` before launching.
-4. Approve access in the browser Pulso opens. Port 8888 must be free; if something else uses it, close that and retry.
+1. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and copy its 32-character hexadecimal **Client ID**.
+2. In the app settings, add exactly `http://127.0.0.1:8888/callback` as a redirect URI.
+3. Enter the Client ID in Pulso and press `Enter`. If an ID is already shown, press `Enter` to use it or `e` to edit it. You can also set `PULSO_SPOTIFY_CLIENT_ID` before starting Pulso.
+4. Approve access in your browser. If it does not open, use the link shown in Pulso. Enlarge the terminal if the full link does not fit. If port 8888 is busy, free it before retrying.
 
-This step is required: the wizard does not continue until the catalog is connected, because without it there is no search, playlist listing or queue. The field never intercepts text: inside it, `s` is text. While authorization is pending, `e` changes the Client ID and `Esc` quits; no key skips the step or opens a second authorization. `Enter` only retries once the attempt has finished, never while it is still pending, so a second authorization never opens and the port in use is not released. The screen explains that Pulso is asking your system to open the browser and shows the real link as a fallback as soon as it has one; it never claims the browser opened. If authorization fails, the wizard stays in this step with `Enter: retry`, `e: edit Client ID` and `Esc` to quit, without going back to the install, key or pairing steps. When the complete link does not fit in the task area, the screen says so and asks you to enlarge the window instead of showing a partial or clipped link; enlarging it reveals the exact link, whose rows form a single link.
+While approval is pending, you can press `e` to change the Client ID or `Esc` to quit. If the attempt fails, press `Enter` to retry from the same step.
 
-The guided view switches to **Browser approval** while it waits, with the step marked as required and without a recheck action that would open another authorization. Completing authorization goes directly to the player, without a final screen or another keypress.
-
-After the first approval the session is stored and refreshed automatically. You only approve again if you revoke the app in Spotify or delete the session file. Adding or removing a track also needs write permission: an older approval that only allowed reading does not have it, and Pulso offers to approve again at the moment you add or remove. When Spotify rejects the change without a recognizable cause, Pulso offers that same single approval instead of claiming the playlist cannot be changed; only when Spotify clearly states that the account cannot change that particular playlist does the notice repeat it. Playback never depends on this authorization: if it fails, controls and audio keep working; what stays suspended is search and playlist editing.
+Pulso saves and refreshes your session. It may ask for approval again if it loses access or if an older session lacks permissions. Once the player is open, playback and its controls use Soloist and can keep working if the catalog fails.
 
 ## Daily use
 
-At 60 columns by 22 rows and above, each panel has a border that changes to the theme accent when focused.
+- **[1] Search.** Enter a track name and press `Enter`. Use `↑` and `↓` to browse the results. Pulso loads more when you move past the end.
+- **[2] Library.** Open Albums, Discover, Followed artists, Liked songs, Podcasts or Recently played. Sections are sorted by the active language.
+- **[3] Playlists.** Select a playlist and press `Enter` to open it. If Spotify restricts access to its tracks, you can still play the whole playlist.
+- **[4] Content.** Shows the current section, playlist, search results or queue. Press `c` to return to the queue.
+- **Playback.** Shows status, modes and volume. It gains focus when you use a playback control. Brief notifications appear in the upper right.
 
-- **[1] Search** accepts a track query. Digits enter the query while the field is active. Press Enter to search or Esc to return to Content.
-- **[2] Library** groups Albums, Discover, Followed artists, Liked songs, Podcasts and Recently played in alphabetical order for the active language.
-- **[3] Playlists** lists the signed-in user's playlists.
-- **[4] Content** shows the current section, playlist, search results or queue. Press `c` to return to the queue.
-- **Playback** gains focus when you use a transport shortcut. The border shows status, modes and volume. Brief notices appear in a floating box at the upper right for three seconds.
-
-Playlists and tracks in the open playlist appear as soon as the first page arrives. Pulso fetches up to 50 items per request in the background until Spotify indicates the last page.
-
-Use the arrow keys and Enter to move and open a selection. Press `?` for help. Pulso requests read access to saved items, followed artists and listening history during Spotify setup. The wizard prompts for approval again if your saved session lacks those permissions.
+Playlists and their tracks appear as soon as the first page arrives. Pulso loads the following pages in the background, up to 50 items per request.
 
 | Size | What you see | Player | Cover |
 | --- | --- | --- | --- |
@@ -154,23 +125,15 @@ Use the arrow keys and Enter to move and open a selection. Press `?` for help. P
 | width ≥ 40 and height ≥ 12 outside the rows above | the library row and the player, and the table when the height leaves rows for its header | 6 interior rows at 40×12 | no |
 | width < 40 or height < 12 | one message with the minimum size, no frame | — | — |
 
-Current documentation snapshots omit only trailing spaces; an empty line represents one full blank row. Tests restore that padding to the declared width, reject overwide records, independently verify exact Go View dimensions, and compare complete rows byte-for-byte without normalizing visible text, internal alignment or row counts.
+The guided view uses a cover slot of seven columns by four rows. In the classic view, the resolved band decides the size. The wide and medium bands use twelve columns by six rows, and the compact band uses seven columns by four rows. The minimum band spends none of its columns on artwork. See the [UI plan](docs/UI-PLAN.md) for screenshots and layout details.
 
-Playback status, volume and times use the terminal's normal foreground in bold; the strip's rules, secondary modes, separators and bar remain muted. The Playback panel gains focus when a transport command is sent. The table is the part that gives up rows and no row overflows the width. The guided scenes always use the compact slot of seven columns by four rows, the same rule decides when to request and draw the image, and the strip's first row anchors it. The classic fallback keeps its two slots and the resolved band decides which: the wide and medium bands spend twelve columns by six rows and the compact band seven columns by four rows. The minimum band spends none on artwork, however many rows its cropped box keeps. In the classic fallback the cover starts on interior row 0, with title, artist and album vertically centered, and the minimum band keeps time and bar on separate rows when they fit. At 40×12 it retains six interior rows, including metadata and progress. Only the guided panoramic split promotes a session sentence that does not fit inside its column — a long authorization notice, for example — to the full width and keeps the short state mark; in the stacked and minimum scenes the notice is an ordinary row, wraps, and gives up rows before the connection action.
+Pulso shows initials while it loads the cover. It prefers the Kitty graphics protocol, uses Sixel when the terminal advertises it and Kitty does not respond, and falls back to colored blocks if neither graphics mode is available. Choose a mode explicitly with `PULSO_COVER=kitty`, `PULSO_COVER=sixel` or `PULSO_COVER=blocks`.
 
-`a` opens the playlist chooser for the playing track: `↑` `↓` or `j` `k` choose the playlist, the panel title names the targeted playlist, `Enter` saves and `Esc` cancels. The success notice appears only once Spotify confirmed the playlist, and a failure shows as one row that does not interrupt playback.
-
-`x` asks to remove the highlighted track from the open playlist: the confirmation names the track and the playlist, `Enter` removes it and `Esc` cancels. In the guided scenes the confirmation is drawn whole, wrapped by words, above the playback strip's rule; if it cannot fit completely it does not open and the existing removal-failure notice is used, without touching Spotify. A window resize dismisses a pending guided confirmation, so Enter cannot execute text drawn for another size; the classic fallback keeps its behavior. When Spotify accepts, the notice names the track and the playlist, and the playlist is read again so the row disappears. Playback and the queue are never touched.
-
-Pulso prefers the Kitty graphics protocol and uses Sixel when the terminal gives no Kitty response and advertises Sixel. Kitty sends the cover as a PNG and the terminal fits it to the slot while preserving its aspect ratio. Sixel needs the terminal cell dimensions. With 10×20-pixel cells, the 7×4 slot uses a 70×80-pixel image. On Linux Pulso updates the measurement after a resize when the terminal reports its dimensions and keeps the last valid measurement otherwise. If no graphics mode is available, Pulso draws the cover with colored half blocks. It shows initials until the image arrives. Choose a mode explicitly with `PULSO_COVER=kitty`, `PULSO_COVER=sixel` or `PULSO_COVER=blocks`.
-
-With the search field focused you can type `q`, `s`, `r`, `+` and `-` without triggering shortcuts; `Enter` searches and `Esc` leaves the field. `q` and `Ctrl+C` quit Pulso: `q` quits while no text field has the focus and `Ctrl+C` always quits.
-
-Quitting Pulso pauses playback. Soloist stays in the background with its pairing so the next launch is instant; stop that process from the system if you want it gone.
+Quitting Pulso pauses playback. Soloist keeps running in the background and retains its pairing.
 
 ## Shortcuts
 
-Every key does one thing. `?` opens help, the complete reference by scope: it repeats this table and adds the search field's own keys and `s` as a global shuffle key for the current playback.
+Press `?` in the player to see the shortcuts. Press `?` or `Esc` to close help and return to the previous panel.
 
 | Scope | Key | Action |
 | --- | --- | --- |
@@ -182,31 +145,33 @@ Every key does one thing. `?` opens help, the complete reference by scope: it re
 | Global | `r` | Repeat: off, context, track |
 | Global | `d` | Discover songs similar to the playing track |
 | Global | `,` | Open Settings |
-| Global | `?` | Help: the only key reference |
+| Global | `?` | Open help |
 | Global | `Esc` | Back to the table or cancel what has the focus |
 | Panel | `1` / `/` | Search |
 | Panel | `2` | Library |
 | Panel | `3` | Playlists |
 | Panel | `4` | Content |
 | Content | `c` | Return to the queue |
-| Library | `j` / `k`, `Enter` | Move the cursor, open the playlist |
-| Library | `s` | Play the selected playlist shuffled |
-| Table | `j` / `k`, `Enter` | Move the cursor, play the row |
-| Table | `a` / `x` | Save the playing track or remove the highlighted row |
+| Library and Playlists | `j` / `k`, `Enter` | Move the cursor, open the selection |
+| Playlists | `s` | Play the selected playlist on shuffle |
+| Table | `j` / `k`, `Enter` | Move the cursor, activate the row |
+| Table | `a` / `x` | Save the playing track or remove the selected one |
 
-The arrows `↑` `↓` move the cursor just like `j` `k`. `s` toggles shuffle for the current playback while the focus is outside the library; there it plays the selected playlist shuffled. A restricted playlist, whose tracks Spotify does not hand over, plays with `Enter`.
+The `↑` and `↓` arrow keys move the cursor just like `j` and `k`. In **Content**, `Enter` plays the selected search result. On a track in an open playlist, `Enter` starts the whole playlist and keeps its context for skipping between tracks.
 
-`?` or `Esc` close help and return to the zone you came from.
+While the search field is active, letters, numbers and punctuation are entered as text. `Esc` returns to **Content**, and `Ctrl+C` quits Pulso.
 
-`s` in the library works by playlist URI even when the tracks cannot be listed. Pulso waits for Soloist to accept playback and confirm the playlist context before sending a separate shuffle command. The first track is not guaranteed to be random, and another Spotify client can change the context between confirmation and shuffle. If confirmation does not arrive in time, Pulso does not send shuffle; the playlist may still start playing.
+With a playlist selected in **Playlists**, `s` starts that playlist and enables shuffle once Soloist confirms the context. The first track may start before shuffle takes effect. Elsewhere in the player, `s` toggles shuffle for the current playback. If Autoplay is enabled, Spotify decides what plays after a playlist ends.
 
-Pulso does not change Autoplay. Entering a playlist plays it in order and, when it ends, playback continues with what Spotify adds; `s` in the library shuffles the list and, when it runs out, continues the same way. When Autoplay is enabled and Spotify continues playback after a playlist ends, Spotify chooses the tracks.
+`d` starts a track similar to the one playing. If your Spotify app lacks access to recommendations or no track is playing, Pulso shows a notice.
 
-`d` asks Spotify for songs similar to the playing track and starts one of them, chosen at random, so Spotify continues from there with what it hands over next. It uses the same authorization as search and playlists: no new permission. When this Spotify app no longer has access to recommendations, Pulso explains it in one line — “This Spotify app has no access to recommendations.” — and leaves playback untouched; it neither invents a list nor retries. With no Spotify track playing, the key only says why it cannot.
+### Adding and removing tracks
 
-`a` appears only with a track playing and a Spotify catalog that can write. After `Enter`, Pulso waits for Spotify's answer: when it accepts, it shows “Saved to …” with the playlist name; on failure it shows one row such as “Could not save to …” and playback stays as it was. When Spotify answers that the write permission is missing (for example, a session approved before this action existed), Pulso offers to approve again, opens the browser, shows the approval link and retries the save once. A playlist this account cannot edit, or an approval that does not complete, gets no retry. Spotify's response text is never shown.
+- **Add with `a`.** While a track plays, select a playlist with `↑`, `↓`, `j` or `k`, then press `Enter` to save it. Pulso confirms the change when Spotify accepts it.
+- **Remove with `x`.** Open an editable playlist, highlight a track and press `Enter` to confirm. Pulso removes one occurrence and refreshes the playlist. If Spotify reports that the playlist changed, Pulso reloads it and asks you to confirm again. If there is no selected track in an editable playlist, `x` shows a notice.
+- `Esc` cancels the chooser or confirmation. In the guided view, enlarge the terminal if the full confirmation does not fit, then press `x` again. If you resize the terminal during confirmation, reopen the confirmation before proceeding.
 
-`x` appears only with a playlist open in the table, a row with a track URI and the snapshot of the playlist you were looking at, which Pulso reads from the playlist object because the items page does not return it; when Spotify does not return one, the key does not appear. In search results, in a restricted playlist or without a catalog that can write the key does nothing. Pulso removes exactly one occurrence: the one that belongs to the snapshot of the listing you were looking at, so a duplicated track keeps its other occurrences and is removed one at a time. After `Enter` it shows “Removed … from …” and reads the playlist again; a failure stays as one row such as “Could not remove … from …”. When Spotify answers that the listing changed since it was read, Pulso reads it again and asks again with the new listing instead of guessing which occurrence to drop. A missing write permission offers the same approval as saving and retries once; a playlist this account cannot edit, or an approval that does not complete, gets no retry. Spotify's response text is never shown, and playback and the queue stay as they were.
+If write permission is missing, Pulso offers to authorize again in the browser. If you approve, Pulso retries the operation once.
 
 ## Language and themes
 
@@ -216,32 +181,28 @@ Use `↑` and `↓` in the menu to choose **Language** or **Theme**. Press `Ente
 
 ## Where data lives
 
-The files live under your user configuration directory (`%APPDATA%\pulso` on Windows, `~/.config/pulso` on Linux):
+Pulso stores configuration in `%APPDATA%\pulso` on Windows and `$XDG_CONFIG_HOME/pulso` on Linux, where the default is `~/.config/pulso`.
 
 | File | Contents |
 | --- | --- |
-| `client-id` | Previous Client ID file; it is migrated to the store and removed |
-| `spotify-session.json` | Spotify session: access token, refresh token and expiry |
+| `spotify-session.json` | Authorized Spotify session and expiry |
 | `preferences.json` | Language and theme |
 | `bin/soloist.exe` or `bin/soloist` | Soloist copy downloaded by Pulso |
+| `client-id` | Previous Client ID file, removed after Pulso migrates it to the credential store |
 
-Files are created with private permissions. Pulso never writes tokens to logs or output.
+On Windows, the Soloist key and Client ID are stored in **Credential Manager** as `pulso:soloist-key` and `pulso:spotify-client-id`. On Linux they are stored as `soloist-key` and `spotify-client-id` files in the configuration directory, with `0600` permissions.
 
-The Soloist key and the Client ID are stored automatically when you enter them in the system's secure store. On Windows they live in **Credential Manager** as generic credentials (`pulso:soloist-key` and `pulso:spotify-client-id`, user `pulso`), visible under “Windows Credentials”; on Linux and other Unix they are stored as the `soloist-key` and `spotify-client-id` files in the same configuration directory, with `0600` permissions. The previous `client-id` file is migrated to the store the first time and then removed. Audio and pairing belong to Soloist, which keeps them in its own directory: `%LOCALAPPDATA%\soloist\data` on Windows, or `$XDG_DATA_HOME/soloist` (`~/.local/share/soloist` by default) on Linux.
+Soloist stores pairing data in `%LOCALAPPDATA%\soloist\data` on Windows. On Linux it uses `$STATE_DIRECTORY` when set, or `$XDG_DATA_HOME/soloist`, where the default is `~/.local/share/soloist`.
 
 ## Uninstalling
 
-`pulso uninstall` removes the Pulso executable you invoked and the files and credentials it manages in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
+Run `pulso uninstall` to remove the Pulso executable you invoked, the Soloist copy installed by Pulso, credentials, preferences, the Spotify session, and Soloist data and cache. Any other copy of the Pulso executable remains available.
 
-When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` enumerates every process whose image is the managed Soloist binary and asks them all to stop, then waits until none remain; if any is still alive after the wait, the command aborts without deleting anything. It never terminates a process whose image is not Soloist, and it never sends `SIGKILL`; on Windows it uses the platform's process termination.
+1. Review the paths and credentials listed by the command. To proceed, type `uninstall` and press `Enter`.
+2. If Soloist is running, answer `y` to `Close it and continue? [y/N]` to let the command stop it. If Soloist stays running, the command stops before deleting anything.
+3. Check the result for each target. `Removed` means it was deleted, `Absent` means it was already missing, and `Failed` means an error occurred. If cleanup fails, Pulso keeps its executable so you can retry.
 
-It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Soloist key and the Client ID from the credential store, the previous `client-id` file, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
-
-Each target is reported as `Removed`, `Absent` or `Failed`. If cleanup fails, the command continues with the remaining data and keeps the executable so you can retry. It exits with code 0 when every target was removed or already absent.
-
-To use Pulso again, reinstall it with `go install ./cmd/pulso` and repeat Spotify pairing and authorization. The command removes the copy of the executable you invoked. Any other copies you installed on your `PATH` remain available separately.
-
-If a path does not belong to Pulso or Soloist, is your home directory, the system root or the directory you are working in, the command refuses to delete and exits without touching anything.
+To use Pulso again, follow the [recommended installation](#recommended-install) and repeat Spotify pairing and authorization.
 
 ## Diagnostics and troubleshooting
 
@@ -249,14 +210,12 @@ If a path does not belong to Pulso or Soloist, is your home directory, the syste
 
 | Symptom | What to check |
 | --- | --- |
-| The device does not appear in Spotify | Same local network, no VPN or guest isolation; on Windows, check the pairing diagnostics |
-| No sound | System audio output; on Linux, PipeWire or PulseAudio |
-| The Client ID is requested again | No Client ID is stored; enter a 32-hex Client ID |
-| Spotify rejects the redirect URI | It must be exactly `http://127.0.0.1:8888/callback` |
-| Port 8888 is busy | Close whatever uses it and retry |
-| Authorization error | Revoke the app in Spotify, delete `spotify-session.json` and approve again |
-| Soloist exits with code 10 | The build expired after 90 days; the wizard offers an update |
-| Empty playlist | Spotify only exposes tracks of playlists you own or collaborate on; you can still play it whole |
+| The device does not appear in Spotify | See [pairing diagnostics](#pairing-diagnostics) |
+| No sound | Check the system audio output, including PipeWire or PulseAudio on Linux |
+| Pulso asks for the Client ID again, Spotify rejects the URI, or port 8888 is busy | Review how to [connect the catalog](#connecting-spotify-for-search-playlist-listing-and-adding-or-removing-tracks) |
+| Pulso cannot restore authorization | Try approving access again. See [where data lives](#where-data-lives) if you need to remove the session file to start over |
+| Soloist exits with code 10 | The build expired. Follow the wizard's instructions to update Soloist |
+| A playlist shows no tracks | See [playlist access limits](#known-limits) |
 
 ## Tests
 
@@ -269,36 +228,20 @@ Tests use local fixtures and fake transports: no real Spotify requests and no cr
 
 ## Known limits
 
-- Does not create, rename or delete playlists: it appends the playing track to an existing playlist and removes one occurrence of a track from the open playlist, always where your account can write.
-- Does not save tracks without the Web API write permission, and Spotify development mode only allows editing playlists you own or collaborate on.
-- Does not work without Spotify Premium.
-- Only plays on platforms Spotify ships Soloist for.
-- Search returns ten results per page and requires paging.
-- The progress bar interpolates between Soloist reports; it can drift by under a second.
-- The first pairing requires the official Spotify app once.
+- You can edit existing playlists where your account has write access. Use Spotify to create, rename or delete playlists.
+- In development mode, Spotify exposes tracks from playlists you own or collaborate on. Pulso can play a whole playlist even if Spotify does not expose its tracks.
+- Search loads up to ten results per page.
+- Pulso estimates progress between Soloist reports. The displayed time can drift by less than a second.
+
+See the [installation requirements](#recommended-install) and [platforms](README.en.md#platforms).
 
 ## Repository layout
 
+```text
+cmd/pulso   entry point
+internal    application, configuration, integrations, UI and tests
+docs        plan, roadmap and UI plan
+odd         feature documents and their logs
 ```
-cmd/pulso      entry point
-internal/app   code and tests
-docs           plan, roadmap and UI plan
-odd            feature document and its log
-```
 
-Contributor and agent rules live in [AGENTS.md](AGENTS.md).
-
-## Uninstalling
-
-`pulso uninstall` removes the Pulso executable you invoked and the files and credentials it manages in your user account. It first prints the absolute path of every target and then waits for a typed confirmation: you must type exactly `uninstall`. A bare Enter or any other word answers "Cancelled; nothing was deleted." and exits 1 without deleting anything.
-
-When Soloist is running the command never deletes on its own: it says so and asks `Close it and continue? [y/N]`. Only `y` or `Y` enumerates every process whose image is the managed Soloist binary and asks them all to stop, then waits until none remain; if any is still alive after the wait, the command aborts without deleting anything. It never terminates a process whose image is not Soloist, and it never sends `SIGKILL`; on Windows it uses the platform's process termination.
-
-It removes the Soloist binary Pulso downloaded (`bin/soloist` or `bin/soloist.exe`), the Soloist key and the Client ID from the credential store, the previous `client-id` file, the Spotify session, the preferences and Soloist's data and cache directories, which hold the pairing and its cache.
-
-Each target is reported as `Removed`, `Absent` or `Failed`. If cleanup fails, the command continues with the remaining data and keeps the executable so you can retry. It exits with code 0 when every target was removed or already absent.
-
-To use Pulso again, reinstall it with `go install ./cmd/pulso` and repeat Spotify pairing and authorization. The command removes the copy of the executable you invoked. Any other copies you installed on your `PATH` remain available separately.
-
-If a path does not belong to Pulso or Soloist, is your home directory, the system root or the directory you are working in, the command refuses to delete and exits without touching anything.
-
+Contributor rules are in [AGENTS.md](AGENTS.md).

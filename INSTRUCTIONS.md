@@ -14,6 +14,7 @@ Esta guía explica cómo instalar, configurar y usar Pulso. La aplicación está
 - [Atajos](#atajos)
 - [Idioma y temas](#idioma-y-temas)
 - [Dónde se guardan los datos](#dónde-se-guardan-los-datos)
+- [Desinstalar](#desinstalar)
 - [Diagnóstico y solución de problemas](#diagnóstico-y-solución-de-problemas)
 - [Pruebas](#pruebas)
 - [Límites conocidos](#límites-conocidos)
@@ -21,71 +22,47 @@ Esta guía explica cómo instalar, configurar y usar Pulso. La aplicación está
 
 ## Instalación recomendada
 
-Instala Pulso una vez desde la raíz del repositorio y ejecútalo después desde cualquier carpeta:
+Necesitas **Go 1.26.0 o posterior** para instalar Pulso y una cuenta de **Spotify Premium** para usarlo. Ejecuta estos comandos desde cualquier carpeta.
 
 ```sh
-go install ./cmd/pulso
+go install github.com/dcaceresc/pulso/cmd/pulso@latest
 pulso
 ```
 
-Go 1.26.0 o posterior solo es necesario para compilar. El binario instalado no necesita Go. La reproducción la hace **Spotify Soloist**, que pulso descarga e instala en tu carpeta de usuario si falta; no requiere permisos de administrador ni modifica `PATH`.
+Si la terminal no encuentra `pulso`, ejecuta `go env GOBIN`. Si devuelve una ruta, agrega esa carpeta a `PATH`. Si devuelve una línea vacía, ejecuta `go env GOPATH` y agrega la subcarpeta `bin` de la primera ruta. Abre una terminal nueva después del cambio. En Windows, el archivo se llama `pulso.exe`.
 
-Ejecuta `pulso version` para consultar la versión desde la terminal.
-
-Ejecuta `pulso update` para instalar la última versión publicada. Necesita Go en `PATH` y acceso al servicio de módulos de Go. Actualiza el ejecutable que invocaste y conserva tus preferencias y sesión de Spotify. En Windows conserva el ejecutable anterior junto al nuevo con el sufijo `.pulso-old` hasta la siguiente actualización.
-
-Si tu versión actual todavía no incluye `pulso update`, ejecuta `go install github.com/dcaceresc/pulso/cmd/pulso@latest` una vez para incorporar el comando.
+Usa `pulso version` para comprobar qué versión estás ejecutando. El binario instalado puede ejecutarse sin Go. Para actualizarlo con `pulso update`, necesitas Go en `PATH` y acceso al servicio de módulos de Go. El comando reemplaza el ejecutable que invocaste y conserva tus preferencias y sesión de Spotify. En Windows guarda el ejecutable anterior con el sufijo `.pulso-old` hasta la siguiente actualización. Si tu versión todavía no tiene `pulso update`, repite el comando de instalación.
 
 ## Primer arranque
 
-Al ejecutar `pulso` sin argumentos aparece un inicio breve a pantalla completa. Comprueba en este orden:
+Abre Pulso con `pulso`. El asistente te muestra la tarea en curso y te pide intervenir cuando hace falta.
 
-1. Si Soloist está instalado y responde en su WebSocket local.
-2. Si falta, explica para qué lo necesita, que la compilación es oficial de Spotify y en qué ruta de tu usuario la instalará. Nada se descarga sin que lo pidas: elige **Instalar Soloist** con `Enter` o `Y`. Mientras descarga, la tarea muestra bajo la línea de estado un pulso que recorre una barra indeterminada, sin etiqueta ni porcentaje: el instalador solo informa del resultado final, así que la animación se detiene en cuanto la descarga termina, falla o se cancela. Si la instalación falla, la pantalla mantiene el motivo: `r` reintenta la instalación y `c` vuelve a comprobar. `Enter` y `Y` no repiten la descarga tras un fallo. Las instrucciones manuales y el enlace oficial de descargas aparecen cuando caben, sin recortes.
-3. Si Soloist está instalado pero detenido, pide la clave de Soloist para arrancarlo. Cuando la clave arranca Soloist, se guarda automáticamente en el almacén del sistema y se reutiliza en los siguientes arranques; si el guardado falla, la pantalla de emparejamiento lo avisa y la próxima vez tendrás que escribirla de nuevo.
-4. Si la sesión de Spotify está guardada y vigente, entra directo al reproductor.
-5. Si no hay una sesión guardada, pide conectar el catálogo de Spotify para buscar, ver listas y agregar o quitar canciones. Es un paso requerido: sin catálogo no hay búsqueda ni cola, y el asistente no continúa hasta conectarlo. Si ya hay un Client ID guardado, el paso 4 ofrece **Continuar** con `Enter` o **Editar ID** con `e`.
+1. **Instalar.** Si falta Spotify Soloist, elige **Instalar Soloist** con `Enter` o `Y`. Pulso descarga la compilación oficial en tu carpeta de usuario sin permisos de administrador. Si falla, `r` reintenta la descarga y `c` vuelve a comprobar el estado.
+2. **Clave.** Si Pulso necesita arrancar Soloist, reutiliza la clave guardada. Si te pide una, [créala en Spotify y pégala en el asistente](#emparejar-soloist).
+3. **Vincular.** Si falta el emparejamiento, [elige el dispositivo desde Spotify](#emparejar-soloist).
+4. **Catálogo.** Pulso intenta recuperar la sesión de Spotify. Si necesita una nueva aprobación, sigue los pasos para [conectar el catálogo](#conectar-spotify-para-buscar-ver-listas-y-agregar-o-quitar-canciones). El reproductor se abre automáticamente cuando termina la configuración.
 
-Durante el arranque, un indicador animado y un mensaje debajo del logo de Pulso muestran la tarea en curso. Si hay una clave guardada y Soloist aún no se ha conectado, Pulso espera hasta cinco segundos antes de mostrar el emparejamiento. En cuanto Soloist se conecta, Pulso comienza a recuperar la sesión de Spotify. El reproductor se abre automáticamente cuando todo está listo. Puedes cancelar el arranque con `Esc` o `Ctrl+C`.
-
-En las vistas guiadas, la barra superior coloca **Pulso** a la izquierda y **configuración** a la derecha. El tema Estándar usa fondo carbón y acentos cian; Claro y Oscuro conservan sus contrastes. En 108×23, el navegador de 27 columnas muestra los cuatro pasos como requeridos —Instalar, Clave, Vincular y Catálogo— con el recuento `Requerido n/4`. Muestra el estado real con símbolos y palabras (`✓` hecho, `▸` ahora, `○` pendiente). En 64×22 lo sustituye una sola línea con el recuento y el paso actual.
-
-La acción principal aparece como franja dentro de la tarea, con su tecla a la derecha; las alternativas van debajo. El pie es una única lista alineada a la izquierda con la acción primero y la tecla después —`Salir: Esc | Configuración: ,`— y prioriza la salida en terminales estrechas. La clave se enmascara en el campo y el aviso de clave inválida aparece justo encima. Los terminales muy pequeños conservan la vista compacta: primero los campos, los avisos y las teclas útiles; después la guía, si cabe.
-
-En un terminal mínimo se priorizan la marca de paso requerido, las acciones disponibles y `Esc`.
+Pulsa `Esc` o `Ctrl+C` para salir del asistente. Si el enlace de descarga manual queda oculto, amplía la terminal.
 
 ## Emparejar Soloist
 
-El emparejamiento lo autoriza Spotify desde su aplicación; no ocurre dentro de Pulso:
+1. Si el asistente pide una clave, créala en el [panel de Spotify para desarrolladores](https://developer.spotify.com/dashboard/soloist), pégala en Pulso y pulsa `Enter`. La clave empieza por `spak_` y es personal.
+2. Conecta el teléfono y el equipo a la misma red local. Desde la app de Spotify en el teléfono, reproduce algo, abre el selector de dispositivos y elige el nombre que muestra Pulso.
+3. Tras conectarse, Pulso pasa al catálogo. Si quieres comprobar el estado de inmediato, pulsa `Enter` en el paso de emparejamiento.
 
-1. Crea tu clave de Soloist en el [panel de Spotify para desarrolladores](https://developer.spotify.com/dashboard/soloist). Necesitas Spotify Premium y la clave es personal: no se comparte ni se publica.
-2. Deja el asistente abierto y conecta el teléfono y el equipo a la misma red local.
-3. En la aplicación de Spotify del teléfono, reproduce algo, abre el selector de dispositivos y elige el dispositivo que muestra el asistente. El asistente enseña el nombre que Soloist anuncia antes de los pasos; Soloist ya lo normaliza y Pulso no lo recorta ni lo inventa. Cuando Soloist lo inicia Pulso, el nombre es `pulso-<equipo>` (por ejemplo, `pulso-portatil`), o **Pulso** si no puede obtener el nombre del equipo; si Soloist ya estaba en ejecución, conserva el nombre con el que se inició. Mientras el asistente todavía no conoce el nombre, muestra «Nombre del dispositivo: desconocido.» y te pide elegir la entrada de Soloist que aparezca en Spotify o el nombre que le diste al iniciarlo.
-4. En cuanto Spotify confirma la conexión, Pulso abre el reproductor solo. No hace falta pulsar Enter, aunque puedes usarlo para comprobar de inmediato.
+Cuando Pulso inicia Soloist, el dispositivo suele llamarse `pulso-<equipo>` o **Pulso**. Si Soloist ya estaba abierto, conserva su nombre. Si el asistente muestra «Nombre del dispositivo: desconocido», busca la entrada de Soloist en el selector de Spotify.
 
-Si el dispositivo no aparece, revisa que no haya una red de invitados, aislamiento de clientes o una VPN bloqueando el descubrimiento local.
-
-Si el emparejamiento no avanza porque la clave quedó mal escrita, pulsa `b`: vuelves al paso de la clave con el campo vacío. Al enviar la nueva, Pulso detiene el Soloist que había arrancado con la clave anterior y lo inicia otra vez; `Enter` solo vuelve a comprobar el estado.
-
-Cuando una clave recién escrita arranca Soloist, Pulso la guarda automáticamente en el almacén del sistema. Si el guardado falla, la pantalla de emparejamiento muestra el aviso «No se pudo guardar la clave de Soloist…» sin bloquear el flujo. Una clave que no empieza por `spak_` se avisa en pantalla y no arranca el daemon ni se guarda.
+Pulso guarda la clave después de arrancar Soloist con ella. Si el guardado falla, el asistente te avisa y tendrás que ingresarla de nuevo cuando Pulso necesite arrancar Soloist. Si escribiste mal la clave y el emparejamiento no avanza, pulsa `b`, corrígela y vuelve a enviarla.
 
 ### Diagnóstico del emparejamiento
 
-En el paso de emparejamiento el asistente diagnostica por qué el teléfono puede no ver el equipo y resume el resultado con un indicador al principio de la línea: `● OK` en verde cuando no hay nada que revisar, `● Revisar` en ámbar cuando hay un riesgo pero el emparejamiento puede funcionar (por ejemplo, un puente de contenedores compitiendo por el anuncio), y `● Bloqueado` en rojo cuando el diagnóstico identifica una política o una regla que impide el acceso. La palabra acompaña siempre al color, así que se entiende también en una terminal sin color.
+Si Spotify no muestra el dispositivo, revisa que el teléfono y el equipo estén en la misma red y que la red de invitados, el aislamiento de clientes o una VPN no bloqueen el descubrimiento.
 
-El atajo `d: diagnóstico` aparece solo cuando hay algo que revisar: abre el detalle con los hallazgos y, si hay algo que aplicar, los comandos exactos. El detalle separa dos grupos: `CAUSA` explica el problema con la red, las interfaces que compiten y los hallazgos, y `COMANDOS` muestra lo que se ejecutaría, incluido lo que falló al aplicarse. El diagnóstico no es un paso adicional: en la vista guiada resume la red local, la interfaz y los cambios propuestos cuando caben. La confirmación de dos pulsaciones queda separada de los comandos y solo se ofrece si se ven completos la causa, los comandos y el aviso de confirmación. `Enter` vuelve al paso de emparejamiento. Si el detalle no puede proponer ningún comando, lo dice y no ofrece `a`.
+El asistente revisa la dirección local, las interfaces que pueden competir con ella y el cortafuegos. `● OK` indica que no encontró nada que revisar, `● Revisar` señala un posible problema y `● Bloqueado` indica un bloqueo identificado. Soloist anuncia una dirección al arrancar. Si elige la de un puente de contenedores o una VPN, desconecta esa interfaz, reinicia Soloist y empareja antes de volver a conectarla.
 
-El diagnóstico revisa tres cosas:
+Cuando aparezca `d`, pulsa esa tecla para ver los hallazgos y los comandos propuestos. Si aparece `a`, pulsa una vez para revisar la confirmación y otra para aplicar las reglas. Amplía la terminal si el detalle no cabe completo. `Enter` vuelve al emparejamiento y `Esc` sale de Pulso.
 
-- La dirección que usa tu equipo para llegar a la red local.
-- Las interfaces que compiten por la única dirección que Soloist anuncia: puentes de contenedores (los de Docker, por ejemplo), VPN y túneles.
-- El estado del cortafuegos y los bloqueos que el diagnóstico puede identificar.
-
-Un puente o una VPN rompen el emparejamiento porque Soloist anuncia una sola dirección al arrancar y no ofrece ninguna opción para fijar la interfaz: puede anunciar la dirección del puente en lugar de la de tu red local, y el teléfono busca en la red equivocada. La recuperación concreta es arrancar Pulso con ese puente ausente, emparejar y volver a levantar el puente después. El anuncio sigue siendo válido hasta que Soloist se reinicie.
-
-El puerto de control de Soloist se elige al arrancar y cambia, así que una regla para un puerto concreto queda obsoleta en el siguiente arranque. Lo que se recomienda es un permiso acotado a la red local (por ejemplo `sudo ufw allow from 192.168.1.0/24`), que sigue sirviendo después de que cambie el puerto; es un permiso deliberadamente más amplio que un solo puerto. En Windows el asistente consulta la política efectiva del perfil de la interfaz LAN. Marca el descubrimiento (UDP 5353) como bloqueado solo si confirma que ese perfil bloquea en general las conexiones entrantes no solicitadas. Si no puede concluirlo, muestra «No verificado»; eso no es una prueba de conectividad. El puerto TCP de Spotify Connect no se obtiene del WebSocket local de Soloist y se muestra como desconocido.
-
-El asistente nunca cambia el cortafuegos por sí solo: solo añade reglas después de una confirmación en dos pasos, con `a: aplicar reglas` y una segunda `a`. La tecla `a` solo aparece cuando la causa, todos los comandos propuestos y la confirmación con su consecuencia caben enteros en el área de tarea, con su ancho y alto reales aunque el navegador o el pie ocupen el resto de la terminal; si no caben, el detalle pide ampliar la ventana y no permite aplicarlos, ni siquiera con las dos pulsaciones. Un cambio de tamaño que oculta parte del aviso cancela la confirmación pendiente. Cualquier otra tecla cancela la aplicación, y `Esc` sigue cerrando Pulso. Tampoco elimina ni reemplaza reglas existentes, y no necesita permisos de administrador solo para inspeccionar: si no puede leer las reglas, lo dice en pantalla en lugar de suponer que están bien.
+El puerto TCP de Soloist cambia entre arranques. Si necesitas una regla manual, limita el acceso a tu red local. En Windows, «No verificado» indica que el diagnóstico no pudo confirmar el estado del acceso entrante.
 
 ### Reglas manuales de cortafuegos
 
@@ -120,32 +97,26 @@ Estas dos reglas se pierden al reiniciar: escríbelas en `/etc/nftables.conf` y 
 
 ## Conectar Spotify para buscar, ver listas y agregar o quitar canciones
 
-Buscar, listar playlists y agregar o quitar una canción de una lista usan la **Spotify Web API**, una autorización distinta del emparejamiento de Soloist:
+El catálogo usa la **Spotify Web API** para la búsqueda, la biblioteca y las listas. El asistente necesita una sesión autorizada para completar la configuración.
 
-1. Crea una app gratuita en el [panel de Spotify para desarrolladores](https://developer.spotify.com/dashboard) y copia su **Client ID**. Tiene 32 caracteres hexadecimales; no es la clave de Soloist.
-2. En la configuración de esa app, añade exactamente `http://127.0.0.1:8888/callback` como URI de redirección. Spotify exige el puerto explícito en las direcciones locales.
-3. El asistente te pide el Client ID una vez y lo guarda automáticamente en el almacén del sistema. También puedes definirlo antes de arrancar con `PULSO_SPOTIFY_CLIENT_ID`.
-4. Aprueba el acceso en el navegador que Pulso abre. El puerto 8888 debe estar libre; si está ocupado, ciérralo y reintenta.
+1. Crea una app en el [panel de Spotify para desarrolladores](https://developer.spotify.com/dashboard) y copia su **Client ID** de 32 caracteres hexadecimales.
+2. En la configuración de la app, agrega exactamente `http://127.0.0.1:8888/callback` como URI de redirección.
+3. Escribe el Client ID en Pulso y pulsa `Enter`. Si ya aparece un ID, pulsa `Enter` para usarlo o `e` para editarlo. También puedes proporcionarlo con `PULSO_SPOTIFY_CLIENT_ID` antes de abrir Pulso.
+4. Aprueba el acceso en el navegador. Si no se abre, usa el enlace que muestra Pulso. Amplía la terminal si el enlace no cabe completo. Si el puerto 8888 está ocupado, libera el puerto antes de reintentar.
 
-Este paso es requerido: el asistente no continúa hasta conectar el catálogo, porque sin él no hay búsqueda, listas ni cola. El campo no intercepta texto: dentro de él, `s` es texto. Mientras la autorización está pendiente, `e` cambia el Client ID y `Esc` sale; ninguna tecla omite el paso ni abre una segunda autorización. `Enter` solo reintenta cuando el intento ya terminó, nunca mientras sigue pendiente, para no abrir una segunda autorización ni liberar el puerto en uso. La pantalla explica que Pulso está pidiendo al sistema que abra el navegador y muestra el enlace real como respaldo en cuanto lo tiene; no afirma que el navegador se haya abierto. Si la autorización falla, el asistente se queda en este paso con `Enter: reintentar`, `e: cambiar Client ID` y `Esc` para salir, sin volver a la instalación, a la clave ni al emparejamiento. Si el enlace completo no cabe en el área de tarea, la pantalla lo dice y te pide ampliar la ventana en lugar de mostrar un enlace partido o incompleto; al ampliarla aparece el enlace exacto, cuyas filas forman un solo enlace.
+Mientras la aprobación está pendiente, puedes pulsar `e` para cambiar el Client ID o `Esc` para salir. Si el intento falla, pulsa `Enter` para reintentarlo desde el mismo paso.
 
-La vista guiada cambia a **Aprobación en el navegador** mientras espera, con el paso marcado como requerido y sin una acción de volver a comprobar que abra otra autorización. Al completar la autorización se entra al reproductor directamente, sin una pantalla final ni otra tecla.
-
-Después de la primera aprobación, la sesión queda guardada y se renueva sola. Solo tendrás que aprobar de nuevo si revocas la app en Spotify o borras el archivo de sesión. Guardar o quitar una canción necesita además permisos de escritura: una aprobación anterior que solo permitía leer no los tiene, y Pulso te ofrece aprobar otra vez en el momento de guardar o quitar. Si Spotify rechaza el cambio sin un motivo reconocible, Pulso te ofrece esa misma aprobación única en lugar de afirmar que no puedes cambiar la lista; solo cuando Spotify dice claramente que la cuenta no puede cambiar esa lista concreta el aviso lo repite. La reproducción nunca depende de esta autorización: si falla, los controles y el audio siguen funcionando; lo que queda suspendido es la búsqueda y la edición de listas.
+Pulso guarda y renueva la sesión. Puede volver a pedir aprobación si pierde el acceso o si faltan permisos en una sesión anterior. Una vez en el reproductor, los controles y el audio usan Soloist y pueden seguir funcionando si falla el catálogo.
 
 ## Uso diario
 
-Desde 60 columnas y 22 filas, cada caja usa el acento del tema en todo su borde cuando tiene el foco.
+- **[1] Búsqueda.** Escribe el nombre de una canción y pulsa `Enter`. Usa `↑` y `↓` para recorrer los resultados. Pulso carga más cuando intentas avanzar más allá del último resultado.
+- **[2] Biblioteca.** Abre Álbumes, Artistas que sigo, Canciones que me gustan, Descubrir, Pódcasts o Reproducidos recientemente. Las secciones se ordenan según el idioma activo.
+- **[3] Listas de reproducción.** Elige una lista y pulsa `Enter` para abrirla. Si Spotify restringe el acceso a sus canciones, puedes reproducir la lista completa.
+- **[4] Contenido.** Muestra la sección, la lista, los resultados de búsqueda o la cola activa. Pulsa `c` para volver a la cola.
+- **Reproducción.** Muestra el estado, los modos y el volumen. Toma el foco al usar un control de reproducción. Los avisos breves aparecen arriba a la derecha.
 
-- **[1] Búsqueda** recibe una consulta. Mientras editas, los números forman parte del texto. Pulsa Enter para buscar o Esc para volver a Contenido.
-- **[2] Biblioteca** agrupa Álbumes, Artistas que sigo, Canciones que me gustan, Descubrir, Pódcasts y Reproducidos recientemente, en orden alfabético según el idioma activo.
-- **[3] Listas de reproducción** muestra las listas de tu cuenta.
-- **[4] Contenido** muestra la sección, la lista, la búsqueda o la cola activa. Pulsa `c` para volver a la cola.
-- **Reproducción** se enfoca al usar un control de transporte. El borde muestra el estado, los modos y el volumen. Los avisos breves aparecen en una caja flotante arriba a la derecha durante tres segundos.
-
-Las listas de reproducción y las canciones de la lista abierta se muestran en cuanto llega la primera página. Pulso carga hasta 50 elementos por petición en segundo plano hasta llegar al final que indica Spotify.
-
-Usa las flechas y Enter para moverte y abrir una selección. Pulsa `?` para ver la ayuda. Pulso solicita los permisos de lectura de guardados, artistas seguidos e historial al conectar Spotify durante el inicio. Si faltan en tu sesión guardada, el asistente pide una nueva aprobación.
+Las listas y sus canciones se muestran en cuanto llega la primera página. Pulso carga las siguientes en segundo plano, hasta 50 elementos por petición.
 
 | Tamaño | Qué se ve | Reproductor | Carátula |
 | --- | --- | --- | --- |
@@ -154,23 +125,15 @@ Usa las flechas y Enter para moverte y abrir una selección. Pulsa `?` para ver 
 | ancho ≥ 40 y alto ≥ 12 fuera de las filas anteriores | la fila de la biblioteca y el reproductor, y la tabla cuando el alto deja filas para su encabezado | 6 filas interiores a 40×12 | no |
 | ancho < 40 o alto < 12 | un mensaje con el tamaño mínimo, sin marco | — | — |
 
-Las capturas actuales de la documentación omiten solo los espacios finales de cada fila; una línea vacía representa una fila completa. Sus pruebas reconstruyen ese relleno hasta el ancho declarado, rechazan registros más anchos, comprueban independientemente las dimensiones exactas de la vista Go y comparan las filas completas byte a byte, sin normalizar texto, alineación interior ni número de filas.
+En la vista guiada, la carátula ocupa siete columnas por cuatro filas. En la vista clásica, la banda resuelta decide el tamaño disponible. Las bandas amplia y media usan doce columnas por seis filas y la compacta usa siete columnas por cuatro filas. La banda mínima no gasta ninguna columna en la carátula. Consulta las capturas en el [plan de interfaz](docs/UI-PLAN.md).
 
-Estado de reproducción, volumen y tiempos usan el primer plano normal del terminal en negrita; las reglas de la franja, los modos secundarios, los separadores y la barra permanecen atenuados. La caja Reproducción toma el foco cuando se envía un comando de transporte. La tabla es la que cede filas y ninguna fila desborda el ancho. Las escenas guiadas usan siempre la ranura compacta de siete columnas por cuatro filas: la misma regla decide cuándo pedir y dibujar la imagen, y su primera fila de la franja es el ancla. El respaldo clásico conserva sus dos ranuras y la banda resuelta decide cuál: las bandas amplia y media gastan doce columnas por seis filas y la compacta siete columnas por cuatro filas. La banda mínima no gasta ninguna carátula. En el respaldo clásico la carátula empieza en la fila interior 0, con título, artista y álbum centrados verticalmente, y la banda mínima conserva tiempo y barra en filas separadas cuando caben. A 40×12 conserva seis filas interiores, con metadatos y progreso. Solo el reparto panorámico guiado promueve a todo el ancho una frase de estado que no cabe en su columna —un aviso de autorización largo, por ejemplo—, y la columna conserva la marca corta; en el apilado y la mínima el aviso es una fila normal, se envuelve y cede filas antes que la conexión.
+Pulso muestra las iniciales mientras carga la carátula. Prefiere el protocolo gráfico Kitty, usa Sixel si el terminal lo anuncia y Kitty no responde, y recurre a bloques de color si no hay un modo gráfico disponible. Puedes elegir el modo al arrancar con `PULSO_COVER=kitty`, `PULSO_COVER=sixel` o `PULSO_COVER=blocks`.
 
-`a` abre el selector de lista para guardar la canción que suena: `↑` `↓` o `j` `k` eligen la lista, el título del panel nombra la lista apuntada, `Enter` guarda y `Esc` cancela. El aviso de éxito aparece solo cuando Spotify confirmó la lista, y un fallo se muestra como una línea que no interrumpe la reproducción.
-
-`x` pide quitar de la lista abierta la canción marcada: la confirmación nombra la canción y la lista, `Enter` la quita y `Esc` cancela. En las escenas guiadas la confirmación se dibuja entera, envuelta por palabras, sobre la regla de la franja del reproductor; si no cabe completa no se abre y se usa el aviso de retirada fallida, sin tocar Spotify. Cambiar el tamaño de la ventana descarta una confirmación guiada pendiente, así Enter no ejecuta un texto dibujado para otro tamaño; el respaldo clásico conserva su comportamiento. Cuando Spotify acepta, el aviso nombra la canción y la lista, y la lista se vuelve a leer para que la fila desaparezca. La reproducción y la cola no se tocan.
-
-Pulso prefiere el protocolo gráfico Kitty y usa Sixel si el terminal no responde a Kitty y anuncia Sixel. Kitty envía la carátula como PNG y el terminal la ajusta a la ranura manteniendo sus proporciones. Sixel necesita medir las celdas. Con celdas de 10×20 píxeles, la ranura de 7×4 usa una imagen de 70×80 píxeles. Al redimensionar en Linux, Pulso actualiza la medida si el terminal informa sus dimensiones y conserva la última medida válida en los demás casos. Si no hay un modo gráfico disponible, dibuja la carátula con medios bloques de color. Hasta que llegue la imagen, muestra las iniciales. Puedes elegir el modo al arrancar con `PULSO_COVER=kitty`, `PULSO_COVER=sixel` o `PULSO_COVER=blocks`.
-
-Con la búsqueda enfocada puedes escribir `q`, `s`, `r`, `+` y `-` sin que se disparen atajos; `Enter` busca y `Esc` sale del campo. `q` y `Ctrl+C` cierran Pulso: `q` sale cuando ningún campo de texto tiene el foco y `Ctrl+C` sale siempre.
-
-Al cerrar Pulso, la reproducción se pausa. Soloist sigue en segundo plano con su emparejamiento para que el siguiente arranque sea inmediato; si quieres detener el proceso, termínalo desde el sistema.
+Al cerrar Pulso, la reproducción se pausa. Soloist sigue en segundo plano y conserva el emparejamiento.
 
 ## Atajos
 
-Cada tecla hace una sola cosa. `?` abre la ayuda, la referencia completa por ámbitos: repite esta tabla y añade las teclas del campo de búsqueda y `s` como aleatorio global de la reproducción.
+Pulsa `?` para consultar los atajos en el reproductor. Pulsa `?` o `Esc` para cerrar la ayuda y volver a la zona anterior.
 
 | Ámbito | Tecla | Acción |
 | --- | --- | --- |
@@ -182,31 +145,33 @@ Cada tecla hace una sola cosa. `?` abre la ayuda, la referencia completa por ám
 | Global | `r` | Repetir: apagado, lista, pista |
 | Global | `d` | Descubrir canciones parecidas a la que suena |
 | Global | `,` | Abrir Configuración |
-| Global | `?` | Ayuda: la única referencia de teclas |
+| Global | `?` | Abrir la ayuda |
 | Global | `Esc` | Volver a la tabla o cancelar lo enfocado |
 | Caja | `1` / `/` | Búsqueda |
 | Caja | `2` | Biblioteca |
 | Caja | `3` | Listas de reproducción |
 | Caja | `4` | Contenido |
 | Contenido | `c` | Volver a la cola |
-| Biblioteca | `j` / `k`, `Enter` | Mover el cursor, abrir la lista |
-| Biblioteca | `s` | Reproducir la lista seleccionada en aleatorio |
-| Tabla | `j` / `k`, `Enter` | Mover el cursor, reproducir la fila |
-| Tabla | `a` / `x` | Guardar la pista sonando o quitar la fila resaltada |
+| Biblioteca y listas | `j` / `k`, `Enter` | Mover el cursor, abrir la selección |
+| Listas de reproducción | `s` | Reproducir en aleatorio la lista seleccionada |
+| Tabla | `j` / `k`, `Enter` | Mover el cursor, activar la fila |
+| Tabla | `a` / `x` | Guardar la canción que suena o quitar la seleccionada |
 
-Las flechas `↑` `↓` mueven el cursor igual que `j` `k`. `s` alterna el aleatorio de la reproducción cuando el foco no está en la biblioteca; ahí reproduce en aleatorio la lista seleccionada. La lista restringida, cuyas canciones Spotify no entrega, se reproduce con `Enter`.
+Las flechas `↑` y `↓` mueven el cursor igual que `j` y `k`. En **Contenido**, `Enter` reproduce el resultado de búsqueda seleccionado. Dentro de una lista abierta, `Enter` en una canción inicia la lista completa y conserva su contexto para avanzar o retroceder entre canciones.
 
-`?` o `Esc` cierran la ayuda y vuelven a la zona donde estabas.
+Con el campo de búsqueda activo, las letras, los números y los signos se escriben como texto. `Esc` vuelve a **Contenido** y `Ctrl+C` cierra Pulso.
 
-`s` en la biblioteca funciona con la URI de la lista aunque no se puedan consultar sus canciones. Pulso espera a que Soloist acepte la reproducción y confirme la lista antes de enviar una segunda orden para activar el aleatorio. No se garantiza que la primera canción sea aleatoria, y otro cliente de Spotify puede cambiar el contexto entre la confirmación y la segunda orden. Si la confirmación no llega a tiempo, Pulso no envía la segunda orden; la lista aún puede empezar a reproducirse.
+Con una lista seleccionada en **Listas de reproducción**, `s` inicia esa lista y activa el aleatorio cuando Soloist confirma el contexto. La primera canción puede empezar antes de que se active. En el resto del reproductor, `s` alterna el aleatorio de lo que ya está sonando. Si Autoplay está habilitado, Spotify decide qué sigue al terminar una lista.
 
-Pulso no cambia Autoplay. Entrar en una lista la reproduce en orden y, cuando termina, la reproducción continúa con lo que Spotify agregue; `s` en la biblioteca mezcla la lista y, al agotarse, continúa igual. Si Autoplay está activado y Spotify continúa la reproducción al terminar una lista, Spotify elige las canciones.
+`d` inicia una canción parecida a la que suena. Si tu app de Spotify carece de acceso a recomendaciones o no hay una canción en reproducción, Pulso muestra un aviso.
 
-`d` pide a Spotify canciones parecidas a la que suena y empieza a reproducir una de ellas, elegida al azar, para que Spotify siga desde ahí con lo que corresponda. Usa la misma autorización que la búsqueda y las listas: no pide un permiso nuevo. Si esta aplicación de Spotify no conserva acceso a las recomendaciones, Pulso lo explica en una línea —«Esta aplicación de Spotify no tiene acceso a las recomendaciones.»— y no toca la reproducción; tampoco inventa una lista ni reintenta. Sin una pista de Spotify sonando, la tecla solo dice por qué no puede.
+### Agregar y quitar canciones
 
-`a` solo aparece con una canción en reproducción y un catálogo de Spotify que puede escribir. Después de `Enter`, Pulso espera la respuesta de Spotify: si la acepta, muestra «Guardada en …» con el nombre de la lista; si falla, muestra una línea como «No se pudo guardar en …» y la reproducción sigue igual. Cuando Spotify responde que falta el permiso de escritura (por ejemplo, una sesión aprobada antes de existir esta acción), Pulso ofrece aprobar otra vez, abre el navegador, muestra el enlace de aprobación y reintenta el guardado una sola vez. Si la lista es de otra cuenta y no se puede editar, o si la aprobación no se completa, no hay reintento. El texto de la respuesta de Spotify nunca se muestra.
+- **Agregar con `a`.** Mientras suena una canción, elige una lista con `↑`, `↓`, `j` o `k` y guarda con `Enter`. Pulso confirma el guardado cuando Spotify lo acepta.
+- **Quitar con `x`.** Abre una lista editable, marca una canción y confirma con `Enter`. Pulso quita una sola aparición y actualiza la lista. Si Spotify indica que la lista cambió, Pulso la recarga y pide confirmar otra vez. Fuera de una lista editable con una canción marcada, `x` muestra un aviso.
+- `Esc` cancela el selector o la confirmación. En la vista guiada, amplía la terminal si no cabe la confirmación completa y vuelve a pulsar `x`. Si cambias el tamaño de la terminal mientras confirmas, vuelve a abrir la confirmación.
 
-`x` solo aparece con una lista abierta en la tabla, una fila con URI de pista y el snapshot de la lista que estabas viendo, que Pulso lee del objeto de la lista porque la página de elementos no lo trae; si Spotify no lo devuelve, la tecla no aparece. En resultados de búsqueda, en una lista restringida o sin un catálogo que pueda escribir la tecla no hace nada. Pulso quita exactamente una aparición: la que corresponde al snapshot de la lista que estabas viendo, así que una canción repetida conserva sus demás apariciones y se quita una por vez. Después de `Enter` muestra «Se quitó … de …» y vuelve a leer la lista; un fallo queda como una línea como «No se pudo quitar … de …». Si Spotify responde que la lista cambió desde que se leyó, Pulso la relee y pregunta otra vez con la lectura nueva en vez de adivinar cuál aparición borrar. Si falta el permiso de escritura, ofrece la misma aprobación que al guardar y reintenta una sola vez; una lista que esta cuenta no puede editar, o una aprobación que no se completa, no se reintenta. El texto de la respuesta de Spotify nunca se muestra, y la reproducción y la cola siguen igual.
+Si falta el permiso de escritura, Pulso ofrece autorizar de nuevo en el navegador. Si lo apruebas, reintenta la operación una vez.
 
 ## Idioma y temas
 
@@ -216,32 +181,28 @@ Usa `↑` y `↓` en el menú para elegir **Idioma** o **Tema**. Entra con `Ente
 
 ## Dónde se guardan los datos
 
-Los archivos viven en la carpeta de configuración de tu usuario (`%APPDATA%\pulso` en Windows, `~/.config/pulso` en Linux):
+Pulso guarda su configuración en `%APPDATA%\pulso` en Windows y en `$XDG_CONFIG_HOME/pulso` en Linux, con `~/.config/pulso` como ruta predeterminada.
 
 | Archivo | Contenido |
 | --- | --- |
-| `client-id` | Archivo anterior del Client ID de Spotify; se migra al almacén y se borra |
-| `spotify-session.json` | Sesión de Spotify: token de acceso, token de refresco y caducidad |
+| `spotify-session.json` | Sesión autorizada de Spotify y su caducidad |
 | `preferences.json` | Idioma y tema |
 | `bin/soloist.exe` o `bin/soloist` | Copia de Soloist descargada por Pulso |
+| `client-id` | Archivo anterior del Client ID, que Pulso elimina tras migrarlo al almacén de credenciales |
 
-Los archivos se crean con permisos privados. Pulso nunca escribe tokens en registros ni en la salida.
+En Windows, la clave de Soloist y el Client ID se guardan en el **Administrador de credenciales** como `pulso:soloist-key` y `pulso:spotify-client-id`. En Linux se guardan como archivos `soloist-key` y `spotify-client-id` en la carpeta de configuración, con permisos `0600`.
 
-La clave de Soloist y el Client ID se guardan automáticamente al ingresarlos en el almacén seguro del sistema. En Windows quedan en el **Administrador de credenciales** como credenciales genéricas (`pulso:soloist-key` y `pulso:spotify-client-id`, usuario `pulso`), visibles en «Credenciales de Windows»; en Linux y demás Unix se guardan como archivos `soloist-key` y `spotify-client-id` en la misma carpeta de configuración, con permisos `0600`. El archivo `client-id` anterior se migra al almacén la primera vez y se borra. El audio y el emparejamiento los guarda Soloist en su propio directorio: `%LOCALAPPDATA%\soloist\data` en Windows, o `$XDG_DATA_HOME/soloist` (con `~/.local/share/soloist` por defecto) en Linux.
+Soloist guarda el emparejamiento en `%LOCALAPPDATA%\soloist\data` en Windows. En Linux usa `$STATE_DIRECTORY` si está definido, o `$XDG_DATA_HOME/soloist`, con `~/.local/share/soloist` como ruta predeterminada.
 
 ## Desinstalar
 
-`pulso uninstall` elimina el ejecutable de Pulso que invocaste y los archivos y credenciales que gestiona en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
+Ejecuta `pulso uninstall` para quitar el ejecutable de Pulso que invocaste, el Soloist instalado por Pulso, las credenciales, las preferencias, la sesión de Spotify y los datos y la caché de Soloist. Cualquier otra copia del ejecutable de Pulso sigue disponible.
 
-Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` enumera todos los procesos cuya imagen es el binario de Soloist gestionado y les pide que terminen, y espera a que no quede ninguno; si alguno sigue vivo al agotarse la espera, aborta sin borrar nada. Nunca termina un proceso cuya imagen no sea Soloist, y nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
+1. Revisa las rutas y credenciales que muestra el comando. Para continuar, escribe `uninstall` y pulsa `Enter`.
+2. Si Soloist está en ejecución, responde `y` a `Close it and continue? [y/N]` para permitir que el comando lo cierre. Si Soloist sigue activo, la desinstalación se detiene antes del borrado.
+3. Revisa el resultado de cada objetivo. `Removed` indica que se eliminó, `Absent` que ya no estaba y `Failed` que hubo un error. Si falla la limpieza, Pulso conserva su ejecutable para que puedas reintentar.
 
-Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), la clave de Soloist y el Client ID del almacén de credenciales, el archivo `client-id` anterior, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
-
-Cada objetivo se informa como `Removed`, `Absent` o `Failed`. Si falla la limpieza, el comando sigue con los demás datos y conserva el ejecutable para que puedas reintentar. El código de salida es 0 cuando todos los objetivos se eliminaron o ya estaban ausentes.
-
-Para usar Pulso de nuevo, reinstálalo con `go install ./cmd/pulso` y repite el emparejamiento y la autorización de Spotify. El comando elimina la copia del ejecutable que invocaste. Si instalaste otras copias en tu `PATH`, cada una sigue disponible por separado.
-
-Si una ruta no pertenece a Pulso o Soloist, es tu carpeta personal, la raíz del sistema o el directorio donde estás trabajando, el comando se niega a borrar y termina sin tocar nada.
+Para volver a usar Pulso, sigue la [instalación recomendada](#instalación-recomendada) y repite el emparejamiento y la autorización de Spotify.
 
 ## Diagnóstico y solución de problemas
 
@@ -249,14 +210,12 @@ Si una ruta no pertenece a Pulso o Soloist, es tu carpeta personal, la raíz del
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| El dispositivo no aparece en Spotify | Misma red local, sin VPN ni aislamiento de invitados; en Windows, revisa el diagnóstico de emparejamiento |
-| No hay sonido | Salida de audio del sistema; en Linux, PipeWire o PulseAudio |
-| Se pide el Client ID otra vez | No hay un Client ID guardado; ingresa uno de 32 caracteres hexadecimales |
-| Spotify rechaza la URI de redirección | Debe ser exactamente `http://127.0.0.1:8888/callback` |
-| El puerto 8888 está ocupado | Cierra el proceso que lo usa y reintenta |
-| Error de autorización | Revoca la app en Spotify, borra `spotify-session.json` y vuelve a aprobar |
-| Soloist sale con código 10 | La compilación caducó a los 90 días: el asistente ofrece actualizarla |
-| Playlist sin canciones | Spotify solo entrega el contenido de playlists propias o colaborativas; puedes reproducirla completa igualmente |
+| El dispositivo no aparece en Spotify | Consulta el [diagnóstico del emparejamiento](#diagnóstico-del-emparejamiento) |
+| No hay sonido | Revisa la salida de audio del sistema, incluido PipeWire o PulseAudio en Linux |
+| Pulso vuelve a pedir el Client ID, Spotify rechaza la URI o el puerto 8888 está ocupado | Revisa cómo [conectar el catálogo](#conectar-spotify-para-buscar-ver-listas-y-agregar-o-quitar-canciones) |
+| Pulso no puede recuperar la autorización | Intenta aprobar el acceso otra vez. La [sección de datos](#dónde-se-guardan-los-datos) indica dónde está el archivo de sesión si necesitas borrarlo para empezar de nuevo |
+| Soloist sale con código 10 | La compilación caducó. Sigue la indicación del asistente para actualizar Soloist |
+| Una lista aparece sin canciones | Revisa los [límites de acceso a listas](#límites-conocidos) |
 
 ## Pruebas
 
@@ -269,36 +228,20 @@ Las pruebas usan servidores y transportes locales simulados: no hacen peticiones
 
 ## Límites conocidos
 
-- No crea, renombra ni borra listas: agrega la canción en reproducción a una lista existente y quita una aparición de una pista de la lista abierta, siempre donde tu cuenta pueda escribir.
-- No guarda canciones sin el permiso de escritura de la Web API, y en el modo de desarrollo de Spotify solo puede editar listas propias o colaborativas.
-- No funciona sin Spotify Premium.
-- Solo reproduce en plataformas con binario oficial de Soloist.
-- La búsqueda devuelve diez resultados por página y exige paginar.
-- La barra de progreso se interpola entre los informes de Soloist; puede desviarse menos de un segundo.
-- El emparejamiento inicial requiere la aplicación oficial de Spotify una vez.
+- Puedes editar listas existentes donde tu cuenta tenga permiso de escritura. La creación, el cambio de nombre y el borrado de listas se hacen en Spotify.
+- En modo de desarrollo, Spotify entrega las canciones de listas propias o colaborativas. Pulso puede reproducir una lista completa aunque Spotify no le entregue sus canciones.
+- La búsqueda carga hasta diez resultados por página.
+- Pulso estima el progreso entre informes de Soloist. El tiempo mostrado puede desviarse menos de un segundo.
+
+Consulta los [requisitos de instalación](#instalación-recomendada) y las [plataformas](README.md#plataformas).
 
 ## Estructura del repositorio
 
+```text
+cmd/pulso   punto de entrada
+internal    aplicación, configuración, integraciones, interfaz y pruebas
+docs        plan, hoja de ruta y plan de interfaz
+odd         documentos de funcionalidad y su registro
 ```
-cmd/pulso      punto de entrada
-internal/app   código y pruebas
-docs           plan, hoja de ruta y plan de interfaz
-odd            documento de la funcionalidad y su registro
-```
 
-Las reglas para agentes y colaboradores están en [AGENTS.md](AGENTS.md).
-
-## Desinstalar
-
-`pulso uninstall` elimina el ejecutable de Pulso que invocaste y los archivos y credenciales que gestiona en tu usuario. Primero imprime la ruta absoluta de cada objetivo y después espera una confirmación escrita: hay que escribir exactamente `uninstall`. Un Enter vacío o cualquier otra palabra responde «Cancelled; nothing was deleted.» y sale con código 1 sin borrar nada.
-
-Si Soloist está corriendo, el comando no borra nada por su cuenta: lo informa y pregunta `Close it and continue? [y/N]`. Solo con `y` o `Y` enumera todos los procesos cuya imagen es el binario de Soloist gestionado y les pide que terminen, y espera a que no quede ninguno; si alguno sigue vivo al agotarse la espera, aborta sin borrar nada. Nunca termina un proceso cuya imagen no sea Soloist, y nunca envía `SIGKILL`; en Windows usa la terminación del sistema.
-
-Se borra el binario de Soloist que descargó Pulso (`bin/soloist` o `bin/soloist.exe`), la clave de Soloist y el Client ID del almacén de credenciales, el archivo `client-id` anterior, la sesión de Spotify, las preferencias y los directorios de datos y de caché de Soloist, donde viven el emparejamiento y su caché.
-
-Cada objetivo se informa como `Removed`, `Absent` o `Failed`. Si falla la limpieza, el comando sigue con los demás datos y conserva el ejecutable para que puedas reintentar. El código de salida es 0 cuando todos los objetivos se eliminaron o ya estaban ausentes.
-
-Para usar Pulso de nuevo, reinstálalo con `go install ./cmd/pulso` y repite el emparejamiento y la autorización de Spotify. El comando elimina la copia del ejecutable que invocaste. Si instalaste otras copias en tu `PATH`, cada una sigue disponible por separado.
-
-Si una ruta no pertenece a Pulso o Soloist, es tu carpeta personal, la raíz del sistema o el directorio donde estás trabajando, el comando se niega a borrar y termina sin tocar nada.
-
+Las reglas para colaboradores están en [AGENTS.md](AGENTS.md).

@@ -10,7 +10,7 @@ It is not trying to be the best Spotify client or to compete with other projects
 
 - Playback through Spotify's official engine (Soloist), without `librespot`.
 - One-time guided pairing, then automatic detection when Spotify connects the device.
-- Playback on launch: pause, next, previous, volume, seek, shuffle and repeat.
+- Playback controls for pause, next, previous, volume, seek, shuffle and repeat.
 - Library with your playlists and a song table with artist and duration.
 - Track search from the top bar.
 - Terminal workspace with panels, focus-aware shortcuts and a help screen.
@@ -25,16 +25,14 @@ Windows x86-64 and Linux x86-64 are the intended platforms. macOS builds, but I 
 
 ## Install and use
 
-Requires **Go 1.26.0 or newer** to build and a **Spotify Premium** account.
+You need **Go 1.26.0 or later** to install Pulso and a **Spotify Premium** account to use it. Run these commands from any directory.
 
 ```sh
-go install ./cmd/pulso
+go install github.com/dcaceresc/pulso/cmd/pulso@latest
 pulso
 ```
 
-On first launch the wizard checks whether Soloist is installed, offers to download it from Spotify, guides you through creating the Soloist key and pairs the device from the Spotify app on your phone. The Soloist key and the Client ID are stored automatically when you enter them, in the system's secure store (Credential Manager on Windows, a `0600` file on Linux). It then asks once for the Client ID of your own Spotify app to search and list playlists. `pulso uninstall` removes this Pulso installation along with its data and credentials. Reinstall it afterward if you want to set it up from scratch.
-
-Read the [full instructions](INSTRUCTIONS.en.md) for pairing, the Spotify app, shortcuts, themes and troubleshooting.
+See the [Pulso instructions](INSTRUCTIONS.en.md) for adding the executable to `PATH`, completing first-time setup, using the player or troubleshooting.
 
 ## Status
 

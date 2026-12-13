@@ -10,7 +10,7 @@ No pretende ser el mejor cliente de Spotify ni competir con otros proyectos. Su 
 
 - Reproducción con el motor oficial de Spotify (Soloist), sin `librespot`.
 - Emparejamiento guiado una sola vez y detección automática cuando Spotify conecta el dispositivo.
-- Reproducción reanudada al abrir: pausa, siguiente, anterior, volumen, avance, aleatorio y repetición.
+- Controles de reproducción, volumen, avance, aleatorio y repetición.
 - Biblioteca con tus listas de reproducción y tabla de canciones con artista y duración.
 - Búsqueda de canciones desde la barra superior.
 - Interfaz en terminal con paneles, atajos por contexto y pantalla de ayuda.
@@ -25,16 +25,14 @@ Windows x86-64 y Linux x86-64 son las plataformas previstas. macOS compila, pero
 
 ## Instalación y uso
 
-Requiere **Go 1.26.0 o posterior** para compilar y una cuenta de **Spotify Premium**.
+Requiere **Go 1.26.0 o posterior** para instalar y una cuenta de **Spotify Premium**. Ejecuta estos comandos desde cualquier carpeta.
 
 ```sh
-go install ./cmd/pulso
+go install github.com/dcaceresc/pulso/cmd/pulso@latest
 pulso
 ```
 
-La primera vez, el asistente comprueba si Soloist está instalado, ofrece descargarlo desde Spotify, te guía para crear la clave de Soloist y empareja el dispositivo desde la aplicación de Spotify del teléfono. La clave de Soloist y el Client ID se guardan automáticamente al ingresarlos, en el almacén seguro del sistema (Administrador de credenciales en Windows, archivo `0600` en Linux). Después pide, una única vez, el Client ID de tu propia app de Spotify para buscar y listar playlists. `pulso uninstall` elimina esta instalación de Pulso junto con sus datos y credenciales. Si quieres volver a configurarlo desde cero, reinstálalo después.
-
-Sigue las [instrucciones completas](INSTRUCTIONS.md) para el emparejamiento, la app de Spotify, los atajos, los temas y la solución de problemas.
+Consulta las [instrucciones de Pulso](INSTRUCTIONS.md) para agregar el ejecutable a `PATH`, completar el primer arranque, usar el reproductor o resolver problemas.
 
 ## Estado
 
