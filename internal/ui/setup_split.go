@@ -92,7 +92,7 @@ func (m *setupModel) setupNav() setupNavigator {
 	switch m.phase {
 	case setupChecking, setupCheckFailed, setupConfirmInstall, setupInstalling, setupInstallFailed:
 		current = 0
-	case setupEnterKey, setupStartFailed, setupStarting:
+	case setupCheckingKey, setupEnterKey, setupStartFailed, setupStarting:
 		current = 1
 	case setupPairing, setupPairingChecking, setupPairingStopped, setupPairingDetail, setupRestoringSpotify:
 		current = 2
@@ -106,7 +106,7 @@ func (m *setupModel) setupNav() setupNavigator {
 	}
 	checking := false
 	switch m.phase {
-	case setupChecking, setupPairingChecking, setupRestoringSpotify:
+	case setupChecking, setupCheckingKey, setupPairingChecking, setupRestoringSpotify:
 		// Comprobar o restaurar no es estar listo: el resumen lo dice mientras
 		// la inspección automática está en curso.
 		checking = true

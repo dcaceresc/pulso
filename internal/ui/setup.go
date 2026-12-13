@@ -53,8 +53,9 @@ type setupSpotifyMsg struct {
 // setupSpotifyRestored reports whether a saved session was usable. It carries
 // no error: any failure simply continues with the interactive step.
 type setupSpotifyRestored struct {
-	api CatalogAPI
-	ok  bool
+	clientID string
+	api      CatalogAPI
+	ok       bool
 }
 
 // PairingDiagnosis reúne lo que el asistente sabe del equipo durante el
@@ -84,6 +85,7 @@ type SetupService struct {
 	Authorize             func(context.Context, string, func(string)) (CatalogAPI, error)
 	Restore               func(context.Context) (CatalogAPI, bool)
 	ClientID              string
+	LoadClientID          func() string
 	// LoadKey devuelve la clave guardada, o "" cuando no hay ninguna. Con una
 	// clave guardada y Soloist en SetupNeedsKey, el asistente arranca sin pedirla.
 	LoadKey func() string
@@ -104,6 +106,9 @@ type setupPhase uint8
 
 const (
 	setupChecking setupPhase = iota
+	setupCheckingKey
+	setupRecovering
+	setupOpeningPlayer
 	setupCheckFailed
 	setupConfirmInstall
 	setupInstalling
@@ -209,7 +214,9 @@ type setupModel struct {
 	// clave guardada y restaurar la sesión de Spotify se muestran como una sola
 	// pantalla hasta el reproductor. Las teclas solo la terminan cuando una fase
 	// necesita intervención; desde ahí cada fase recupera su propia pantalla.
-	entering bool
+	entering         bool
+	startupFrame     int
+	startupAnimating bool
 }
 
 func NewSetupModel(ctx context.Context, service SetupService) tea.Model {
@@ -234,21 +241,23 @@ func (m *setupModel) recheck() tea.Cmd {
 }
 
 func (m *setupModel) beginPairing(recovering bool) tea.Cmd {
+	return tea.Batch(m.watchPairing(recovering), m.beginPairingDiagnosis())
+}
+
+func (m *setupModel) watchPairing(recovering bool) tea.Cmd {
 	m.phase = setupPairing
 	m.pairingState, m.deviceName = setupPairingWaiting, ""
 	if recovering {
 		m.pairingState = setupPairingReconnecting
 	}
-	var commands []tea.Cmd
 	if m.service.Watch != nil {
 		ctx, cancel := context.WithCancel(m.ctx)
 		session := &setupPairingSession{cancel, make(chan setupPairingUpdate), make(chan struct{})}
 		go session.run(ctx, m.pairingDone, m.service, recovering)
 		m.pairing, m.pairingDone = session, session.done
-		commands = append(commands, nextSetupPairingUpdate(session))
+		return nextSetupPairingUpdate(session)
 	}
-	commands = append(commands, m.beginPairingDiagnosis())
-	return tea.Batch(commands...)
+	return nil
 }
 
 // pairingLevel clasifica el diagnóstico en tres niveles. El resumen del paso de
@@ -434,6 +443,11 @@ func (m *setupModel) openPlayer() (tea.Model, tea.Cmd) {
 	default:
 		return m, nil
 	}
+	return m.attachPlayer(player)
+}
+
+func (m *setupModel) attachPlayer(player tea.Model) (tea.Model, tea.Cmd) {
+	m.phase = setupDone
 	if model, ok := player.(*playerModel); ok {
 		model.lightBackground = m.lightBackground
 		model.settings = m.settings
@@ -462,11 +476,16 @@ func (m *setupModel) afterSoloist() (tea.Model, tea.Cmd) {
 func (m *setupModel) restoreSpotify() (tea.Model, tea.Cmd) {
 	m.phase = setupRestoringSpotify
 	restore, ctx := m.service.Restore, m.ctx
+	loadID := m.service.LoadClientID
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, spotifyRestoreTimeout)
 		defer cancel()
 		api, ok := restore(ctx)
-		return setupSpotifyRestored{api: api, ok: ok}
+		result := setupSpotifyRestored{api: api, ok: ok}
+		if (!ok || api == nil) && loadID != nil {
+			result.clientID = loadID()
+		}
+		return result
 	}
 }
 
@@ -545,12 +564,54 @@ func (m *setupModel) clearKey() {
 
 func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case startupTick:
+		if m.entering && entryPhase(m.phase) {
+			m.startupFrame++
+			return m, startupPulse()
+		}
+		m.startupAnimating = false
+	case startupPlayer:
+		if m.phase == setupOpeningPlayer {
+			player, cmd := m.attachPlayer(msg.player)
+			if msg.width != m.width || msg.height != m.height {
+				resized, resize := player.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+				return resized, tea.Batch(cmd, resize)
+			}
+			return player, cmd
+		}
+	case startupKey:
+		if m.phase != setupCheckingKey {
+			return m, nil
+		}
+		if m.progress == SetupAwaitPairing {
+			if msg.valid {
+				return m, m.recoverPairing()
+			}
+			return m, m.beginPairing(false)
+		}
+		if !msg.valid {
+			m.phase = setupEnterKey
+			return m, nil
+		}
+		m.keyLoaded = true
+		m.phase = setupStarting
+		return m, msg.start
+	case recoveryExpired:
+		if m.phase == setupRecovering && m.pairing == msg.session {
+			m.phase = setupPairing
+			m.entering = false
+			return m, m.beginPairingDiagnosis()
+		}
 	case tea.EnvMsg:
 		return m, tea.RequestBackgroundColor
 	case tea.BackgroundColorMsg:
 		m.lightBackground = !msg.IsDark()
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if m.entering && entryPhase(m.phase) && !m.startupAnimating {
+			m.startupAnimating = true
+			return m, startupPulse()
+		}
 		// Un tamaño que oculta parte del aviso invalida la confirmación
 		// pendiente: no se puede aceptar lo que ya no se ve (S2).
 		if m.confirm && m.phase == setupPairingDetail && !m.applyPreviewVisible() {
@@ -611,15 +672,18 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case SetupNeedsKey:
 					// Con una clave guardada y válida, arranca sin volver a pedirla (S5, S7).
 					if m.service.LoadKey != nil && m.service.Start != nil {
-						if key := m.service.LoadKey(); strings.HasPrefix(key, "spak_") {
-							m.startedKey, m.keyLoaded = key, true
-							m.phase = setupStarting
-							start, ctx := m.service.Start, m.ctx
-							return m, func() tea.Msg { return setupStarted(start(ctx, key) == nil) }
-						}
+						return m, m.checkKey()
 					}
 					m.phase = setupEnterKey
 				case SetupAwaitPairing:
+					if m.entering && m.service.Watch != nil {
+						if m.keyLoaded {
+							return m, m.recoverPairing()
+						}
+						if m.service.LoadKey != nil {
+							return m, m.checkKey()
+						}
+					}
 					return m, m.beginPairing(false)
 				case SetupReady:
 					return m.afterSoloist()
@@ -629,9 +693,10 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case setupPairingUpdate:
 		// El detalle y la aplicación de reglas no cancelan el vigilante: el
 		// emparejamiento sigue funcionando igual que antes.
-		if (m.phase == setupPairing || m.phase == setupPairingDetail) && m.pairing == msg.session {
+		if (m.phase == setupRecovering || m.phase == setupPairing || m.phase == setupPairingDetail) && m.pairing == msg.session {
 			switch msg.status {
 			case setupPairingReady:
+				m.cancelPairing()
 				return m.afterSoloist()
 			case setupPairingDaemonStopped:
 				m.cancelPairing()
@@ -684,7 +749,17 @@ func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.ok && msg.api != nil {
 			m.spotifyAPI, m.spotifyDone = msg.api, true
+			if create := m.service.PlayerWithPreferences; create != nil && m.entering {
+				m.phase = setupOpeningPlayer
+				width, height, prefs := m.width, m.height, m.preferences
+				return m, func() tea.Msg {
+					return startupPlayer{create(width, height, prefs, msg.api), width, height}
+				}
+			}
 			return m.openPlayer()
+		}
+		if msg.clientID != "" {
+			m.service.ClientID = msg.clientID
 		}
 		return m.beginSpotify()
 	case setupSpotifyMsg:
@@ -931,7 +1006,7 @@ type setupScreen struct {
 // usuario, así que conservan su propia pantalla.
 func entryPhase(phase setupPhase) bool {
 	switch phase {
-	case setupChecking, setupStarting, setupRestoringSpotify:
+	case setupChecking, setupCheckingKey, setupStarting, setupRecovering, setupRestoringSpotify, setupOpeningPlayer:
 		return true
 	}
 	return false
@@ -940,6 +1015,9 @@ func entryPhase(phase setupPhase) bool {
 func (m *setupModel) screen() setupScreen {
 	var screen setupScreen
 	switch m.phase {
+	case setupCheckingKey:
+		screen.heading = m.text("Soloist key", "Clave de Soloist")
+		screen.action, screen.status = m.startupStatus(), m.text("Working", "Trabajando")
 	case setupChecking:
 		screen.action, screen.status = m.text("Checking Soloist...", "Comprobando Soloist..."), m.text("Working", "Trabajando")
 	case setupPairingChecking:

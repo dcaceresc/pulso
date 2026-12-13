@@ -75,7 +75,7 @@ func runSetup(stdout io.Writer) error {
 		Authorize: func(ctx context.Context, clientID string, showURL func(string)) (ui.CatalogAPI, error) {
 			return authorizeSpotifyCatalog(ctx, clientID, openAndShow(showURL))
 		},
-		ClientID: firstNonEmpty(os.Getenv("PULSO_SPOTIFY_CLIENT_ID"), spotify.LoadClientID()),
+		LoadClientID: func() string { return firstNonEmpty(os.Getenv("PULSO_SPOTIFY_CLIENT_ID"), spotify.LoadClientID()) },
 		// La clave de Soloist se carga antes de arrancar y se guarda automáticamente
 		// tras un arranque correcto (S2, S5).
 		LoadKey: func() string { return secret.Load(secret.NameSoloistKey) },
