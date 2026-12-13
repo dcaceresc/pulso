@@ -14,7 +14,7 @@ import (
 func expectStartupSplash(t *testing.T, view string) {
 	t.Helper()
 	expectSetupText(t, view, "▂▅█▅▂", "█▀▀█ █  █ █    █▀▀▀ █▀▀█")
-	for _, unwanted := range []string{"SETUP", "Soloist", "Spotify", "[>]", "[ ]", "Preparing", "Preparando", "Reproductor", "Configuración", "Player", "Settings", "F2:", "F3:"} {
+	for _, unwanted := range []string{"SETUP", "Waiting for pairing", "Connect Spotify", "[>]", "[ ]", "Preparing", "Preparando", "Reproductor", "Configuración", "Player", "Settings", "F2:", "F3:"} {
 		if strings.Contains(view, unwanted) {
 			t.Errorf("startup exposed %q:\n%s", unwanted, view)
 		}
@@ -41,7 +41,7 @@ func TestStartupSplashStableThroughAutomaticEntry(t *testing.T) {
 			initial := plainSetupView(model)
 			expectStartupSplash(t, initial)
 			cmd := model.Init()
-			for step := 0; step < 4 && plainSetupView(model) != "Now Playing"; step++ {
+			for step := 0; step < 6 && plainSetupView(model) != "Now Playing"; step++ {
 				for _, key := range []tea.KeyPressMsg{setupRunes("x"), {Code: tea.KeyEnter}, {Code: tea.KeyF2}, {Code: tea.KeyF3}, {Code: tea.KeyF4}} {
 					var ignored tea.Cmd
 					model, ignored = model.Update(key)
@@ -53,7 +53,7 @@ func TestStartupSplashStableThroughAutomaticEntry(t *testing.T) {
 				model, cmd = runSetupCmd(t, model, cmd)
 				if plainSetupView(model) != "Now Playing" {
 					expectStartupSplash(t, plainSetupView(model))
-					if plainSetupView(model) != initial {
+					if strings.Index(plainSetupView(model), "▂▅█▅▂") != strings.Index(initial, "▂▅█▅▂") {
 						t.Fatal("automatic entry changed the splash")
 					}
 				}
@@ -151,5 +151,121 @@ func TestStartupSplashQuit(t *testing.T) {
 		if _, ok := cmd().(tea.QuitMsg); !ok || plainSetupView(model) != "" {
 			t.Fatal("startup did not quit")
 		}
+	}
+}
+
+func TestStartupAnimation(t *testing.T) {
+	model := NewSetupModel(t.Context(), SetupService{})
+	model, tick := model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	before := plainSetupView(model)
+	expectSetupText(t, before, "⠋ Comprobando Soloist...")
+	model, next := runSetupCmd(t, model, tick)
+	if next == nil || plainSetupView(model) != strings.Replace(before, "⠋", "⠙", 1) {
+		t.Fatal("only the spinner should advance")
+	}
+	model, _ = model.Update(setupInspection{state: SetupMissing})
+	model, next = runSetupCmd(t, model, next)
+	if next != nil || strings.Contains(plainSetupView(model), "⠹") {
+		t.Fatal("animation continued during installation prompt")
+	}
+}
+
+func TestStartupPairingRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		restart, timeout, quit, missing bool
+	}{
+		{name: "already running"},
+		{name: "restart", restart: true},
+		{name: "timeout", timeout: true},
+		{name: "quit", quit: true},
+		{name: "missing key", missing: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checks, loads, starts, diagnoses := 0, 0, 0, 0
+			model := newEnglishSetupModel(t.Context(), SetupService{
+				Inspect: func(context.Context) (SetupState, error) {
+					checks++
+					if tc.restart && checks == 1 {
+						return SetupNeedsKey, nil
+					}
+					return SetupAwaitPairing, nil
+				},
+				LoadKey: func() string {
+					loads++
+					if tc.missing {
+						return ""
+					}
+					return "spak_fixture"
+				},
+				Start: func(context.Context, string) error { starts++; return nil },
+				Watch: func(ctx context.Context, report func(string) bool) error {
+					if !report("device") {
+						return ctx.Err()
+					}
+					return nil
+				},
+				Diagnose: func(context.Context) (PairingDiagnosis, error) { diagnoses++; return PairingDiagnosis{}, nil },
+				Restore:  func(context.Context) (CatalogAPI, bool) { return &catalogViewFake{}, true },
+				Player:   func(int, int) tea.Model { return setupTestPlayer{} },
+			})
+			model, cmd := runSetupCmd(t, model, model.Init())
+			expectSetupText(t, plainSetupView(model), "Checking credentials...")
+			model, cmd = runSetupCmd(t, model, cmd)
+			if tc.restart {
+				model, cmd = runSetupCmd(t, model, cmd)
+				model, cmd = runSetupCmd(t, model, cmd)
+			}
+			if loads != 1 || starts != checks-1 {
+				t.Fatalf("loads=%d starts=%d checks=%d", loads, starts, checks)
+			}
+			setup := model.(*setupModel)
+			session := setup.pairing
+			if tc.missing {
+				expectSetupText(t, plainSetupView(model), "Waiting for pairing")
+				setup.cancelPairing()
+				return
+			}
+			expectStartupSplash(t, plainSetupView(model))
+			expectSetupText(t, plainSetupView(model), "Restoring Soloist session...")
+			if _, ignored := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); ignored != nil {
+				t.Fatal("unexpected input during recovery")
+			}
+			if tc.quit {
+				model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+				if cmd == nil || setup.pairing != nil || plainSetupView(model) != "" {
+					t.Fatal("recovery did not stop")
+				}
+				return
+			}
+			batch := cmd().(tea.BatchMsg)
+			if len(batch) != 2 {
+				t.Fatal("expected watcher and deadline")
+			}
+			model, cmd = runSetupCmd(t, model, batch[0])
+			expectStartupSplash(t, plainSetupView(model))
+			if tc.timeout {
+				var diagnostic tea.Cmd
+				model, diagnostic = model.Update(recoveryExpired{session})
+				expectSetupText(t, plainSetupView(model), "Waiting for pairing")
+				model, _ = runSetupCmd(t, model, diagnostic)
+				if diagnoses != 1 || setup.pairing != session {
+					t.Fatal("timeout must keep the watcher")
+				}
+			}
+			model, cmd = runSetupCmd(t, model, cmd)
+			model, _ = model.Update(recoveryExpired{session})
+			if !tc.timeout {
+				expectStartupSplash(t, plainSetupView(model))
+				expectSetupText(t, plainSetupView(model), "Restoring Spotify session...")
+				if setup.diagnosisAttempt != 0 {
+					t.Fatal("unexpected diagnostics")
+				}
+			}
+			model, _ = runSetupCmd(t, model, cmd)
+			if plainSetupView(model) != "Now Playing" {
+				t.Fatal("player did not open")
+			}
+		})
 	}
 }

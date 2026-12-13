@@ -706,6 +706,8 @@ func TestSetupAutoLoadsStoredKey(t *testing.T) {
 		},
 	})
 	model, cmd := runSetupCmd(t, model, model.Init())
+	expectSetupText(t, plainSetupView(model), "Checking credentials...")
+	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd == nil {
 		t.Fatal("a stored key should start Soloist without asking")
 	}
@@ -756,18 +758,15 @@ func TestSetupEntryIsOneScreen(t *testing.T) {
 		PlayerWithPreferences: func(int, int, preferences, CatalogAPI) tea.Model { return setupTestPlayer{} },
 	})
 	expectStartupSplash(t, plainSetupView(model))
-	if view := plainSetupView(model); strings.Contains(view, "Checking Soloist...") {
-		t.Fatalf("the entry showed a stage screen:\n%s", view)
-	}
+	expectSetupText(t, plainSetupView(model), "Checking Soloist...")
 	model, cmd := runSetupCmd(t, model, model.Init())
-	if cmd == nil || checks != 1 || starts != 0 {
-		t.Fatalf("the stored key should schedule a start: cmd=%v checks=%d starts=%d", cmd, checks, starts)
+	expectSetupText(t, plainSetupView(model), "Checking credentials...")
+	model, cmd = runSetupCmd(t, model, cmd)
+	if checks != 1 || starts != 0 {
+		t.Fatalf("unexpected startup calls: checks=%d starts=%d", checks, starts)
 	}
-	// El arranque de Soloist conserva la misma marca sin mostrar progreso.
 	expectStartupSplash(t, plainSetupView(model))
-	if view := plainSetupView(model); strings.Contains(view, "Starting Soloist...") || strings.Contains(view, "[>] Key") {
-		t.Fatalf("starting Soloist exposed a stage:\n%s", view)
-	}
+	expectSetupText(t, plainSetupView(model), "Starting Soloist...")
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd == nil || starts != 1 {
 		t.Fatalf("the start should launch once and recheck: cmd=%v starts=%d", cmd, starts)
@@ -777,9 +776,9 @@ func TestSetupEntryIsOneScreen(t *testing.T) {
 		t.Fatalf("a paired Soloist should restore the session: cmd=%v checks=%d", cmd, checks)
 	}
 	expectStartupSplash(t, plainSetupView(model))
-	if view := plainSetupView(model); strings.Contains(view, "Restoring your Spotify session...") {
-		t.Fatalf("the restore showed a stage screen:\n%s", view)
-	}
+	expectSetupText(t, plainSetupView(model), "Restoring Spotify session...")
+	model, cmd = runSetupCmd(t, model, cmd)
+	expectSetupText(t, plainSetupView(model), "Starting player...")
 	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd == nil || restores != 1 || cmd() != "player initialized" {
 		t.Fatalf("a restored session should open the player: cmd=%v restores=%d", cmd, restores)
@@ -823,6 +822,8 @@ func TestSetupIgnoresStoredKeyWithoutSpakPrefix(t *testing.T) {
 		Start:   func(context.Context, string) error { starts++; return nil },
 	})
 	model, cmd := runSetupCmd(t, model, model.Init())
+	expectSetupText(t, plainSetupView(model), "Checking credentials...")
+	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd != nil || starts != 0 {
 		t.Fatalf("a stored key without spak_ must not start Soloist: cmd=%v starts=%d", cmd, starts)
 	}
@@ -1100,6 +1101,8 @@ func TestSetupRestoresSpotifySession(t *testing.T) {
 	if restores != 1 || !restoresDeadline {
 		t.Fatalf("restore calls = %d, bounded deadline = %v", restores, restoresDeadline)
 	}
+	expectSetupText(t, plainSetupView(model), "Iniciando reproductor...")
+	model, cmd = runSetupCmd(t, model, cmd)
 	if cmd == nil || cmd() != "player initialized" {
 		t.Fatalf("a restored session should open the Player: %q", plainSetupView(model))
 	}
@@ -1112,9 +1115,9 @@ func TestSetupRestoreFailureFallsBackToStoredClientID(t *testing.T) {
 	const stored = "0123456789abcdef0123456789abcdef"
 	started := false
 	model := NewSetupModelWithPreferences(context.Background(), SetupService{
-		Inspect:  func(context.Context) (SetupState, error) { return SetupReady, nil },
-		ClientID: stored,
-		Restore:  func(context.Context) (CatalogAPI, bool) { return nil, false },
+		Inspect:      func(context.Context) (SetupState, error) { return SetupReady, nil },
+		LoadClientID: func() string { return stored },
+		Restore:      func(context.Context) (CatalogAPI, bool) { return nil, false },
 		Authorize: func(_ context.Context, id string, showURL func(string)) (CatalogAPI, error) {
 			started = true
 			showURL("http://127.0.0.1:8888/callback?state=x")

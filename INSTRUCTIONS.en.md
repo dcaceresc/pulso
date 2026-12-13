@@ -46,7 +46,7 @@ Running `pulso` with no arguments shows a brief full-screen startup. It checks, 
 4. If a stored Spotify session is still valid, it goes straight to the player.
 5. If there is no stored session, it asks to connect the Spotify catalog to search, list playlists and add or remove tracks. It is a required step: without the catalog there is no search and no queue, and the wizard does not continue until it is connected. If a Client ID is already saved, step 4 offers **Continue** with `Enter` or **Edit ID** with `e`.
 
-During automatic checks, only large PULSO lettering and a pulse icon appear, centered and adapted to the terminal size. There is no menu, buttons or stage progress: as soon as everything is ready, the player opens automatically, without an added delay. The wizard only shows stages when it needs your intervention (install Soloist, type the key, pair or authorize Spotify).
+During startup, a spinner and a message below the Pulso logo show the current task. If a key is saved and Soloist has yet to connect, Pulso waits up to five seconds before showing the pairing screen. As soon as Soloist connects, Pulso starts restoring your Spotify session. The player opens automatically when everything is ready. Press `Esc` or `Ctrl+C` to cancel startup.
 
 In the guided views, the top bar places **Pulso** on the left and **setup** on the right. Standard uses a charcoal background and cyan accents; Light and Dark retain their contrast. At 108×23, the 27-column navigator shows all four steps as required — Install, Key, Pair and Catalog — with `Required n/4`. It shows actual state in symbols and words (`✓` done, `▸` now, `○` pending). At 64×22 a single line gives the count and current step instead.
 

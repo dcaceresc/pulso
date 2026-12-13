@@ -2,6 +2,10 @@
 
 The workspace as it ships: one screen with library, track list and queue, and the player as a guided scene from 60×22, with the classic box fallback below that floor. Keyboard first, Unicode glyphs only, playlists first.
 
+## Startup
+
+The logo stays in place while a spinner and a single status line show the current task. With a saved Soloist key, Pulso allows up to five seconds for a pending connection to recover. If the connection is still pending, the pairing screen opens with the same watcher active. A successful connection moves straight to Spotify session restoration. Esc and Ctrl+C cancel startup.
+
 ## Layout
 
 At **60 columns by 22 rows** and above, five bordered panels share the screen. The active panel uses the theme accent on its entire border. Search spans the top. Library sits above Playlists on the left, and Content uses the space on the right. Playback spans the bottom with the compact 7×4 cover. Below that floor the classic fallback preserves playback and uses a shared space for catalog navigation.
@@ -48,7 +52,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                                   │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q                          v0.2.1
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q                          v0.2.2
 ```
 
 ### Five panelsed — 100×30
@@ -83,7 +87,7 @@ Pulso                                                       reproductor | Pistas
 │   │ EC  │  La Cultura de la Basura · Aleatorio: activado · Repetición: Todo  │
 │   └─────┘  0:00 / 6:21 (-6:21)  ╸────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Salir: q           v0.2.1
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Salir: q           v0.2.2
 ```
 
 ### Minimum band — 40×12
@@ -136,7 +140,7 @@ Pulso                                                                           
 │   │ EC  │  La Cultura de la Basura                                                                       │
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━━━━━━━━╸─────────────────────────────────────────────────────────────│
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q              v0.2.1
+Pausa: <Espacio> | Abrir: <Enter> | Configuración: , | Mover: <↑↓> | Ayuda: ? | Salir: q              v0.2.2
 ```
 
 #### 64×22 — catalog
@@ -163,7 +167,7 @@ Pulso                                       reproductor | Pistas
 │   │ EC  │  La Cultu… · Aleatorio: activado · Repetición: Todo│
 │   └─────┘  1:02 / 6:21 (-5:19)  ━━━━╸────────────────────────│
 └──────────────────────────────────────────────────────────────┘
-Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.2.1
+Pausa: <Espacio> | Abrir: <Enter> | Salir: q              v0.2.2
 ```
 
 <!-- /guided-player-captures -->

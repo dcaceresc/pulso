@@ -6,7 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-const pulsoVersion = "0.2.1"
+const pulsoVersion = "0.2.2"
 
 // Version devuelve la versión que comparten el reproductor y la CLI.
 func Version() string { return "v" + pulsoVersion }
