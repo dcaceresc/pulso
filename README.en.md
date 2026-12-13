@@ -21,7 +21,7 @@ It is not trying to be the best Spotify client or to compete with other projects
 
 ## Platforms
 
-Windows x86-64 and Linux x86-64 are the intended platforms. macOS builds, but I have not tested it. Spotify Soloist ships for Linux (x86-64, arm64, arm32), Apple Silicon macOS and Windows x86-64: Pulso cannot play audio where Spotify has no Soloist build.
+Windows x86-64 and Linux x86-64 are the intended platforms. macOS verification is limited to building Pulso. Playback requires an official Spotify Soloist build, available for Linux (x86-64, arm64, arm32), Apple Silicon macOS and Windows x86-64.
 
 ## Install and use
 
@@ -36,6 +36,6 @@ See the [Pulso instructions](INSTRUCTIONS.en.md) for adding the executable to `P
 
 ## Status
 
-It works on my Windows machine: playback, library, search, languages, themes and the stored session. Not yet verified live: native Linux, Spotify's real refresh-token rotation and how the layout looks in other terminals.
+I have tested playback, the library, search, languages, themes and the saved session on both Linux and Windows. I still need to verify session refresh with Spotify and how the interface looks in other terminals.
 
 Spotify's own limits apply too: in development mode only playlists you own or collaborate on expose their tracks, and search returns ten results per page.

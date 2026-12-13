@@ -21,7 +21,7 @@ No pretende ser el mejor cliente de Spotify ni competir con otros proyectos. Su 
 
 ## Plataformas
 
-Windows x86-64 y Linux x86-64 son las plataformas previstas. macOS compila, pero no lo he probado. Spotify Soloist se distribuye para Linux (x86-64, arm64 y arm32), macOS con Apple Silicon y Windows x86-64: Pulso no puede reproducir audio en una plataforma para la que Spotify no publique Soloist.
+Windows x86-64 y Linux x86-64 son las plataformas previstas. En macOS, la verificación se limita a la compilación. La reproducción requiere una compilación oficial de Spotify Soloist, disponible para Linux (x86-64, arm64 y arm32), macOS con Apple Silicon y Windows x86-64.
 
 ## Instalación y uso
 
@@ -36,6 +36,6 @@ Consulta las [instrucciones de Pulso](INSTRUCTIONS.md) para agregar el ejecutabl
 
 ## Estado
 
-Funciona en mi equipo con Windows: reproducción, biblioteca, búsqueda, idiomas, temas y sesión guardada. Lo que aún no está verificado en vivo: la ejecución nativa en Linux, la aceptación real del refresco de sesión por parte de Spotify y el aspecto visual en otras terminales.
+En Linux y Windows he probado la reproducción, la biblioteca, la búsqueda, los idiomas, los temas y la sesión guardada. Queda por verificar el refresco de sesión con Spotify y cómo se ve la interfaz en otras terminales.
 
 Los límites de Spotify también aplican: en modo desarrollo solo se ven las canciones de playlists propias o colaborativas, y la búsqueda devuelve diez resultados por página.
